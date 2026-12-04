@@ -1,6 +1,6 @@
 // Module config helpers (PLAN.md §3). `required(M) = scenes − optional − untracked`.
 import rawConfig from '../config/modules.json';
-import type { ModuleDef, ModuleId, ModulesConfig, QuestionPairConfig } from './types.ts';
+import type { ModuleDef, ModuleId, ModulesConfig, QuestionPairConfig, StudyFilterConfig } from './types.ts';
 import { MODULE_IDS } from './types.ts';
 
 type Obj = Record<string, unknown>;
@@ -35,7 +35,22 @@ export function parseConfig(json: unknown): ModulesConfig {
     itemAnalysisMinN: numOr(json.itemAnalysisMinN, 10),
     studyTargetSessions: typeof json.studyTargetSessions === 'number' ? json.studyTargetSessions : null,
     questionPairs,
+    pairRequiresSameTopic: json.pairRequiresSameTopic === true,
+    studyFilter: parseStudyFilter(json.studyFilter),
     modules,
+  };
+}
+
+/** modules.json `studyFilter`; null when absent. Malformed fields fall back to "no rule". */
+export function parseStudyFilter(v: unknown): StudyFilterConfig | null {
+  if (!isObj(v)) return null;
+  const day = typeof v.startedOnOrAfter === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v.startedOnOrAfter) ? v.startedOnOrAfter : null;
+  return {
+    environments: strList(v.environments),
+    startedOnOrAfter: day,
+    minParticipantNumber: typeof v.minParticipantNumber === 'number' && Number.isFinite(v.minParticipantNumber) ? v.minParticipantNumber : null,
+    excludeRunIds: strList(v.excludeRunIds),
+    includeRunIds: strList(v.includeRunIds),
   };
 }
 
