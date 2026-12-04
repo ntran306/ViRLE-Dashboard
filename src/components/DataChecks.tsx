@@ -127,7 +127,7 @@ function ChecksBody() {
         </p>
         {devGroups.map(([why, list]) => (
           <div key={why} className={ui.group}>
-            <h4 className={ui.groupTitle}>{decisionLabel(a.study(list[0].runId))}: {why} <span className={ui.meta}>· {plural(list.length, 'session')}</span></h4>
+            <h4 className={ui.groupTitle}>{decisionLabel(a.study(list[0].runId), false)}: {why} <span className={ui.meta}>· {plural(list.length, 'session')}</span></h4>
             <DataTable columns={sCols} rows={list} rowKey={(s) => s.runId} caption={`Dev trials: ${why}`} maxHeight={320} />
           </div>
         ))}

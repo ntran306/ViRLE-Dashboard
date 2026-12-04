@@ -3,6 +3,7 @@ import { RouterProvider } from 'react-router/dom';
 import { Layout } from './components/Layout.tsx';
 import { DataProvider } from './data/DataProvider.tsx';
 import { KeepFiltersRedirect } from './components/KeepFiltersRedirect.tsx';
+import { FlagsProvider } from './flags/FlagsProvider.tsx';
 import { ModulePage } from './pages/ModulePage.tsx';
 import { OverviewPage } from './pages/OverviewPage.tsx';
 import { QuestionsPage } from './pages/QuestionsPage.tsx';
@@ -35,7 +36,9 @@ const router = createBrowserRouter(
 export default function App() {
   return (
     <DataProvider>
-      <RouterProvider router={router} />
+      <FlagsProvider>
+        <RouterProvider router={router} />
+      </FlagsProvider>
     </DataProvider>
   );
 }

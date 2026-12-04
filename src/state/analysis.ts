@@ -26,18 +26,20 @@ export interface Analysis {
 
 interface Split { decisions: Map<string, StudyDecision>; study: Session[] }
 
-const cache = new WeakMap<Dataset, { split: Split; byFilter: Map<string, Analysis> }>();
+type Flags = ReadonlyMap<string, DevTrialFlag>;
+const cache = new WeakMap<Dataset, { flags: Flags | undefined; split: Split; byFilter: Map<string, Analysis> }>();
 const STUDY: StudyDecision = { included: true, source: 'auto', reasons: [] };
 
-/** `flags` is the hook for manual dev-trial flags (keyed by runId); none exist yet. */
-function split(dataset: Dataset, config: ModulesConfig, flags?: ReadonlyMap<string, DevTrialFlag>): Split {
+/** `flags`: manual study / dev-trial flags from dashboardFlags/, keyed by runId (missing = the automatic rule). */
+function split(dataset: Dataset, config: ModulesConfig, flags?: Flags): Split {
   const decisions = classifySessions(dataset.sessions, config.studyFilter, flags);
   return { decisions, study: dataset.sessions.filter((s) => decisions.get(s.runId)?.included) };
 }
 
-export function getAnalysis(dataset: Dataset, filters: ViewFilters, config: ModulesConfig = defaultConfig): Analysis {
+/** `flags` must keep its identity until it changes (a new map per snapshot), or the cache is rebuilt every call. */
+export function getAnalysis(dataset: Dataset, filters: ViewFilters, config: ModulesConfig = defaultConfig, flags?: Flags): Analysis {
   let entry = cache.get(dataset);
-  if (!entry) cache.set(dataset, (entry = { split: split(dataset, config), byFilter: new Map() }));
+  if (!entry || entry.flags !== flags) cache.set(dataset, (entry = { flags, split: split(dataset, config, flags), byFilter: new Map() }));
   const { split: sp, byFilter } = entry;
   const key = serializeView(filters);
   const hit = byFilter.get(key);

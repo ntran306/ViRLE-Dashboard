@@ -6,8 +6,9 @@ import { AnswerGrid, Timeline } from '../charts/session.tsx';
 import { DataTable } from '../components/DataTable.tsx';
 import { ModuleChip } from '../components/ModuleChip.tsx';
 import { StatusBadge } from '../components/StatusBadge.tsx';
-import { StudyBadge } from '../components/StudyBadge.tsx';
 import ui from '../components/ui.module.css';
+import { FlagControl } from '../flags/FlagControl.tsx';
+import { FlagHistory } from '../flags/FlagHistory.tsx';
 import { fmtDateTime, fmtPct, fmtPts, fmtSecAsMin, phaseTag } from '../lib/format.ts';
 import { MODULE_IDS, moduleDef, type AnswerRec, type MetricRec, type ModuleVisit, type SceneVisit, type TaskRec } from '../model/index.ts';
 import { useAnalysis } from '../state/AnalysisContext.ts';
@@ -51,12 +52,13 @@ export function SessionDetailPage() {
         <h1>What did {s.participantId} do in this session?</h1>
         <span className={ui.mono}>{s.runId}</span>
         <StatusBadge status={s.status} endReason={s.endReason} />
-        {/* Study / dev-trial group: the badge, and room for a small flag control beside it. */}
+        {/* Study / dev-trial group: the badge and the flag control (src/flags/). */}
         <span className={styles.studyGroup}>
-          <StudyBadge decision={decision} config={a.config.studyFilter} showStudy />
+          <FlagControl runId={s.runId} participantId={s.participantId} decision={decision} config={a.config.studyFilter} />
         </span>
         <Link to={to('/sessions')} className={ui.textLink}>All sessions</Link>
       </div>
+      <FlagHistory runId={s.runId} />
       {hidden ? (
         <p className={ui.note}>
           {!decision.included && !a.filters.dev ? 'This is a dev trial, hidden unless “Show dev trials” is on' : 'This session is hidden by the current filters'};

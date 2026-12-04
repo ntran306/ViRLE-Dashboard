@@ -1,0 +1,41 @@
+/* Study / dev-trial flag control (FlagControl, FlagHistory). Uses the app's colour tokens only. */
+.control { display: inline-flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.change {
+  border: 1px solid var(--border); background: var(--surface); color: var(--text); border-radius: 6px;
+  padding: 1px 8px; font: inherit; font-size: 12px; cursor: pointer;
+}
+.change:hover:not(:disabled) { background: var(--surface-2); }
+.change:disabled { color: var(--text-2); cursor: not-allowed; }
+.blocked { color: var(--text-2); font-size: 12px; }
+
+.dialog {
+  border: 1px solid var(--border); border-radius: 10px; background: var(--surface); color: var(--text);
+  padding: 18px 20px; width: min(480px, calc(100vw - 32px));
+}
+.dialog::backdrop { background: rgb(0 0 0 / 0.35); }
+.dialog h2 { font-size: 16px; margin: 0 0 4px; }
+.dialog fieldset { border: 0; padding: 0; margin: 12px 0; display: grid; gap: 6px; }
+.dialog legend { font-weight: 600; margin-bottom: 4px; padding: 0; }
+.dialog label { display: flex; gap: 8px; align-items: baseline; }
+.noteLabel { display: grid !important; gap: 4px; margin: 8px 0; }
+.dialog textarea {
+  width: 100%; box-sizing: border-box; min-height: 56px; resize: vertical; font: inherit; font-size: 13px;
+  border: 1px solid var(--border); border-radius: 6px; background: var(--surface); color: var(--text); padding: 6px 8px;
+}
+.count { font-size: 11px; color: var(--text-2); justify-self: end; }
+.writes {
+  font-size: 12px; color: var(--text-2); background: var(--surface-2); border-radius: 6px; padding: 8px 10px; margin: 10px 0;
+}
+.writes code { font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace; font-size: 11.5px; color: var(--text); word-break: break-all; }
+.error { color: var(--critical); font-size: 13px; margin: 8px 0; }
+.actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
+.primary, .secondary { border-radius: 6px; padding: 5px 14px; font: inherit; font-weight: 600; cursor: pointer; }
+.primary { border: 1px solid var(--text); background: var(--text); color: var(--surface); }
+.primary:disabled { opacity: 0.5; cursor: progress; }
+.secondary { border: 1px solid var(--border); background: var(--surface); color: var(--text); }
+
+.history { color: var(--text-2); font-size: 12px; margin: -8px 0 16px; }
+.history details { display: inline; }
+.history summary { display: inline; cursor: pointer; color: var(--seq-500); }
+.history ol { margin: 4px 0 0; padding-left: 20px; }
+.quote { font-style: italic; }

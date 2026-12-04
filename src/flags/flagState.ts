@@ -1,0 +1,64 @@
+// Pure helpers behind the flag UI: which flags to show while a write is pending, whether editing is possible,
+// and the text of errors and history lines. No React, no Firebase.
+import type { FlagRecord } from '../data/flagRecord.ts';
+
+/**
+ * Flags to show: the server's, except runs with a write in flight keep their value from before the write. The SDK
+ * applies a write locally at once and rolls it back if the server refuses, so without this a denied write would
+ * flash the new label; with it, the label changes only once the server confirmed (PLAN.md §12: "don't change the
+ * label" on errors). `pending` maps runId → flag before the write (null = there was none).
+ */
+export function visibleFlags(server: ReadonlyMap<string, FlagRecord>, pending: ReadonlyMap<string, FlagRecord | null>): ReadonlyMap<string, FlagRecord> {
+  if (!pending.size) return server;
+  const out = new Map(server);
+  for (const [runId, before] of pending) {
+    if (before) out.set(runId, before);
+    else out.delete(runId);
+  }
+  return out;
+}
+
+export type FlagsMode = 'firebase' | 'fixture';
+export type FlagsStatus = 'off' | 'loading' | 'ready' | 'error';
+
+export interface EditContext {
+  mode: FlagsMode;
+  status: FlagsStatus;
+  /** Signed-in email (firebase mode). */
+  email: string | null;
+  /** Firebase connection; fixture mode is always 'static'. */
+  connection: 'static' | 'connecting' | 'online' | 'offline' | undefined;
+}
+
+/**
+ * Why the label can't be changed right now, or null when it can.
+ *
+ * | condition                               | reason                               |
+ * |-----------------------------------------|--------------------------------------|
+ * | firebase mode, no signed-in email       | sign in                              |
+ * | flags failed to load                    | flags unavailable (see the error)    |
+ * | flags still loading                     | loading                              |
+ * | firebase mode, connection not 'online'  | offline                              |
+ */
+export function editBlocker(c: EditContext): string | null {
+  if (c.mode === 'firebase' && !c.email) return 'Sign in to change labels.';
+  if (c.status === 'error') return 'Flags could not be loaded, so labels can’t be changed.';
+  if (c.status !== 'ready') return 'Loading flags…';
+  if (c.mode === 'firebase' && c.connection !== 'online') return 'Offline: labels can be changed once the connection is back.';
+  return null;
+}
+
+/** A readable message for a failed flag read or write (RTDB errors carry code PERMISSION_DENIED etc.). */
+export function flagErrorMessage(err: unknown): string {
+  const code = err !== null && typeof err === 'object' && 'code' in err && typeof err.code === 'string' ? err.code.toLowerCase() : '';
+  const message = err instanceof Error ? err.message : String(err);
+  if (code.includes('permission_denied') || /permission[_ ]denied/i.test(message)) {
+    return 'The database refused this (permission denied). Your email must be on the reader list, and the flag rules must be published.';
+  }
+  return message || 'Unknown error.';
+}
+
+/** "Flagged as dev trial by X on <date>" / "Confirmed as study by X on <date>". */
+export function historyText(e: FlagRecord, fmt: (ms: number) => string): string {
+  return `${e.devTrial ? 'Flagged as dev trial' : 'Confirmed as study'} by ${e.by} on ${fmt(e.atMs)}`;
+}
