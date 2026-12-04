@@ -1,7 +1,7 @@
 // App frame: top bar (brand, tabs, live indicator, theme, account), the global filter row (§4.3), then the page.
 // Pages render only once data is ready; they read it through useAnalysis().
 import { useMemo } from 'react';
-import { Link, Outlet, useLocation } from 'react-router';
+import { Link, Outlet, useLocation, useNavigationType } from 'react-router';
 import { useData } from '../data/useData.ts';
 import { getAnalysis } from '../state/analysis.ts';
 import { AnalysisContext } from '../state/AnalysisContext.ts';
@@ -26,6 +26,8 @@ const THEME_ICON = { system: '◐', light: '☀', dark: '☾' } as const;
 export function Layout() {
   const data = useData();
   const { pathname, search } = useLocation();
+  // Fade only on in-app navigation (a click), never on the first load, a redirect or Back: data is never held back.
+  const navigated = useNavigationType() === 'PUSH';
   const [filters] = useFilters();
   const [theme, cycleTheme] = useTheme();
   const dataset = data.phase === 'ready' ? data.dataset : null;
@@ -70,7 +72,10 @@ export function Layout() {
         </main>
       ) : (
         <AnalysisContext.Provider value={analysis}>
-          <Outlet />
+          {/* Keyed by path: each page change fades in once (motion.css); filter changes don't re-animate. */}
+          <div key={pathname} className={navigated ? 'route-enter' : undefined}>
+            <Outlet />
+          </div>
         </AnalysisContext.Provider>
       )}
     </div>

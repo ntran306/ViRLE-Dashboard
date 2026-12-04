@@ -75,7 +75,7 @@ export function Timeline({ session, onPick }: { session: Session; onPick: (seq: 
     >
       <div ref={ref}>
         {width > 0 ? (
-          <svg width={width} height={height} className={styles.gantt} role="img" aria-label={`Timeline of ${bars.length} scene visits`}>
+          <svg width={width} height={height} className={`${styles.gantt} viz-enter`} role="img" aria-label={`Timeline of ${bars.length} scene visits`}>
             <defs>
               <pattern id={`hatch-${uid}`} patternUnits="userSpaceOnUse" width="6" height="6" patternTransform="rotate(45)">
                 <line x1="0" y1="0" x2="0" y2="6" stroke="var(--surface)" strokeWidth="2" strokeOpacity="0.7" />
@@ -153,7 +153,7 @@ export function AnswerGrid({ session, cohort, smallN }: { session: Session; coho
         <span>– not answered · bar = everyone's % correct, tick = this person</span>
       </>}
     >
-      <table className={styles.answerGrid}>
+      <table className={`${styles.answerGrid} viz-enter`}>
         <thead>
           <tr><th aria-label="Result" /><th>Question</th><th>Their choice</th><th>Everyone</th><th className="tabular">% correct</th></tr>
         </thead>

@@ -285,7 +285,7 @@ export function SessionMatrix({ sessions, subtitle }: { sessions: readonly Sessi
         <Swatch color="var(--serious)" icon="⏏" label="left" /><span>empty = not started</span>
       </>}
     >
-      <div className={styles.matrix} role="table" aria-label="Module state per session">
+      <div className={`${styles.matrix} viz-enter`} role="table" aria-label="Module state per session">
         <div className={styles.matrixHead} role="row">
           <span role="columnheader">Participant</span>
           {STUDY_MODULES.map((m) => <span key={m} role="columnheader" className={styles.matrixCol}>{m}</span>)}

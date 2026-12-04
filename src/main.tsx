@@ -2,6 +2,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import './styles/viz.css';
 import './styles/global.css';
+import './styles/motion.css';
 import App from './App.tsx';
 import { AuthProvider } from './auth/AuthProvider.tsx';
 import { initTheme } from './state/theme.ts';

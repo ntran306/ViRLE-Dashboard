@@ -15,6 +15,7 @@ export function PlotFigure<T>({ render, onPick, label, minWidth = 280 }: {
   const host = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
   const pick = useRef(onPick);
+  const drawn = useRef(false);
   useEffect(() => { pick.current = onPick; });
 
   useEffect(() => {
@@ -36,6 +37,8 @@ export function PlotFigure<T>({ render, onPick, label, minWidth = 280 }: {
     fig.addEventListener('click', onClick);
     fig.addEventListener('input', onInput);
     el.replaceChildren(fig);
+    // Fade in on the first draw only; resizes and live updates swap the chart without animating (motion.css).
+    if (!drawn.current) { drawn.current = true; el.classList.add('viz-enter'); }
     return () => {
       fig.removeEventListener('click', onClick);
       fig.removeEventListener('input', onInput);

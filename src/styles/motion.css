@@ -1,0 +1,43 @@
+/* Motion: short, CSS only, and only where it answers an action or shows new content. Nothing here delays data or
+   blocks input; all of it is off under prefers-reduced-motion. Counts in the top bar are never tweened.
+     route change            150 ms  fade + 4 px rise, ease-out          (.route-enter, keyed by pathname in Layout)
+     hover / focus           120 ms  colour, background, border, opacity
+     disclosures             180 ms  height + opacity (in-flow), opacity + 4 px drop (popover menus)
+     chart, first draw       200 ms  fade, once per mount (.viz-enter); live updates redraw without it        */
+
+@keyframes route-in { from { opacity: 0; transform: translateY(4px); } }
+@keyframes viz-in { from { opacity: 0; } }
+
+.route-enter { animation: route-in 150ms ease-out; }
+.viz-enter { animation: viz-in 200ms ease-out; }
+
+a, button, summary, select, input, tr, [role='row'] {
+  transition: background-color 120ms ease-out, color 120ms ease-out, border-color 120ms ease-out,
+    opacity 120ms ease-out, box-shadow 120ms ease-out, outline-color 120ms ease-out;
+}
+.plot-host svg :is(g[aria-label='bar'], g[aria-label='dot'], g[aria-label='rect'], g[aria-label='cell']) > * {
+  transition: opacity 120ms ease-out;
+}
+.plot-host svg :is(g[aria-label='bar'], g[aria-label='rect'], g[aria-label='cell']) > :hover { opacity: 0.82; }
+
+/* In-flow disclosures (Data checks, scene visits, question rows): the content grows to its height. */
+:root { interpolate-size: allow-keywords; }
+details:not([data-popover])::details-content {
+  height: 0; opacity: 0; overflow: clip;
+  transition: height 180ms ease-out, opacity 180ms ease-out, content-visibility 180ms allow-discrete;
+}
+details:not([data-popover])[open]::details-content { height: auto; opacity: 1; }
+
+/* Popover menus (Filters, Export CSV): the panel fades in and settles 4 px down. */
+details[data-popover] > :not(summary) { transition: opacity 180ms ease-out, transform 180ms ease-out; }
+@starting-style {
+  details[data-popover][open] > :not(summary) { opacity: 0; transform: translateY(-4px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}
+/* Separate rule: a browser without ::details-content would drop the whole list above. */
+@media (prefers-reduced-motion: reduce) {
+  ::details-content { transition: none !important; }
+}
