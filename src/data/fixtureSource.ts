@@ -2,9 +2,16 @@
 import type { DataSource } from './source.ts';
 
 // Lazy: each fixture is its own chunk, loaded only when picked. Dropped from firebase builds (see index.ts).
-const fixtures = import.meta.glob<unknown>('/fixtures/*.json', { import: 'default' });
+const fixtures: Record<string, () => Promise<unknown>> = {
+  ...import.meta.glob<unknown>('/fixtures/*.json', { import: 'default' }),
+  // Real exports in fixtures/local/ (git-ignored), e.g. VITE_FIXTURE=local/virle-export: dev server only.
+  // import.meta.env.DEV is false in every `vite build`, so these files never reach a bundle.
+  ...(import.meta.env.DEV ? import.meta.glob<unknown>('/fixtures/local/*.json', { import: 'default' }) : {}),
+};
 
-export function fixtureSource(name: string): DataSource {
+/** `synthetic-200`, `cases` or `local/<file>`; a trailing `.json` is ignored. */
+export function fixtureSource(fixture: string): DataSource {
+  const name = fixture.replace(/\.json$/, '');
   return {
     label: `fixture: ${name}`,
     live: false,
@@ -13,7 +20,7 @@ export function fixtureSource(name: string): DataSource {
       const load = fixtures[`/fixtures/${name}.json`];
       if (!load) {
         const known = Object.keys(fixtures).map((k) => k.replace(/^\/fixtures\/|\.json$/g, '')).join(', ') || 'none';
-        onError(new Error(`fixtures/${name}.json not found (have: ${known}). Run \`npm run fixture\` to generate synthetic-200.`));
+        onError(new Error(`fixtures/${name}.json not found (have: ${known}). Run \`npm run fixture\` to generate synthetic-200; local/* files load only in the dev server.`));
         return () => {};
       }
       load()
