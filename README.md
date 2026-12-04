@@ -19,6 +19,7 @@ npm test                 # Vitest (generates fixtures/synthetic-200.json first i
 npm run build            # type-check (tsc -b) + production build into dist/ (served from /)
 npm run build:pages      # the GitHub Pages build: base /ViRLE-Dashboard/, 404.html fallback, then checks dist/
 npm run lint             # oxlint
+npm run test:rules       # database.rules.json on the Realtime Database emulator (needs Java 11+)
 ```
 
 `npm run dev` uses the live Firebase source: sign in with a Google account listed under `dashboardReaders/` in the
@@ -30,7 +31,7 @@ To view the hand-written edge cases instead of the synthetic data, set `VITE_FIX
 
 ## Deploy (GitHub Pages)
 
-Every push to `main` runs `.github/workflows/deploy-pages.yml`: `npm ci`, `npm test`, `npm run build:pages`, then
+Every push to `main` runs `.github/workflows/deploy-pages.yml`: `npm ci`, `npm test`, `npm run test:rules`, `npm run build:pages`, then
 publishes `dist/` to GitHub Pages (repo Settings → Pages → Source: GitHub Actions). No secrets are needed. It can also
 be started by hand from the Actions tab (Run workflow).
 
@@ -45,14 +46,35 @@ be started by hand from the Actions tab (Run workflow).
 - `firebase.json` / `.firebaserc` (Firebase Hosting, project `virle-vr-database`) are kept but unused: GitHub Pages
   is the host.
 
-## Read-only
+## Read-only, except labels
 
-The dashboard never writes to the database: it only calls `onValue(ref(db, 'virle'))` and `.info/connected`.
-The rules can't enforce this (anyone may create rows under `virle/`, which is how the headsets upload), so
-`src/data/readOnly.test.ts` scans `src/` and fails on any `firebase/database` write API (`set`, `update`, `push`,
-`remove`, `runTransaction`, `setWithPriority`, `setPriority`, `onDisconnect`), namespace or dynamic import of it, any
-other Firebase module (Firestore, Storage, compat, …), raw HTTP (`fetch`, XHR, `sendBeacon`, PUT/POST/PATCH/DELETE)
-or a database URL outside `src/firebaseConfig.ts`.
+The dashboard reads study data only: `onValue(ref(db, 'virle'))` and `.info/connected`. Its one write is a session
+label (below): `src/data/flags.ts` writes `dashboardFlags/<runId>` and one `dashboardFlagHistory/<runId>/<entryId>`
+entry in a single multi-path `update()`; it never writes `virle/` and never deletes. The rules can't stop a buggy
+client from writing `virle/` (anyone may create rows there, which is how the headsets upload), so
+`src/data/readOnly.test.ts` scans `src/` and fails on:
+
+- any `firebase/database` write API (`set`, `update`, `push`, `remove`, `runTransaction`, `setWithPriority`,
+  `setPriority`, `onDisconnect`, `serverTimestamp`, `increment`) outside `src/data/flags.ts`; that file may import
+  only `update`, `serverTimestamp` and `push`, call `push(ref)` only without a value, and call `update()` exactly once,
+  on the root, with the two paths from `flagPaths()` (which only builds `dashboardFlags/…` / `dashboardFlagHistory/…`);
+- a namespace or dynamic import of `firebase/database`, any other Firebase module (Firestore, Storage, compat, …),
+  raw HTTP (`fetch`, XHR, `sendBeacon`, PUT/POST/PATCH/DELETE) or a database URL outside `src/firebaseConfig.ts`.
+
+`src/data/flags.test.ts` checks the same write at runtime with a mocked SDK.
+
+## Database rules
+
+`database.rules.json` is the full rules file to paste in the Firebase console (Realtime Database → Rules). It is the
+rules published on 2026-12-04 (`rules/published-2026-12-04.rules.json`) plus two nodes, `dashboardFlags` and
+`dashboardFlagHistory`; `rules/rules-file.test.ts` fails unless root, `dashboardReaders`, `modules` and `virle` are
+byte-identical to the published file. Flag writes need a reader on `dashboardReaders/`, a run that exists in
+`virle/runs`, and non-null data (no deletes); `by` must be the signer's email, `atMs` the server time, `note` ≤ 200
+characters, no other keys; history entries are write-once. `npm run test:rules` runs
+`rules/database.rules.emulator.test.ts` (the 12-case matrix of PLAN §12.6, headset writes replayed as unauthenticated
+REST PATCH / PUT) on the Realtime Database emulator under the demo project `demo-virle`, so it never reaches the real
+database. Nothing here publishes rules: that is done by hand in the console. `firebase.json` has no `database`
+target, so `firebase deploy` can't publish them either.
 
 ## Fixtures
 
@@ -76,6 +98,8 @@ the dev server (`import.meta.env.DEV`), never by `vite build`. Don't commit, cop
 | `src/model/` | Pure TypeScript (no React, no Firebase, no `any`): `types.ts`, `normalize.ts` (raw `virle` → sessions, effective status, module states, scores, warnings), `aggregate.ts` (overview, module/scene/question/task/metric summaries, question pairs, item stats, weekly accuracy, percentiles, normalized gain), `filters.ts`, `csv.ts`, `pairs.ts`, `config.ts`, `visuals.ts` (chart-ready rows), `subset.ts` (click-through session subsets). Shared by the app, the tests and a later Node job. |
 | `src/config/modules.json` | Scene lists per module (required / optional / untracked) and tunables (`staleAfterHours`, `smallN`, `itemAnalysisMinN`, `questionPairs`, `pairRequiresSameTopic`, `studyFilter`). Update by hand when ModuleMenuConfig changes in Unity. |
 | `src/data/` | Data sources (`firebase`, `fixture`) and the React provider that normalizes each snapshot; `useData()` also reports the live connection and error kind. |
+| `src/flags/` | Study / dev-trial flags: `FlagsProvider` (live flags, writes through `src/data/flags.ts`), `FlagControl` (badge + Change label dialog), `FlagHistory`. |
+| `database.rules.json`, `rules/` | The database rules to paste in the console, the published baseline, and their tests. |
 | `src/auth/` | Google sign-in (`AuthProvider`, `useAuth()`), and the sign-in / not-on-list screens (`AccessGate`). |
 | `src/pages/`, `src/components/` | UI: one page per route (`/`, `/sessions`, `/sessions/:runId`, `/modules/:moduleId`, `/questions`) under `Layout` (four tabs, a Filters menu, Show dev trials, live indicator). Each page's title is the question it answers. The Overview's collapsible **Data checks** strip (`DataChecks.tsx`, `?checks=1`) replaces the old Health page; the **Export CSV** menu on Sessions and Modules (`ExportMenu.tsx`, `?export=1`) replaces the old Export page. `/health` redirects to `/?checks=1` and `/export` to `/sessions?export=1`, both keeping the filters. |
 | `src/styles/motion.css` | Short CSS-only motion: 150 ms route fade (in-app navigation only), 120 ms hover/focus, 180 ms disclosures, 200 ms chart fade on first draw. All off under `prefers-reduced-motion: reduce`. |
@@ -93,6 +117,24 @@ n ≥ `minParticipantNumber`, and its run id is not in `excludeRunIds`; `include
 else is a dev trial, shown with a "Dev trial (auto)" badge and its reasons; the Overview's Data checks strip lists them grouped by reason, and a
 dev trial's session page still opens by direct link. The environment select (`?env=device`) is an extra filter.
 `cases.json` has only User1–User10, so with the committed rule it shows 0 study sessions: turn on Show dev trials.
+
+A reader can override the rule for one session on its page (**Change label**): Study or Dev trial, with an optional
+note (≤ 200 characters). The flag lives in `dashboardFlags/<runId>` = `{ devTrial, by, atMs, note? }`, overrides the
+rule both ways, and is never deleted ("unflag" = set the other label); every change also adds a write-once entry under
+`dashboardFlagHistory/<runId>`, shown as one line under the session header. No flag = the automatic rule; no session
+is backfilled.
+
+| Flag | Rule | Label |
+|---|---|---|
+| none | passes | Study |
+| none | fails | Dev trial (auto) |
+| `devTrial: true` | any | Dev trial · flagged by `<by>` |
+| `devTrial: false` | any | Study · confirmed by `<by>` |
+
+Flags load live (`onValue` on `dashboardFlags`, `src/flags/FlagsProvider.tsx`). The label changes only after the
+server accepted the write; when signed out, offline, or denied (not a reader, rules not published) the error is shown
+and the label stays. With fixtures, flags are kept in memory in the tab only. `sessions.csv` gains `devTrial` (label
+in effect), `flaggedBy` and `flaggedAtUtc`.
 
 With `pairRequiresSameTopic`, per-question pre→post pairs (V10) are compared only when the id after `pre<n>_` /
 `post<n>_` matches; the others are listed under the chart as "different topics, not compared" (an explicit
