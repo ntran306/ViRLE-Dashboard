@@ -1,0 +1,92 @@
+/*
+ * Colour tokens (PLAN.md §5a.2). Light by default; dark from the OS unless the theme toggle says light,
+ * or from the toggle (html[data-theme="dark"]). Charts reference these by role (var(--…)), so a theme
+ * switch repaints every chart without re-rendering it.
+ *
+ * Validated with the dataviz skill's validate_palette.js:
+ *   modules M0–M4, light (#ffffff): all checks pass; contrast WARN on M1–M4 → every chart has labels + a Table view.
+ *   modules M0–M4, dark  (#191919): all checks pass.
+ *   phase pre/post as an ordinal pair: pass in both modes.
+ *   V3 status stack completed / stale / in progress / quit early (adjacent pairs): CVD + normal-vision pass in both modes.
+ */
+:root {
+  color-scheme: light;
+  --surface: #ffffff;
+  --surface-2: #f6f6f6;
+  --page: #f9f9f9;
+  --border: #e2e2e2;
+  --text: #191919;
+  --text-2: #666666;
+  --grid: #e7e7e7;
+  --axis: #c2c2c2;
+  --success-text: #006c10;
+
+  --mod-M0: #257de0; --mod-M1: #f47230; --mod-M2: #00b894; --mod-M3: #f2a600; --mod-M4: #ee7fac; --mod-unlisted: #9c9c9c;
+  --phase-pre: #84b9f3;
+  --phase-post: #1757ac;
+
+  --good: #0aac23;
+  --critical: #dc3c3d;
+  --serious: #f18a59;
+  --warning: #fbb315;
+  --neutral-fill: #efefef;
+  --neutral-ink: #9c9c9c;
+  --small-n: #9c9c9c;
+
+  --seq-100: #cce3fd; --seq-150: #b6d5f8; --seq-200: #9dc8f7; --seq-250: #84b9f3; --seq-300: #6aabf1;
+  --seq-350: #519ced; --seq-400: #338ced; --seq-450: #257de0; --seq-500: #2370cd; --seq-550: #1b64be;
+  --seq-600: #1757ac; --seq-650: #0f4a96; --seq-700: #0e3d7e;
+
+  --div-neg: #dc3c3d;
+  --div-mid: #efefef;
+  --div-pos: #257de0;
+
+  --focus: #257de0;
+}
+
+/* Dark: the same roles, stepped for the dark surface. Declared twice: OS setting, and the toggle. */
+@media (prefers-color-scheme: dark) {
+  :root:where(:not([data-theme='light'])) {
+    color-scheme: dark;
+    --surface: #191919; --surface-2: #222222; --page: #0b0b0b; --border: #383838;
+    --text: #efefef; --text-2: #9c9c9c; --grid: #303030; --axis: #474747; --success-text: #53c556;
+    --mod-M0: #338ced; --mod-M1: #e76624; --mod-M2: #00a888; --mod-M3: #d28e05; --mod-M4: #e24d8b; --mod-unlisted: #666666;
+    --phase-pre: #1757ac; --phase-post: #84b9f3;
+    --neutral-fill: #383838; --neutral-ink: #9c9c9c; --small-n: #7a7a7a;
+    --seq-100: #0e3d7e; --seq-150: #0f4a96; --seq-200: #1757ac; --seq-250: #1b64be; --seq-300: #2370cd;
+    --seq-350: #257de0; --seq-400: #338ced; --seq-450: #338ced; --seq-500: #519ced; --seq-550: #6aabf1;
+    --seq-600: #84b9f3; --seq-650: #9dc8f7; --seq-700: #b6d5f8;
+    --div-neg: #eb6263; --div-mid: #383838; --div-pos: #338ced;
+    --focus: #338ced;
+  }
+}
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --surface: #191919; --surface-2: #222222; --page: #0b0b0b; --border: #383838;
+  --text: #efefef; --text-2: #9c9c9c; --grid: #303030; --axis: #474747; --success-text: #53c556;
+  --mod-M0: #338ced; --mod-M1: #e76624; --mod-M2: #00a888; --mod-M3: #d28e05; --mod-M4: #e24d8b; --mod-unlisted: #666666;
+  --phase-pre: #1757ac; --phase-post: #84b9f3;
+  --neutral-fill: #383838; --neutral-ink: #9c9c9c; --small-n: #7a7a7a;
+  --seq-100: #0e3d7e; --seq-150: #0f4a96; --seq-200: #1757ac; --seq-250: #1b64be; --seq-300: #2370cd;
+  --seq-350: #257de0; --seq-400: #338ced; --seq-450: #338ced; --seq-500: #519ced; --seq-550: #6aabf1;
+  --seq-600: #84b9f3; --seq-650: #9dc8f7; --seq-700: #b6d5f8;
+  --div-neg: #eb6263; --div-mid: #383838; --div-pos: #338ced;
+  --focus: #338ced;
+}
+
+/* Observable Plot output: text in text tokens, recessive axes, a themed tooltip. */
+.plot-host svg { overflow: visible; display: block; max-width: 100%; height: auto; }
+.plot-host svg [aria-label='tip'] path,
+.plot-host svg g[aria-label='tip'] > path { fill: var(--surface); stroke: var(--border); }
+.plot-host { color: var(--text-2); font-variant-numeric: tabular-nums; }
+.plot-host [aria-label='tip'] { color: var(--text); }
+.plot-host .clickable { cursor: pointer; }
+.plot-host { --plot-background: var(--surface); }
+
+/* Tooltip for the plain SVG/HTML charts (components/HoverTip.tsx). */
+.hover-tip {
+  position: fixed; z-index: 50; max-width: 300px; pointer-events: none; white-space: pre-line;
+  background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: 6px;
+  padding: 6px 9px; font-size: 12px; line-height: 1.4; box-shadow: 0 2px 8px rgb(0 0 0 / 0.12);
+  font-variant-numeric: tabular-nums;
+}

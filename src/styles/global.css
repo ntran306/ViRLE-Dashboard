@@ -1,43 +1,18 @@
-/* Base styles + colour tokens (PLAN.md §5a.2). M3 adds src/styles/viz.css for charts. */
+/* Base styles. Colour tokens live in viz.css (PLAN.md §5a.2), imported first by main.tsx. */
 :root {
-  color-scheme: light dark;
-  --surface: #ffffff;
-  --surface-2: #f6f6f6;
-  --border: #e2e2e2;
-  --text: #191919;
-  --text-2: #666666;
-
-  --mod-M0: #257de0; --mod-M1: #f47230; --mod-M2: #00b894; --mod-M3: #f2a600; --mod-M4: #ee7fac; --mod-unlisted: #9c9c9c;
-  --good: #0aac23;
-  --critical: #dc3c3d;
-  --serious: #f18a59;
-  --warning: #fbb315;
-  --neutral-fill: #efefef;
-  --neutral-ink: #9c9c9c;
-
   font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   font-size: 14px;
   line-height: 1.45;
   color: var(--text);
-  background: var(--surface);
+  background: var(--page);
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --surface: #191919;
-    --surface-2: #222222;
-    --border: #383838;
-    --text: #efefef;
-    --text-2: #9c9c9c;
-    --mod-M0: #338ced; --mod-M1: #e76624; --mod-M2: #00a888; --mod-M3: #d28e05; --mod-M4: #e24d8b; --mod-unlisted: #666666;
-    --neutral-fill: #383838;
-  }
 }
 
 * { box-sizing: border-box; }
 body { margin: 0; }
 a { color: inherit; }
 .tabular { font-variant-numeric: tabular-nums; }
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+button, input, select { font: inherit; color: inherit; }
