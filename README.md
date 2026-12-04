@@ -98,6 +98,7 @@ the dev server (`import.meta.env.DEV`), never by `vite build`. Don't commit, cop
 | `src/model/` | Pure TypeScript (no React, no Firebase, no `any`): `types.ts`, `normalize.ts` (raw `virle` → sessions, effective status, module states, scores, warnings), `aggregate.ts` (overview, module/scene/question/task/metric summaries, question pairs, item stats, weekly accuracy, percentiles, normalized gain), `filters.ts`, `csv.ts`, `pairs.ts`, `config.ts`, `visuals.ts` (chart-ready rows), `subset.ts` (click-through session subsets). Shared by the app, the tests and a later Node job. |
 | `src/config/modules.json` | Scene lists per module (required / optional / untracked) and tunables (`staleAfterHours`, `smallN`, `itemAnalysisMinN`, `questionPairs`, `pairRequiresSameTopic`, `studyFilter`). Update by hand when ModuleMenuConfig changes in Unity. |
 | `src/data/` | Data sources (`firebase`, `fixture`) and the React provider that normalizes each snapshot; `useData()` also reports the live connection and error kind. |
+| `src/export/` | Chart and table downloads: `snapshot.ts` (chart DOM → standalone SVG → 2× PNG, in the browser), `tableCsv.ts`, the Export all registry. File names and captions are pure helpers in `src/model/exportMeta.ts`. |
 | `src/flags/` | Study / dev-trial flags: `FlagsProvider` (live flags, writes through `src/data/flags.ts`), `FlagControl` (badge + Change label dialog), `FlagHistory`. |
 | `database.rules.json`, `rules/` | The database rules to paste in the console, the published baseline, and their tests. |
 | `src/auth/` | Google sign-in (`AuthProvider`, `useAuth()`), and the sign-in / not-on-list screens (`AccessGate`). |
@@ -107,6 +108,20 @@ the dev server (`import.meta.env.DEV`), never by `vite build`. Don't commit, cop
 | `src/state/` | URL filters (`url.ts`: every link keeps the query string), cached per-filter analysis, theme. |
 | `src/styles/viz.css` | Chart colour tokens, light and dark. |
 | `scripts/` | Fixture generator; `check-pages-build.ts` (checks `dist/` after `build:pages`). |
+
+## Downloads
+
+Every chart has a **Download** menu (the icon next to Show table) with three formats:
+
+- **PNG** (2×) and **SVG**, in the current theme. They show the title, a caption with the population ("Study only" or
+  "Including dev trials") and the active filters, the data time, the legend, and the chart.
+- **CSV** of the rows in the chart's table view.
+
+Every table also has a **CSV** button. On the Overview, **Export all** saves one `.zip` with every chart as PNG and CSV,
+every table as CSV, and a `README.txt` that lists the filters, the data time and the counts. All files follow the current
+filters and the Show dev trials toggle, and are named `virle_<page>_<chartId>_<YYYY-MM-DD>_<study|all>.<ext>`, for
+example `virle_overview_v6_2026-12-04_study.png`. CSVs are UTF-8 with a BOM so Excel opens them cleanly. Everything is
+built in the browser; nothing is sent anywhere.
 
 ## Study sessions and dev trials
 
