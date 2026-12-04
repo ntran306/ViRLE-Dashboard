@@ -1,0 +1,37 @@
+{
+  "name": "virle-dashboard",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "vite",
+    "predev:fixture": "node -e \"process.exit(require('fs').existsSync('fixtures/synthetic-200.json') ? 0 : 1)\" || npm run fixture",
+    "dev:fixture": "vite --mode fixture",
+    "build": "tsc -b && vite build",
+    "preview": "vite preview",
+    "lint": "oxlint",
+    "pretest": "node -e \"process.exit(require('fs').existsSync('fixtures/synthetic-200.json') ? 0 : 1)\" || npm run fixture",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "fixture": "tsx scripts/make-fixture.ts --sessions 200 --seed 1"
+  },
+  "dependencies": {
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-router": "^8.5.3"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "oxlint": "^1.96.0",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.1",
+    "vitest": "^5.1.2"
+  }
+}

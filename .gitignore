@@ -1,0 +1,15 @@
+node_modules/
+dist/
+.firebase/
+*.log
+.env.local
+.env.*.local
+
+# Never commit real data or keys
+fixtures/local/
+*.export.json
+*service-account*.json
+*-firebase-adminsdk-*.json
+
+# Generated synthetic fixtures (deterministic: npm run fixture). cases.json is hand-written and committed.
+fixtures/synthetic-*.json
