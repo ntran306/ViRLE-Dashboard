@@ -9,7 +9,8 @@
 .matrixCol { text-align: center; }
 .matrixBody { max-height: calc(40 * 20px); overflow-y: auto; }
 .matrixRow { cursor: pointer; border-radius: 4px; }
-.matrixRow:hover { background: var(--surface-2); }
+.matrixRow:hover, .matrixRow:focus-within { background: var(--surface-2); }
+.matrixRow[data-pressed], .matrixRow:active { background: color-mix(in srgb, var(--surface-2), var(--text) 9%); }
 .matrixLabel { text-decoration: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 0 6px; line-height: 18px; }
 .cell { height: 18px; display: grid; place-items: center; border-radius: 3px; font-size: 11px; line-height: 1; }
 .cellDone { background: var(--good); color: #ffffff; }
@@ -32,7 +33,9 @@
 .resultWrong { background: var(--critical); color: #ffffff; }
 .resultNone { color: var(--text-2); background: var(--surface-2); }
 .cohort { position: relative; height: 14px; width: 160px; background: var(--surface-2); border-radius: 3px; }
-.cohortBar { position: absolute; left: 0; top: 3px; bottom: 3px; background: var(--seq-250); border-radius: 0 3px 3px 0; }
+.cohortBar { position: absolute; left: 0; top: 3px; bottom: 3px; background: var(--seq-250); border-radius: 0 3px 3px 0; transform-origin: left center; }
+.answerGrid .pct { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.answerGrid tbody tr[data-row]:hover, .answerGrid tbody tr[data-row]:focus-visible { background: var(--surface-2); }
 .cohortTick { position: absolute; top: 0; bottom: 0; width: 3px; margin-left: -1px; border-radius: 1px; }
 
 /* V9 choice list */

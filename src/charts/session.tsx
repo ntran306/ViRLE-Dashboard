@@ -4,6 +4,7 @@ import ui from '../components/ui.module.css';
 import { ChartCard, Swatch } from '../components/ChartCard.tsx';
 import type { Column } from '../components/DataTable.tsx';
 import { useHoverTip } from '../components/HoverTip.tsx';
+import { useFilterKey, useRowsIn } from '../components/useTableMotion.ts';
 import { clip, fmtClock, fmtMin, fmtPct, phaseTag } from '../lib/format.ts';
 import type { QuestionSummary, Session } from '../model/index.ts';
 import { answerGrid, timelineBars, type AnswerGridRow, type TimelineBar } from '../model/visuals.ts';
@@ -134,6 +135,9 @@ const RESULT = {
 export function AnswerGrid({ session, cohort, smallN }: { session: Session; cohort: readonly QuestionSummary[]; smallN: number }) {
   const rows = useMemo(() => answerGrid(session, cohort), [session, cohort]);
   const { bind, node } = useHoverTip();
+  const body = useRef<HTMLTableSectionElement>(null);
+  // Rows fade in and the "everyone" bars grow on first show (lib/motion.ts); filter changes re-run the rows only.
+  useRowsIn(body, 'tr[data-row]', useFilterKey(), { bars: true });
   const columns: Column<AnswerGridRow>[] = [
     { key: 'module', label: 'Module', value: (r) => r.module },
     { key: 'phase', label: 'Phase', value: (r) => phaseTag(r.phase) },
@@ -153,11 +157,11 @@ export function AnswerGrid({ session, cohort, smallN }: { session: Session; coho
         <span>– not answered · bar = everyone's % correct, tick = this person</span>
       </>}
     >
-      <table className={`${styles.answerGrid} viz-enter`}>
+      <table className={styles.answerGrid}>
         <thead>
-          <tr><th aria-label="Result" /><th>Question</th><th>Their choice</th><th>Everyone</th><th className="tabular">% correct</th></tr>
+          <tr><th aria-label="Result" /><th>Question</th><th>Their choice</th><th>Everyone</th><th className={styles.pct}>% correct</th></tr>
         </thead>
-        <tbody>
+        <tbody ref={body}>
           {rows.map((r, i) => {
             const res = RESULT[r.result];
             const head = i === 0 || rows[i - 1].module !== r.module ? <tr className={styles.moduleHead}><td colSpan={5}>{r.module}</td></tr> : null;
@@ -167,20 +171,20 @@ export function AnswerGrid({ session, cohort, smallN }: { session: Session; coho
             return (
               <Fragment key={r.questionId}>
                 {head}
-                <tr tabIndex={0} aria-label={text} {...bind(text)}>
+                <tr data-row={r.questionId} tabIndex={0} aria-label={text} {...bind(text)}>
                   <td className={`${styles.result} ${res.cls}`}><span aria-hidden="true">{res.icon}</span></td>
                   <td><span className={ui.tag}>{phaseTag(r.phase)}</span> {clip(r.label, 80)}</td>
                   <td>{r.choiceLabel ? clip(r.choiceLabel, 40) : '–'}</td>
                   <td>
                     {r.cohortPct !== null ? (
                       <div className={styles.cohort}>
-                        <div className={styles.cohortBar} style={{ width: `${r.cohortPct}%`, background: small ? 'var(--small-n)' : undefined }} />
+                        <div data-bar className={styles.cohortBar} style={{ width: `${r.cohortPct}%`, background: small ? 'var(--small-n)' : undefined }} />
                         {r.result === 'correct' || r.result === 'wrong'
                           ? <div className={styles.cohortTick} style={{ left: `${r.cohortPct}%`, background: res.tick }} /> : null}
                       </div>
                     ) : <span className="tabular" style={{ color: 'var(--text-2)' }}>ungraded</span>}
                   </td>
-                  <td className="tabular" style={{ color: small ? 'var(--small-n)' : undefined }}>{fmtPct(r.cohortPct)} <span style={{ color: 'var(--text-2)' }}>n {r.cohortN}</span></td>
+                  <td className={styles.pct} style={{ color: small ? 'var(--small-n)' : undefined }}>{fmtPct(r.cohortPct)} <span style={{ color: 'var(--text-2)' }}>n {r.cohortN}</span></td>
                 </tr>
               </Fragment>
             );

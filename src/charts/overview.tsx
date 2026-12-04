@@ -5,6 +5,8 @@ import { ChartCard, Swatch } from '../components/ChartCard.tsx';
 import type { Column } from '../components/DataTable.tsx';
 import { useHoverTip } from '../components/HoverTip.tsx';
 import { PlotFigure } from '../components/PlotFigure.tsx';
+import { useCellFlash, useFilterKey, useRowsIn } from '../components/useTableMotion.ts';
+import { pressThen } from '../lib/motion.ts';
 import { useRegisterExport } from '../export/registry.ts';
 import { snapshotSvg } from '../export/snapshot.ts';
 import { tableCsv } from '../export/tableCsv.ts';
@@ -284,6 +286,8 @@ export function SessionMatrix({ sessions, subtitle }: { sessions: readonly Sessi
   const to = useLinkTo();
   const go = useGo();
   const { bind, node } = useHoverTip();
+  const body = useRef<HTMLDivElement>(null);
+  const filterKey = useFilterKey();
   const rows: MatrixRow[] = useMemo(() => {
     const cells = sessionMatrix(sessions);
     const out: MatrixRow[] = [];
@@ -293,6 +297,9 @@ export function SessionMatrix({ sessions, subtitle }: { sessions: readonly Sessi
     }
     return out;
   }, [sessions]);
+  // Rows fade in on first show and on filter changes; a module cell flashes when live data changes its state.
+  useRowsIn(body, '[data-row]', filterKey);
+  useCellFlash(body, () => new Map(rows.flatMap((r) => r.cells.map((c) => [`${r.runId}|${c.module}`, c.state] as [string, string]))), filterKey);
   const columns: Column<MatrixRow>[] = [
     { key: 'p', label: 'Participant', value: (r) => r.participantId },
     { key: 'start', label: 'Start', value: (r) => r.startedMs, render: (r) => fmtDateTime(r.startedMs) },
@@ -309,14 +316,17 @@ export function SessionMatrix({ sessions, subtitle }: { sessions: readonly Sessi
         <Swatch color="var(--serious)" icon="⏏" label="left" /><span>empty = not started</span>
       </>}
     >
-      <div className={`${styles.matrix} viz-enter`} role="table" aria-label="Module state per session">
+      <div className={styles.matrix} role="table" aria-label="Module state per session">
         <div className={styles.matrixHead} role="row">
           <span role="columnheader">Participant</span>
           {STUDY_MODULES.map((m) => <span key={m} role="columnheader" className={styles.matrixCol}>{m}</span>)}
         </div>
-        <div className={styles.matrixBody}>
+        <div ref={body} className={styles.matrixBody}>
           {rows.map((r) => (
-            <div key={r.runId} className={styles.matrixRow} role="row" onClick={(e) => { if (!(e.target as HTMLElement).closest('a')) go(`/sessions/${r.runId}`); }}>
+            <div
+              key={r.runId} data-row={r.runId} className={styles.matrixRow} role="row"
+              onClick={(e) => { if (!(e.target as HTMLElement).closest('a')) pressThen(e.currentTarget, () => go(`/sessions/${r.runId}`)); }}
+            >
               <Link role="rowheader" to={to(`/sessions/${r.runId}`)} className={styles.matrixLabel} title={`${r.participantId} · ${fmtDateTime(r.startedMs)}`}>
                 {clip(r.participantId, 18)} <span className={ui.meta}>{fmtDate(r.startedMs)}</span>
               </Link>
@@ -326,7 +336,7 @@ export function SessionMatrix({ sessions, subtitle }: { sessions: readonly Sessi
                   + (c.activeMin !== null ? `\nactive ${fmtMin(c.activeMin)}` : '')
                   + (c.prePct !== null || c.postPct !== null ? `\npre ${fmtPct(c.prePct)} → post ${fmtPct(c.postPct)}` : '');
                 return (
-                  <span key={c.module} role="cell" tabIndex={0} aria-label={text} className={`${styles.cell} ${st.cls}`} {...bind(text)}>
+                  <span key={c.module} role="cell" tabIndex={0} aria-label={text} data-cell={`${r.runId}|${c.module}`} className={`${styles.cell} ${st.cls}`} {...bind(text)}>
                     <span aria-hidden="true">{st.icon}</span>
                   </span>
                 );
