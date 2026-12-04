@@ -1,0 +1,60 @@
+// React side of src/lib/motion.ts: when rows animate in, and which cells flash on live updates.
+//   entry  on first render and when the global filters or the dev-trial toggle change (the filter key)
+//   flash  only when data changes under the same filters (a live update); never re-runs the entry
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
+import { useLocation } from 'react-router';
+import { cellsToFlash, flashCell, MOTION, rowsIn } from '../lib/motion.ts';
+import { filterSearch } from '../state/url.ts';
+
+/** Changes when a global filter or the dev-trial toggle changes, not when live data arrives. */
+export function useFilterKey(): string {
+  const { search } = useLocation();
+  return useMemo(() => filterSearch(search).toString(), [search]);
+}
+
+/** Rows matching `selector` inside `root` fade in on first render and on every filter change. */
+export function useRowsIn(root: RefObject<Element | null>, selector: string, filterKey: string, opts: { enabled?: boolean; bars?: boolean } = {}): void {
+  const { enabled = true, bars = false } = opts;
+  const first = useRef(true);
+  useLayoutEffect(() => {
+    const isFirst = first.current;
+    first.current = false;
+    const el = root.current;
+    if (!enabled || !el) return;
+    // Bars grow on first show only; a filter change re-runs the rows, not the bars.
+    rowsIn([...el.querySelectorAll(selector)], { bars: bars && isFirst });
+  }, [filterKey]); // eslint-disable-line react-hooks/exhaustive-deps
+}
+
+/**
+ * Cells marked data-cell="<key>" flash when their value changes while the filters stay the same (live data).
+ * `values` maps each cell key to its value as text; it is read after every render.
+ */
+export function useCellFlash(root: RefObject<Element | null>, values: () => Map<string, string>, filterKey: string): void {
+  const prev = useRef<{ key: string; values: Map<string, string> } | null>(null);
+  const last = useRef(new Map<string, number>());
+  useLayoutEffect(() => {
+    const next = values();
+    const before = prev.current;
+    prev.current = { key: filterKey, values: next };
+    const el = root.current;
+    if (!before || before.key !== filterKey || !el) return;
+    for (const k of cellsToFlash(before.values, next, last.current, Date.now())) {
+      const cell = el.querySelector<HTMLElement>(`[data-cell="${CSS.escape(k)}"]`);
+      if (cell) flashCell(cell);
+    }
+  });
+}
+
+/** True for 1.2 s after `mark()`: a download button shows ✓ once its file is saved. */
+export function useSavedFlag(): [boolean, () => void] {
+  const [saved, setSaved] = useState(false);
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(timer.current), []);
+  const mark = useCallback(() => {
+    clearTimeout(timer.current);
+    setSaved(true);
+    timer.current = setTimeout(() => setSaved(false), MOTION.savedMs);
+  }, []);
+  return [saved, mark];
+}

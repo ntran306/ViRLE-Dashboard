@@ -5,6 +5,8 @@
   line-height: 1.45;
   color: var(--text);
   background: var(--surface);
+  /* Live-update highlight of a changed table cell (lib/motion.ts flashCell). */
+  --flash: color-mix(in srgb, var(--warning) 32%, transparent);
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
