@@ -4,8 +4,29 @@ import { useCallback, useMemo } from 'react';
 import { useLocation, useNavigate, useSearchParams, type To } from 'react-router';
 import { parseFilters, serializeFilters, type Filters } from '../model/index.ts';
 
+/**
+ * The global filters as the app uses them: the model's Filters plus `dev` (show dev trials, `?dev=1`).
+ * Study data is the default population, so `env` defaults to 'all' here (`?env=device` narrows to headsets).
+ */
+export interface ViewFilters extends Filters { dev: boolean }
+export const DEFAULT_VIEW: ViewFilters = { env: 'all', dev: false };
+
+export function parseView(search: string | URLSearchParams): ViewFilters {
+  const p = typeof search === 'string' ? new URLSearchParams(search) : search;
+  const f = parseFilters(p);
+  return { ...f, env: p.get('env') === 'device' ? 'device' : 'all', dev: p.get('dev') === '1' };
+}
+
+export function serializeView(f: ViewFilters): string {
+  const p = new URLSearchParams(serializeFilters({ ...f, env: 'all' }));
+  p.delete('env');
+  if (f.env === 'device') p.set('env', 'device');
+  if (f.dev) p.set('dev', '1');
+  return p.toString();
+}
+
 /** Query keys owned by the global filter bar; every other key is page-local and dropped when leaving a page. */
-export const FILTER_KEYS = ['env', 'from', 'to', 'status', 'q'] as const;
+export const FILTER_KEYS = ['env', 'dev', 'from', 'to', 'status', 'q'] as const;
 
 /** Only the global-filter part of a query string. */
 export function filterSearch(search: string | URLSearchParams): URLSearchParams {
@@ -35,16 +56,16 @@ export function useGo(): (pathname: string, extra?: Record<string, string | unde
   return useCallback((pathname, extra) => navigate(to(pathname, extra)), [navigate, to]);
 }
 
-export function useFilters(): [Filters, (patch: Partial<Filters> | null) => void] {
+export function useFilters(): [ViewFilters, (patch: Partial<ViewFilters> | null) => void] {
   const [params, setParams] = useSearchParams();
   const key = filterSearch(params).toString();
-  const filters = useMemo(() => parseFilters(key), [key]);
-  const set = useCallback((patch: Partial<Filters> | null) => {
+  const filters = useMemo(() => parseView(key), [key]);
+  const set = useCallback((patch: Partial<ViewFilters> | null) => {
     setParams((prev) => {
       const next = new URLSearchParams(prev);
       for (const k of FILTER_KEYS) next.delete(k);
-      const merged: Filters = patch === null ? { env: 'device' } : { ...parseFilters(filterSearch(prev)), ...patch };
-      for (const [k, v] of new URLSearchParams(serializeFilters(merged))) next.set(k, v);
+      const merged: ViewFilters = patch === null ? DEFAULT_VIEW : { ...parseView(filterSearch(prev)), ...patch };
+      for (const [k, v] of new URLSearchParams(serializeView(merged))) next.set(k, v);
       return next;
     }, { replace: true });
   }, [setParams]);
@@ -66,8 +87,9 @@ export function useParam(name: string): [string | null, (value: string | null) =
 }
 
 /** One-line summary of the global filters for chart subtitles (§5a.1). */
-export function describeFilters(f: Filters): string {
-  const parts = [f.env === 'all' ? 'headsets + editor' : 'headsets only'];
+export function describeFilters(f: ViewFilters): string {
+  const parts = [f.dev ? 'study + dev trials' : 'study sessions'];
+  if (f.env === 'device') parts.push('headsets only');
   if (f.from || f.to) parts.push(f.from && f.to && f.from === f.to ? f.from : `${f.from ?? '…'} to ${f.to ?? '…'}`);
   if (f.status?.length) parts.push(f.status.map((s) => s.replace('_', ' ')).join(', '));
   if (f.q) parts.push(`“${f.q}”`);

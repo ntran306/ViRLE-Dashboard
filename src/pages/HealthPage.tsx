@@ -6,6 +6,7 @@ import { ChartCard, Swatch } from '../components/ChartCard.tsx';
 import { DataTable, type Column } from '../components/DataTable.tsx';
 import { PlotFigure } from '../components/PlotFigure.tsx';
 import { StatusBadge } from '../components/StatusBadge.tsx';
+import { decisionLabel, reasonsText } from '../model/studyFilter.ts';
 import ui from '../components/ui.module.css';
 import { useData } from '../data/useData.ts';
 import { fmtBytes, fmtDateTime, fmtSecAsMin } from '../lib/format.ts';
@@ -41,6 +42,17 @@ export function HealthPage() {
   const size = useMemo(() => new Blob([JSON.stringify(sessions)]).size, [sessions]);
   const stale = sessions.filter((s) => s.status === 'stale');
   const orphans = sessions.filter((s) => s.orphan);
+  // Dev trials grouped by the full set of rules they failed, so each session is listed once.
+  const devGroups = useMemo(() => {
+    const m = new Map<string, Session[]>();
+    for (const s of sessions) {
+      const d = a.study(s.runId);
+      if (d.included) continue;
+      const k = reasonsText(d, a.config.studyFilter);
+      m.set(k, [...(m.get(k) ?? []), s]);
+    }
+    return [...m].sort((x, y) => y[1].length - x[1].length || x[0].localeCompare(y[0]));
+  }, [sessions, a]);
 
   const render = useCallback((width: number) => plot({
     width, height: counts.length * 32 + 34, marginLeft: 190, marginRight: 60,
@@ -79,6 +91,8 @@ export function HealthPage() {
       </div>
       <div className={ui.stats}>
         {stat('Sessions', sessions.length.toLocaleString())}
+        {stat('Study sessions', a.studyCount.toLocaleString())}
+        {stat('Dev trials', a.devCount.toLocaleString())}
         {stat('Scene visits', sessions.reduce((t, s) => t + s.sceneVisits.length, 0).toLocaleString())}
         {stat('Warnings', warnings.length.toLocaleString())}
         {stat('Stale sessions', String(stale.length))}
@@ -93,6 +107,21 @@ export function HealthPage() {
           <PlotFigure<CodeRow> render={render} label="Data warnings by code" />
         </ChartCard>
       </div>
+      <h2 className={ui.sectionTitle}>Dev trials (hidden unless “Show dev trials” is on)</h2>
+      {a.config.studyFilter ? (
+        <p className={ui.note}>
+          Study data = {a.config.studyFilter.environments.join(' / ') || 'any environment'}
+          {a.config.studyFilter.startedOnOrAfter ? `, started on or after ${a.config.studyFilter.startedOnOrAfter}` : ''}
+          {a.config.studyFilter.minParticipantNumber !== null ? `, participant User${a.config.studyFilter.minParticipantNumber} or above` : ''}
+          {' '}(modules.json studyFilter). {a.devCount} of {sessions.length} sessions are dev trials.
+        </p>
+      ) : <p className={ui.note}>No studyFilter in modules.json: every session is study data.</p>}
+      {devGroups.map(([why, list]) => (
+        <details key={why} className={ui.card} style={{ marginBottom: 8 }}>
+          <summary><strong>{decisionLabel(a.study(list[0].runId))}: {why}</strong> <span className={ui.meta}>· {list.length} session{list.length === 1 ? '' : 's'}</span></summary>
+          <DataTable columns={sCols} rows={list} rowKey={(s) => s.runId} caption={`Dev trials: ${why}`} />
+        </details>
+      ))}
       <h2 className={ui.sectionTitle}>Warnings</h2>
       <DataTable columns={wCols} rows={warnings} rowKey={(w, i) => `${w.code}|${w.path}|${i}`} maxHeight={480} caption="Warnings" />
       <h2 className={ui.sectionTitle}><span aria-hidden="true">⏱</span> Stale sessions (in progress, no activity for {a.config.staleAfterHours} h)</h2>

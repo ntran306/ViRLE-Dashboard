@@ -4,6 +4,8 @@ import { Link, useSearchParams } from 'react-router';
 import { DataTable, type Column } from '../components/DataTable.tsx';
 import { ModuleChip } from '../components/ModuleChip.tsx';
 import { StatusBadge } from '../components/StatusBadge.tsx';
+import { StudyBadge } from '../components/StudyBadge.tsx';
+import { decisionLabel, reasonsText } from '../model/studyFilter.ts';
 import ui from '../components/ui.module.css';
 import { fmtDateTime, fmtSecAsMin } from '../lib/format.ts';
 import { STUDY_MODULES, type Session } from '../model/index.ts';
@@ -36,6 +38,12 @@ export function SessionsPage() {
     { key: 'env', label: 'Env', value: (s) => s.environment },
     { key: 'run', label: 'Run', value: (s) => s.runId, render: (s) => <span className={ui.mono}>{s.runId}{s.orphan ? ' (orphan)' : ''}</span> },
   ];
+  if (a.filters.dev) {
+    columns.splice(4, 0, {
+      key: 'data', label: 'Data', value: (s) => `${decisionLabel(a.study(s.runId))} ${reasonsText(a.study(s.runId), a.config.studyFilter)}`,
+      render: (s) => (a.study(s.runId).included ? 'Study' : <StudyBadge decision={a.study(s.runId)} config={a.config.studyFilter} withReasons={false} />),
+    });
+  }
 
   const clearSubset = () => setParams((prev) => {
     const next = new URLSearchParams(prev);
@@ -47,7 +55,7 @@ export function SessionsPage() {
     <main className={ui.page}>
       <div className={ui.pageHead}>
         <h1>Sessions</h1>
-        <span className={ui.meta}>{describeFilters(a.filters)} · {rows.length} of {a.dataset.sessions.length} sessions · click a row to open it</span>
+        <span className={ui.meta}>{describeFilters(a.filters)} · {rows.length} shown · click a row to open it</span>
       </div>
       {!isEmptySubset(subset) ? (
         <div className={ui.chipRow}>

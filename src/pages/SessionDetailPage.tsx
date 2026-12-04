@@ -6,6 +6,7 @@ import { AnswerGrid, Timeline } from '../charts/session.tsx';
 import { DataTable } from '../components/DataTable.tsx';
 import { ModuleChip } from '../components/ModuleChip.tsx';
 import { StatusBadge } from '../components/StatusBadge.tsx';
+import { StudyBadge } from '../components/StudyBadge.tsx';
 import ui from '../components/ui.module.css';
 import { fmtDateTime, fmtPct, fmtPts, fmtSecAsMin, phaseTag } from '../lib/format.ts';
 import { MODULE_IDS, moduleDef, type AnswerRec, type MetricRec, type ModuleVisit, type SceneVisit, type TaskRec } from '../model/index.ts';
@@ -40,6 +41,7 @@ export function SessionDetailPage() {
   }
 
   const hidden = !a.sessions.includes(s);
+  const decision = a.study(s.runId);
   const warnings = a.dataset.warnings.filter((w) => w.path.includes(s.runId));
   const modules = MODULE_IDS.flatMap((m) => (s.modules[m] ? [s.modules[m]] : [])) as ModuleVisit[];
 
@@ -49,9 +51,15 @@ export function SessionDetailPage() {
         <h1>{s.participantId}</h1>
         <span className={ui.mono}>{s.runId}</span>
         <StatusBadge status={s.status} endReason={s.endReason} />
+        <StudyBadge decision={decision} config={a.config.studyFilter} />
         <Link to={to('/sessions')} className={ui.textLink}>← all sessions</Link>
       </div>
-      {hidden ? <p className={ui.note}>This session is hidden by the current filters; the “everyone” numbers below use the filtered sessions.</p> : null}
+      {hidden ? (
+        <p className={ui.note}>
+          {!decision.included && !a.filters.dev ? 'This is a dev trial, hidden unless “Show dev trials” is on' : 'This session is hidden by the current filters'};
+          {' '}the “everyone” numbers below use the {a.filters.dev ? 'filtered sessions' : 'filtered study sessions'}.
+        </p>
+      ) : null}
       <div className={ui.stats}>
         <Stat label="Environment" value={s.environment} />
         <Stat label="Start" value={fmtDateTime(s.startedMs)} />

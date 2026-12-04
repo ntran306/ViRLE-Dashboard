@@ -58,7 +58,7 @@ export function Layout() {
             <AuthStatus />
           </div>
         </div>
-        <FilterBar matched={analysis?.sessions.length ?? null} total={dataset?.sessions.length ?? null} />
+        <FilterBar counts={analysis ? { matched: analysis.sessions.length, pool: analysis.poolCount, study: analysis.studyCount, dev: analysis.devCount } : null} />
       </header>
 
       {data.phase === 'loading' ? (

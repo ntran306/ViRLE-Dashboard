@@ -19,7 +19,9 @@ const PRESETS: { id: string; label: string; days: number | null }[] = [
   { id: '90', label: 'Last 90 days', days: 90 },
 ];
 
-export function FilterBar({ matched, total }: { matched: number | null; total: number | null }) {
+export interface FilterCounts { matched: number; pool: number; study: number; dev: number }
+
+export function FilterBar({ counts }: { counts: FilterCounts | null }) {
   const [f, set] = useFilters();
   const [nowMs] = useState(() => Date.now());
   const today = localDay(nowMs);
@@ -27,7 +29,7 @@ export function FilterBar({ matched, total }: { matched: number | null; total: n
     : PRESETS.find((p) => p.days !== null && !f.to && f.from === localDay(nowMs - (p.days - 1) * 86_400_000))?.id ?? 'custom';
   const statuses = new Set(f.status ?? []);
   const statusLabel = statuses.size === 0 ? 'All statuses' : `${statuses.size} status${statuses.size === 1 ? '' : 'es'}`;
-  const isDefault = f.env === 'device' && !f.from && !f.to && !f.status?.length && !f.q;
+  const isDefault = f.env === 'all' && !f.dev && !f.from && !f.to && !f.status?.length && !f.q;
 
   const toggleStatus = (id: SessionStatus) => {
     const next = new Set(statuses);
@@ -61,10 +63,17 @@ export function FilterBar({ matched, total }: { matched: number | null; total: n
       </label>
       <label className={styles.field}>
         <span>Environment</span>
-        <select value={f.env} onChange={(e) => set({ env: e.target.value === 'all' ? 'all' : 'device' })}>
+        <select value={f.env} onChange={(e) => set({ env: e.target.value === 'device' ? 'device' : 'all' })}>
+          <option value="all">All</option>
           <option value="device">Headsets only</option>
-          <option value="all">Headsets + editor</option>
         </select>
+      </label>
+      <label className={styles.check}>
+        <input
+          type="checkbox" checked={f.dev} onChange={(e) => set({ dev: e.target.checked })}
+          title="Dev trials: editor runs, runs before the study start, and participants below the study's first number (modules.json studyFilter)"
+        />
+        Show dev trials
       </label>
       <details className={styles.dropdown}>
         <summary>{statusLabel}</summary>
@@ -80,11 +89,18 @@ export function FilterBar({ matched, total }: { matched: number | null; total: n
       </details>
       <SearchBox key={f.q ?? ''} value={f.q ?? ''} onCommit={(v) => set({ q: v || undefined })} />
       {!isDefault ? <button type="button" className={styles.clear} onClick={() => set(null)}>Reset filters</button> : null}
-      {matched !== null && total !== null ? (
-        <span className={styles.count}>{matched.toLocaleString()} of {total.toLocaleString()} sessions</span>
-      ) : null}
+      {counts ? <span className={styles.count}>{countText(counts, f.dev)}</span> : null}
     </div>
   );
+}
+
+/** "16 study sessions · 47 dev trials hidden", or with dev trials shown "63 sessions (16 study · 47 dev trials)". */
+function countText(c: FilterCounts, dev: boolean): string {
+  const n = (x: number) => x.toLocaleString();
+  const head = c.matched === c.pool ? n(c.pool) : `${n(c.matched)} of ${n(c.pool)}`;
+  const trials = `${n(c.dev)} dev trial${c.dev === 1 ? '' : 's'}`;
+  if (!dev) return `${head} study session${c.pool === 1 ? '' : 's'} · ${trials} hidden`;
+  return `${head} sessions (${n(c.study)} study · ${trials})`;
 }
 
 /** Search box: local text, written to the URL 250 ms after typing stops. Remounted (key) when the URL changes. */
