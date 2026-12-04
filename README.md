@@ -4,8 +4,11 @@ Team-only live dashboard for the ViRLE VR training study. Quest headsets upload 
 Realtime Database under `virle/` (project `virle-vr-database`); this app reads that node in the browser and
 shows each session's modules and scenes plus per-module and per-question views across sessions.
 
-Status: milestones M0 (scaffold + fixtures), M1 (model) and M2 (Google sign-in + live Firebase source) are done.
-The remaining pages and charts (M3) and deploy (M4) come next.
+Site: **https://ntran306.github.io/ViRLE-Dashboard/** (GitHub Pages). The site is only the static app; the data is
+read live from Firebase after Google sign-in, so only accounts on the reader list ever see it.
+
+Status: milestones M0 (scaffold + fixtures), M1 (model), M2 (Google sign-in + live Firebase source) and deploy are
+done. The remaining pages and charts (M3) come next.
 
 ## Quick start
 
@@ -13,16 +16,43 @@ The remaining pages and charts (M3) and deploy (M4) come next.
 npm ci
 npm run dev:fixture      # http://localhost:5173/sessions, reads fixtures/synthetic-200.json, no sign-in
 npm test                 # Vitest (generates fixtures/synthetic-200.json first if missing)
-npm run build            # type-check (tsc -b) + production build into dist/
+npm run build            # type-check (tsc -b) + production build into dist/ (served from /)
+npm run build:pages      # the GitHub Pages build: base /ViRLE-Dashboard/, 404.html fallback, then checks dist/
 npm run lint             # oxlint
 ```
 
 `npm run dev` uses the live Firebase source: sign in with a Google account listed under `dashboardReaders/` in the
 database (key = email lower-cased, every `.` replaced by `,`, value `true`). Other accounts see a "not on the reader
-list" screen. Hosting config is in `firebase.json` / `.firebaserc` (project `virle-vr-database`).
+list" screen.
 
 To view the hand-written edge cases instead of the synthetic data, set `VITE_FIXTURE=cases` in `.env.fixture`
 (or in a local `.env.fixture.local`, which git ignores).
+
+## Deploy (GitHub Pages)
+
+Every push to `main` runs `.github/workflows/deploy-pages.yml`: `npm ci`, `npm test`, `npm run build:pages`, then
+publishes `dist/` to GitHub Pages (repo Settings → Pages → Source: GitHub Actions). No secrets are needed. It can also
+be started by hand from the Actions tab (Run workflow).
+
+- `build:pages` uses Vite mode `pages`: `base: '/ViRLE-Dashboard/'` (the router's basename follows
+  `import.meta.env.BASE_URL`), always the Firebase source (it fails if `VITE_DATA_SOURCE=fixture`), and a copy of
+  `index.html` as `404.html` so deep links such as `/ViRLE-Dashboard/sessions/<runId>` load the app (GitHub Pages
+  serves them with HTTP status 404, which browsers ignore for the page itself).
+- `scripts/check-pages-build.ts` then fails the build unless `404.html` equals `index.html`, every asset is under the
+  base, the Firebase source is present, and no fixture code or run id is in `dist/`.
+- Google sign-in works only on domains listed in Firebase console → Authentication → Settings →
+  **Authorized domains**: `localhost` and `ntran306.github.io` must be there.
+- `firebase.json` / `.firebaserc` (Firebase Hosting, project `virle-vr-database`) are kept but unused: GitHub Pages
+  is the host.
+
+## Read-only
+
+The dashboard never writes to the database: it only calls `onValue(ref(db, 'virle'))` and `.info/connected`.
+The rules can't enforce this (anyone may create rows under `virle/`, which is how the headsets upload), so
+`src/data/readOnly.test.ts` scans `src/` and fails on any `firebase/database` write API (`set`, `update`, `push`,
+`remove`, `runTransaction`, `setWithPriority`, `setPriority`, `onDisconnect`), namespace or dynamic import of it, any
+other Firebase module (Firestore, Storage, compat, …), raw HTTP (`fetch`, XHR, `sendBeacon`, PUT/POST/PATCH/DELETE)
+or a database URL outside `src/firebaseConfig.ts`.
 
 ## Fixtures
 
@@ -32,7 +62,12 @@ To view the hand-written edge cases instead of the synthetic data, set `VITE_FIX
 | `fixtures/synthetic-200.json` | 200 simulated runs (~4.9 MB), `npm run fixture` (= `tsx scripts/make-fixture.ts --sessions 200 --seed 1`). Deterministic for a given seed. | no, generated |
 
 Both files hold `{ "virle": { … } }` in the exact schemaVersion-2 shape the headsets write. Never put real data
-exports in `fixtures/` (`fixtures/local/` and `*.export.json` are git-ignored).
+exports in `fixtures/` itself: `fixtures/local/` and `*.export.json` are git-ignored.
+
+To look at real data without signing in, export the `virle` node from the Firebase console (Realtime Database →
+Data → ⋮ on `virle` → Export JSON) to `fixtures/local/virle-export.json` and run `npm run dev:export`
+(`.env.export`: `VITE_FIXTURE=local/virle-export`; any `local/<name>` works). `fixtures/local/` is loaded only by
+the dev server (`import.meta.env.DEV`), never by `vite build`. Don't commit, copy or upload the export.
 
 ## Layout
 
@@ -43,7 +78,7 @@ exports in `fixtures/` (`fixtures/local/` and `*.export.json` are git-ignored).
 | `src/data/` | Data sources (`firebase`, `fixture`) and the React provider that normalizes each snapshot; `useData()` also reports the live connection and error kind. |
 | `src/auth/` | Google sign-in (`AuthProvider`, `useAuth()`), and the sign-in / not-on-list screens (`AccessGate`). |
 | `src/pages/`, `src/components/` | UI. |
-| `scripts/` | Fixture generator. |
+| `scripts/` | Fixture generator; `check-pages-build.ts` (checks `dist/` after `build:pages`). |
 
 ## Data warnings
 
