@@ -74,7 +74,7 @@ the dev server (`import.meta.env.DEV`), never by `vite build`. Don't commit, cop
 | Path | What |
 |---|---|
 | `src/model/` | Pure TypeScript (no React, no Firebase, no `any`): `types.ts`, `normalize.ts` (raw `virle` → sessions, effective status, module states, scores, warnings), `aggregate.ts` (overview, module/scene/question/task/metric summaries, question pairs, item stats, weekly accuracy, percentiles, normalized gain), `filters.ts`, `csv.ts`, `pairs.ts`, `config.ts`, `visuals.ts` (chart-ready rows), `subset.ts` (click-through session subsets). Shared by the app, the tests and a later Node job. |
-| `src/config/modules.json` | Scene lists per module (required / optional / untracked) and tunables (`staleAfterHours`, `smallN`, `itemAnalysisMinN`, `questionPairs`). Update by hand when ModuleMenuConfig changes in Unity. |
+| `src/config/modules.json` | Scene lists per module (required / optional / untracked) and tunables (`staleAfterHours`, `smallN`, `itemAnalysisMinN`, `questionPairs`, `pairRequiresSameTopic`, `studyFilter`). Update by hand when ModuleMenuConfig changes in Unity. |
 | `src/data/` | Data sources (`firebase`, `fixture`) and the React provider that normalizes each snapshot; `useData()` also reports the live connection and error kind. |
 | `src/auth/` | Google sign-in (`AuthProvider`, `useAuth()`), and the sign-in / not-on-list screens (`AccessGate`). |
 | `src/pages/`, `src/components/` | UI: one page per route (`/`, `/sessions`, `/sessions/:runId`, `/modules/:moduleId`, `/questions`, `/health`, `/export`) under `Layout` (tabs, filters, live indicator). |
@@ -82,6 +82,20 @@ the dev server (`import.meta.env.DEV`), never by `vite build`. Don't commit, cop
 | `src/state/` | URL filters (`url.ts`: every link keeps the query string), cached per-filter analysis, theme. |
 | `src/styles/viz.css` | Chart colour tokens, light and dark. |
 | `scripts/` | Fixture generator; `check-pages-build.ts` (checks `dist/` after `build:pages`). |
+
+## Study sessions and dev trials
+
+Every page shows **study sessions** only unless the top bar's **Show dev trials** is on (`?dev=1`). The rule is
+`studyFilter` in `modules.json` (`src/model/studyFilter.ts`): a session is study data only if its environment is
+listed (`device`), it started on or after `startedOnOrAfter` (local midnight), its participant is `User<n>` with
+n ≥ `minParticipantNumber`, and its run id is not in `excludeRunIds`; `includeRunIds` overrides the rule. Everything
+else is a dev trial, shown with a "Dev trial (auto)" badge and its reasons; Health lists them grouped by reason, and a
+dev trial's session page still opens by direct link. The environment select (`?env=device`) is an extra filter.
+`cases.json` has only User1–User10, so with the committed rule it shows 0 study sessions: turn on Show dev trials.
+
+With `pairRequiresSameTopic`, per-question pre→post pairs (V10) are compared only when the id after `pre<n>_` /
+`post<n>_` matches; the others are listed under the chart as "different topics, not compared" (an explicit
+`questionPairs` entry still compares them). Module-level pre % vs post % (V4, V14) use every graded pre/post question.
 
 ## Data warnings
 
