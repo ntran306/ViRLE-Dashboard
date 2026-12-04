@@ -28,11 +28,13 @@ export function QuestionsPage() {
     [all.questions, module, phase],
   );
   const pairs = useMemo(() => all.pairs.filter((p) => !module || p.module === module), [all.pairs, module]);
-  const unpaired = useMemo(
-    () => pairQuestions(all.questions.map((q) => ({ questionId: q.questionId, module: q.module, phase: q.phase })), a.config).unpaired
-      .filter((q) => !module || q.module === module).map((q) => q.questionId),
-    [all.questions, a.config, module],
-  );
+  const { unpaired, differentTopic } = useMemo(() => {
+    const r = pairQuestions(all.questions.map((q) => ({ questionId: q.questionId, module: q.module, phase: q.phase })), a.config);
+    return {
+      unpaired: r.unpaired.filter((q) => !module || q.module === module).map((q) => q.questionId),
+      differentTopic: r.differentTopic.filter((p) => !module || p.module === module),
+    };
+  }, [all.questions, a.config, module]);
   const selected = questions.find((q) => q.questionId === qid) ?? null;
   const ungraded = questions.filter((q) => !q.graded);
   const sub = [describeFilters(a.filters), module ?? 'all modules', phase ? phaseTag(phase) : null].filter(Boolean).join(' · ');
@@ -71,7 +73,7 @@ export function QuestionsPage() {
           </section>
         )}
         {phase !== 'in_module' ? (
-          <PairSlope pairs={pairs} questions={all.questions} unpaired={unpaired} smallN={smallN} subtitle={[describeFilters(a.filters), module ?? 'all modules'].join(' · ')} />
+          <PairSlope pairs={pairs} questions={all.questions} unpaired={unpaired} differentTopic={differentTopic} smallN={smallN} subtitle={[describeFilters(a.filters), module ?? 'all modules'].join(' · ')} />
         ) : null}
       </div>
 
