@@ -1,0 +1,50 @@
+import { describe, expect, it } from 'vitest';
+import { CASES_NOW, loadFixture } from '../test/fixtures.ts';
+import { defaultConfig as config } from './config.ts';
+import { buildCsvFiles, csvCell, csvRows, toCsv } from './csv.ts';
+import { normalize } from './normalize.ts';
+
+const cases = normalize(loadFixture('cases'), config, CASES_NOW).sessions;
+
+describe('csv', () => {
+  it('cells: RFC 4180 quoting, JSON for non-scalars, empty for null, formula guard', () => {
+    expect(csvCell('plain')).toBe('plain');
+    expect(csvCell('a,b')).toBe('"a,b"');
+    expect(csvCell('say "hi"')).toBe('"say ""hi"""');
+    expect(csvCell('line\nbreak')).toBe('"line\nbreak"');
+    expect(csvCell(null)).toBe('');
+    expect(csvCell(undefined)).toBe('');
+    expect(csvCell(12.5)).toBe('12.5');
+    expect(csvCell(-3)).toBe('-3');
+    expect(csvCell(false)).toBe('false');
+    expect(csvCell({ a: 1 })).toBe('"{""a"":1}"');
+    expect(csvCell(['x'])).toBe('"[""x""]"');
+    expect(csvCell('=SUM(A1)')).toBe("'=SUM(A1)");
+  });
+  it('toCsv: header + CRLF rows', () => {
+    expect(toCsv(['a', 'b'], [{ a: 1, b: 'x' }, { a: 2 }])).toBe('a,b\r\n1,x\r\n2,\r\n');
+  });
+  it('six files with one row per record (cases.json)', () => {
+    const rows = csvRows(cases);
+    const visits = cases.flatMap((s) => s.sceneVisits);
+    expect(rows['sessions.csv']).toHaveLength(10);
+    expect(rows['module_visits.csv']).toHaveLength(cases.reduce((n, s) => n + Object.keys(s.modules).length, 0));
+    expect(rows['scene_visits.csv']).toHaveLength(visits.length);
+    expect(rows['answers.csv']).toHaveLength(visits.reduce((n, v) => n + v.answers.length, 0));
+    expect(rows['tasks.csv']).toHaveLength(visits.reduce((n, v) => n + v.tasks.length, 0));
+    expect(rows['metrics.csv']).toHaveLength(visits.reduce((n, v) => n + v.metrics.length, 0));
+    const files = buildCsvFiles(cases);
+    expect(Object.keys(files)).toEqual(['sessions.csv', 'module_visits.csv', 'scene_visits.csv', 'answers.csv', 'tasks.csv', 'metrics.csv']);
+    for (const [name, text] of Object.entries(files)) {
+      const lines = text.split('\r\n').filter((l) => l !== '');
+      // no embedded newlines in cases.json values, so lines = header + rows
+      expect(lines.length, name).toBe(rows[name as keyof typeof rows].length + 1);
+    }
+    expect(files['sessions.csv'].split('\r\n')[0]).toBe(
+      'runId,participantId,environment,status,endReason,orphan,startedUtc,endedUtc,startedMs,endedMs,durationSec,pauseCount,pausedTotalSec,sceneVisits,lastScene,M0_state,M1_state,M2_state,M3_state,M4_state');
+  });
+  it('retries are JSON-encoded on the answer row', () => {
+    const a = csvRows(cases)['answers.csv'].find((r) => r.questionId === 'm2_pre1_sensor_types' && r.attempts === 2);
+    expect(csvCell(a?.retries)).toContain('""attempt"":1');
+  });
+});
