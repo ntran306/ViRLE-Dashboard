@@ -7,6 +7,7 @@ const fixtures = import.meta.glob<unknown>('/fixtures/*.json', { import: 'defaul
 export function fixtureSource(name: string): DataSource {
   return {
     label: `fixture: ${name}`,
+    live: false,
     subscribe(onData, onError) {
       let live = true;
       const load = fixtures[`/fixtures/${name}.json`];
