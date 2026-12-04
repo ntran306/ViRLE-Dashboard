@@ -28,7 +28,7 @@ details:not([data-popover])::details-content {
 }
 details:not([data-popover])[open]::details-content { height: auto; opacity: 1; }
 
-/* Popover menus (Filters, Export CSV): the panel fades in and settles 4 px down. */
+/* Popover menus (Filters, Raw data, chart Download): the panel fades in and settles 4 px down. */
 details[data-popover] > :not(summary) { transition: opacity 180ms ease-out, transform 180ms ease-out; }
 @starting-style {
   details[data-popover][open] > :not(summary) { opacity: 0; transform: translateY(-4px); }

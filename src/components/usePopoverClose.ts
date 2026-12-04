@@ -1,4 +1,4 @@
-// Closes a popover <details> (Filters, Export CSV) on Escape or a click outside it, like a menu.
+// Closes a popover <details> (Filters, Raw data, chart Download) on Escape or a click outside it, like a menu.
 import { useEffect, type RefObject } from 'react';
 
 export function usePopoverClose(ref: RefObject<HTMLDetailsElement | null>): void {

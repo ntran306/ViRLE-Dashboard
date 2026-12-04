@@ -3,6 +3,7 @@
    Charts and stat rows sit on the page itself, separated by space and their titles. */
 
 .page { padding: 24px 28px 56px; max-width: 1440px; margin: 0 auto; }
+.back { display: inline-block; font-size: 13px; margin-bottom: 6px; }
 .pageHead { display: flex; align-items: baseline; gap: 6px 20px; flex-wrap: wrap; margin-bottom: 20px; }
 .pageHead h1 { font-size: 26px; line-height: 1.2; margin: 0; font-weight: 650; letter-spacing: -0.01em; flex: 1 0 100%; text-wrap: balance; }
 .meta { color: var(--text-2); }

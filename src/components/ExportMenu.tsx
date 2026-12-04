@@ -1,12 +1,15 @@
-// "Export CSV" menu on Sessions and Modules (was the /export page, PLAN.md §5): the six CSVs of the sessions that pass
+// "Raw data" menu on Sessions and Modules (was the /export page, PLAN.md §5): the six CSVs of the sessions that pass
 // the current filters, built in the browser from src/model/csv.ts. `?export=1` opens it (the old /export redirects).
 // The files are built only once the menu is open.
-import { useMemo, useRef, useState } from 'react';
+import { useMemo, useRef } from 'react';
 import { fmtBytes } from '../lib/format.ts';
 import { buildCsvFiles, csvRows, type CsvName } from '../model/index.ts';
+import { csvBlob, saveBlob } from '../export/download.ts';
+import { useExportMeta } from '../export/useExportMeta.ts';
 import { useAnalysis } from '../state/AnalysisContext.ts';
 import { useParam } from '../state/url.ts';
 import styles from './ExportMenu.module.css';
+import { DownloadIcon } from './DownloadMenu.tsx';
 import ui from './ui.module.css';
 import { usePopoverClose } from './usePopoverClose.ts';
 
@@ -20,31 +23,19 @@ const ABOUT: Record<CsvName, string> = {
 };
 const NAMES = Object.keys(ABOUT) as CsvName[];
 
-function download(name: string, text: string): void {
-  // UTF-8 BOM so Excel reads non-ASCII text correctly.
-  const url = URL.createObjectURL(new Blob(['﻿', text], { type: 'text/csv;charset=utf-8' }));
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = name;
-  document.body.append(link);
-  link.click();
-  link.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
-
 export function ExportMenu() {
   const a = useAnalysis();
   const [param, setParam] = useParam('export');
   const open = param === '1';
   const built = useMemo(() => (open ? { rows: csvRows(a.sessions, a.study), files: buildCsvFiles(a.sessions, a.study) } : null), [open, a.sessions, a.study]);
-  const [stamp] = useState(() => new Date().toISOString().slice(0, 10));
+  const meta = useExportMeta();
   const menu = useRef<HTMLDetailsElement>(null);
   usePopoverClose(menu);
-  const save = (n: CsvName) => { if (built) download(`virle_${stamp}_${n}`, built.files[n]); };
+  const save = (n: CsvName) => { if (built) saveBlob(meta.fileName(n.replace(/\.csv$/, ''), 'csv'), csvBlob(built.files[n])); };
 
   return (
     <details ref={menu} className={styles.menu} data-popover open={open} onToggle={(e) => setParam(e.currentTarget.open ? '1' : null)}>
-      <summary className={styles.trigger}>Export CSV</summary>
+      <summary className={styles.trigger} title="The six raw-data CSV files of the sessions that pass the filters"><DownloadIcon /> Raw data</summary>
       <div className={styles.panel}>
         <p className={ui.note}>
           The {a.sessions.length.toLocaleString()} sessions that pass the current filters. Per-participant study data: keep the files inside the team.

@@ -48,6 +48,7 @@ export function SessionDetailPage() {
 
   return (
     <main className={ui.page}>
+      <Link to={to('/sessions')} className={`${ui.textLink} ${ui.back}`}>← All sessions</Link>
       <div className={ui.pageHead}>
         <h1>What did {s.participantId} do in this session?</h1>
         <span className={ui.mono}>{s.runId}</span>
@@ -56,7 +57,6 @@ export function SessionDetailPage() {
         <span className={styles.studyGroup}>
           <FlagControl runId={s.runId} participantId={s.participantId} decision={decision} config={a.config.studyFilter} />
         </span>
-        <Link to={to('/sessions')} className={ui.textLink}>All sessions</Link>
       </div>
       <FlagHistory runId={s.runId} />
       {hidden ? (
