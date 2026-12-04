@@ -1,25 +1,58 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useReducer, type ReactNode } from 'react';
+import { AccessGate } from '../auth/AccessGate.tsx';
+import { useAuth } from '../auth/AuthContext.ts';
 import { defaultConfig, normalize } from '../model/index.ts';
+import { dataReducer, INITIAL_DATA_STATE } from './dataState.ts';
+import { toError } from './errors.ts';
 import { createSource } from './index.ts';
-import { DataContext, type DataState } from './useData.ts';
+import { DataContext } from './useData.ts';
 
-/** Subscribes to the configured source and normalizes every raw value it delivers. */
+/**
+ * Subscribes to the configured source once reading is allowed (signed in, or fixtures) and normalizes every raw
+ * value it delivers. Signing out drops the data. Children render behind AccessGate (sign-in / not-on-list screens).
+ */
 export function DataProvider({ children }: { children: ReactNode }) {
-  const [state, setState] = useState<DataState>({ phase: 'loading' });
+  const auth = useAuth();
+  const [state, dispatch] = useReducer(dataReducer, INITIAL_DATA_STATE);
+  // Re-subscribe per signed-in user; null = must not read yet.
+  const reader = auth.status === 'disabled' ? 'fixture' : auth.status === 'signed-in' ? auth.user.uid : null;
 
   useEffect(() => {
-    let unsubscribe: (() => void) | undefined;
+    if (reader === null) return;
     let cancelled = false;
-    createSource().then((source) => {
-      if (cancelled) return;
-      setState({ phase: 'loading', source: source.label });
-      unsubscribe = source.subscribe(
-        (raw) => setState({ phase: 'ready', source: source.label, dataset: normalize(raw, defaultConfig, Date.now()) }),
-        (error) => setState({ phase: 'error', source: source.label, error }),
-      );
-    }, (error: unknown) => setState({ phase: 'error', error: error instanceof Error ? error : new Error(String(error)) }));
-    return () => { cancelled = true; unsubscribe?.(); };
-  }, []);
+    let unsubscribe: (() => void) | undefined;
+    createSource().then(
+      (source) => {
+        if (cancelled) return;
+        dispatch({ type: 'source', label: source.label, live: source.live });
+        unsubscribe = source.subscribe(
+          (raw) => {
+            if (cancelled) return;
+            const now = Date.now();
+            dispatch({ type: 'data', dataset: normalize(raw, defaultConfig, now), atMs: now });
+          },
+          (error) => {
+            if (!cancelled) dispatch({ type: 'error', error });
+          },
+          (status) => {
+            if (!cancelled) dispatch({ type: 'connected', connected: status.connected, atMs: Date.now() });
+          },
+        );
+      },
+      (error: unknown) => {
+        if (!cancelled) dispatch({ type: 'error', error: toError(error) });
+      },
+    );
+    return () => {
+      cancelled = true;
+      unsubscribe?.();
+      dispatch({ type: 'reset' });
+    };
+  }, [reader]);
 
-  return <DataContext.Provider value={state}>{children}</DataContext.Provider>;
+  return (
+    <DataContext.Provider value={state}>
+      <AccessGate>{children}</AccessGate>
+    </DataContext.Provider>
+  );
 }
