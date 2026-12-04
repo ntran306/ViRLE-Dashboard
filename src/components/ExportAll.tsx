@@ -9,7 +9,8 @@ import { useExportMeta } from '../export/useExportMeta.ts';
 import { exportReadme } from '../model/index.ts';
 import { useAnalysis } from '../state/AnalysisContext.ts';
 import dl from './Download.module.css';
-import { DownloadIcon } from './DownloadMenu.tsx';
+import { DownloadIcon, SavedIcon } from './DownloadMenu.tsx';
+import { useSavedFlag } from './useTableMotion.ts';
 
 export function ExportScope({ children }: { children: ReactNode }) {
   const [registry] = useState<ExportRegistry>(() => new Map());
@@ -23,6 +24,7 @@ export function ExportAllButton({ pageTitle }: { pageTitle: string }) {
   const a = useAnalysis();
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [saved, markSaved] = useSavedFlag();
 
   const run = async () => {
     if (!registry) return;
@@ -52,6 +54,7 @@ export function ExportAllButton({ pageTitle }: { pageTitle: string }) {
         counts: { shown: a.sessions.length, study: a.studyCount, dev: a.devCount }, files: listed,
       }));
       saveBlob(meta.fileName('all', 'zip'), new Blob([zipSync(files, { level: 6 }).slice()], { type: 'application/zip' }));
+      markSaved();
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -63,7 +66,7 @@ export function ExportAllButton({ pageTitle }: { pageTitle: string }) {
     <span className={dl.menu} data-export-skip>
       <button type="button" className={dl.exportAll} onClick={() => void run()} disabled={busy !== null}
         title="Every chart on this page as PNG + CSV, the tables as CSV, and a README, in one .zip">
-        <DownloadIcon /> {busy ?? 'Export all'}
+        {saved ? <SavedIcon /> : <DownloadIcon />} {busy ?? (saved ? 'Saved' : 'Export all')}
       </button>
       {error ? <span className={dl.error} role="alert">{error}</span> : null}
     </span>

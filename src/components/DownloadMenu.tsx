@@ -3,6 +3,7 @@
 import { useRef, useState } from 'react';
 import styles from './Download.module.css';
 import { usePopoverClose } from './usePopoverClose.ts';
+import { useSavedFlag } from './useTableMotion.ts';
 
 export interface DownloadItem {
   key: string;
@@ -21,10 +22,20 @@ export function DownloadIcon() {
   );
 }
 
+/** Shown for 1.2 s in place of the download icon once a file is saved. */
+export function SavedIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M3.5 8.5 6.5 11.5 12.5 4.5" />
+    </svg>
+  );
+}
+
 export function DownloadMenu({ what, items }: { what: string; items: DownloadItem[] }) {
   const menu = useRef<HTMLDetailsElement>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [saved, markSaved] = useSavedFlag();
   usePopoverClose(menu);
 
   const run = async (item: DownloadItem) => {
@@ -34,6 +45,7 @@ export function DownloadMenu({ what, items }: { what: string; items: DownloadIte
     try {
       await item.run();
       if (menu.current) menu.current.open = false;
+      markSaved();
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -43,7 +55,10 @@ export function DownloadMenu({ what, items }: { what: string; items: DownloadIte
 
   return (
     <details ref={menu} className={styles.menu} data-popover data-export-skip onToggle={() => setError(null)}>
-      <summary className={styles.icon} aria-label={`Download ${what}`} title={`Download ${what}`}><DownloadIcon /></summary>
+      <summary className={styles.icon} data-saved={saved || undefined} aria-label={`Download ${what}`} title={saved ? 'Saved' : `Download ${what}`}>
+        {saved ? <SavedIcon /> : <DownloadIcon />}
+        <span className={styles.live} aria-live="polite">{saved ? 'Saved' : ''}</span>
+      </summary>
       <div className={styles.panel}>
         {items.map((item) => (
           <button

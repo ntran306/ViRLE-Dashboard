@@ -1,9 +1,10 @@
 // A chart's frame (PLAN.md §5a.1): title as a question, subtitle = filter summary + n, a Chart / Table toggle whose
 // table has one row per mark, and a Download menu (PNG / SVG of the chart with its legend, CSV of the table rows).
 // The chart stays mounted (invisible) while the table shows, so it can still be exported at its real width.
-import { useRef, useState, type ReactNode } from 'react';
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { useChartExport } from '../export/chartExport.ts';
 import { tableCsv } from '../export/tableCsv.ts';
+import { fadeIn } from '../lib/motion.ts';
 import { describeFilters, useFilters } from '../state/url.ts';
 import { DataTable, type Column } from './DataTable.tsx';
 import { DownloadMenu } from './DownloadMenu.tsx';
@@ -36,6 +37,14 @@ export function ChartCard<T>({ id, title, subtitle, n, table, legend, controls, 
     parts: [legendRef, body], frame, csv: () => tableCsv(table.columns, table.rows),
   });
   const away = view === 'table';
+  // Chart ↔ table: the view switched to fades in over 150 ms (lib/motion.ts); not on first render.
+  const tableBox = useRef<HTMLDivElement>(null);
+  const shown = useRef(view);
+  useLayoutEffect(() => {
+    if (shown.current === view) return;
+    shown.current = view;
+    fadeIn(view === 'table' ? tableBox.current : body.current?.parentElement ?? null);
+  }, [view]);
 
   return (
     <section ref={frame} className={`${styles.card} ${wide ? styles.wide : ''}`} aria-labelledby={`${id}-title`} data-chart={id} data-view={view}>
@@ -59,7 +68,11 @@ export function ChartCard<T>({ id, title, subtitle, n, table, legend, controls, 
           {empty ? <p className={styles.emptyChart}>No data for the current filters.</p> : children}
         </div>
       </div>
-      {away ? <DataTable columns={table.columns} rows={table.rows} rowKey={table.rowKey} maxHeight={480} caption={title} /> : null}
+      {away ? (
+        <div ref={tableBox}>
+          <DataTable columns={table.columns} rows={table.rows} rowKey={table.rowKey} maxHeight={480} caption={title} animate={false} />
+        </div>
+      ) : null}
     </section>
   );
 }
