@@ -1,7 +1,20 @@
 import { describe, expect, it } from 'vitest';
-import { cellsToFlash, MOTION } from './motionTiming.ts';
+import { cellsToFlash, MOTION, routeSection } from './motionTiming.ts';
 
 const m = (o: Record<string, string>) => new Map(Object.entries(o));
+
+describe('routeSection', () => {
+  it('is the same for a change of module, filters or query', () => {
+    expect(routeSection('/modules/M1')).toBe(routeSection('/modules/M2'));
+    expect(routeSection('/')).toBe('overview');
+    expect(routeSection('/questions')).toBe('questions');
+  });
+  it('tells the sessions list from a session page, and one session from another', () => {
+    expect(routeSection('/sessions')).toBe('sessions');
+    expect(routeSection('/sessions/run_a')).toBe('session:run_a');
+    expect(routeSection('/sessions/run_a')).not.toBe(routeSection('/sessions/run_b'));
+  });
+});
 
 describe('cellsToFlash', () => {
   it('flashes only cells whose value changed', () => {

@@ -3,7 +3,7 @@
 //   flash  only when data changes under the same filters (a live update); never re-runs the entry
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { useLocation } from 'react-router';
-import { cellsToFlash, flashCell, MOTION, rowsIn } from '../lib/motion.ts';
+import { cellsToFlash, fadeIn, flashCell, MOTION, rowsIn } from '../lib/motion.ts';
 import { filterSearch } from '../state/url.ts';
 
 /** Changes when a global filter or the dev-trial toggle changes, not when live data arrives. */
@@ -44,6 +44,19 @@ export function useCellFlash(root: RefObject<Element | null>, values: () => Map<
       if (cell) flashCell(cell);
     }
   });
+}
+
+/**
+ * The content below an in-page switcher fades in (120 ms) when `key` changes (another module, another question filter).
+ * Nothing re-mounts: the switcher, the header and the tables' sort state stay as they are; not on first render.
+ */
+export function useSwapIn(root: RefObject<Element | null>, key: string): void {
+  const shown = useRef(key);
+  useLayoutEffect(() => {
+    if (shown.current === key) return;
+    shown.current = key;
+    fadeIn(root.current, MOTION.contentSwapMs);
+  }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
 }
 
 /** True for 1.2 s after `mark()`: a download button shows ✓ once its file is saved. */

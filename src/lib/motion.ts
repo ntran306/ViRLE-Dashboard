@@ -7,6 +7,7 @@
 //   bars        grow from 0 over 300 ms ease-out, staggered with their row, first show only
 //   cell flash  a changed value's cell fades a highlight out over 600 ms, at most once per cell every 2 s
 //   view swap   150 ms fade-in of the chart or table that was switched to
+//   content     120 ms fade-in of a page's content below an in-page switcher (another module); the switcher stays
 //   press       80 ms pressed state on a clickable row before it navigates (CSS: [data-pressed])
 
 export { cellsToFlash, MOTION } from './motionTiming.ts';
@@ -66,10 +67,10 @@ export function flashCell(el: HTMLElement): void {
   el.animate([{ backgroundColor: color }, { backgroundColor: 'transparent' }], { duration: MOTION.flashMs, easing: 'ease-out' });
 }
 
-/** The view switched to (chart or table) fades in. */
-export function fadeIn(el: Element | null): void {
+/** The view switched to (chart or table, or a module's content) fades in. */
+export function fadeIn(el: Element | null, ms: number = MOTION.viewSwapMs): void {
   if (!el || reducedMotion() || !canAnimate(el)) return;
-  el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: MOTION.viewSwapMs, easing: 'ease-out' });
+  el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: ms, easing: 'ease-out' });
 }
 
 /** Shows the pressed state for 80 ms, then runs `go` (at once under reduced motion). */

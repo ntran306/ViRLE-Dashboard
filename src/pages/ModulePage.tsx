@@ -1,11 +1,14 @@
 // `/modules/:moduleId` (PLAN.md §5, §5a.5): header KPIs, V14 paired pre → post, V15 scene funnel, V16 time per scene,
 // scenes table, questions with choice bars (V9), V18 tasks, V19 metrics, V20 drop-off.
+import { useRef } from 'react';
 import { Link, useParams } from 'react-router';
 import { DropOff, Metrics, PairedPrePost, SceneFunnel, SceneTimes, Tasks } from '../charts/module.tsx';
 import { ChoiceBreakdown } from '../charts/questions.tsx';
 import { CsvButton } from '../components/CsvButton.tsx';
 import { DataTable, type Column } from '../components/DataTable.tsx';
 import { RowsIn } from '../components/RowsIn.tsx';
+import { Switcher } from '../components/Switcher.tsx';
+import { useSwapIn } from '../components/useTableMotion.ts';
 import { ExportMenu } from '../components/ExportMenu.tsx';
 import ui from '../components/ui.module.css';
 import { clip, fmtGain, fmtPct, fmtPts, fmtSecAsMin, phaseTag } from '../lib/format.ts';
@@ -32,14 +35,17 @@ export function ModulePage() {
   const a = useAnalysis();
   const to = useLinkTo();
   const module = (STUDY_MODULES as readonly string[]).includes(moduleId) ? (moduleId as ModuleId) : null;
+  // Another module: the switcher and the page header stay; only the content below fades in (120 ms).
+  const content = useRef<HTMLDivElement>(null);
+  useSwapIn(content, moduleId);
   const tabs = (
-    <nav className={ui.subTabs} aria-label="Modules">
-      {STUDY_MODULES.map((m) => (
-        <Link key={m} to={to(`/modules/${m}`)} className={ui.subTab} aria-current={m === module ? 'page' : undefined}>
-          <span className={ui.modDot} style={{ background: `var(--mod-${m})`, margin: 0 }} />{m} {moduleDef(a.config, m)?.subtitle}
-        </Link>
-      ))}
-    </nav>
+    <Switcher
+      label="Modules" active={module}
+      choices={STUDY_MODULES.map((m) => ({
+        key: m, to: to(`/modules/${m}`),
+        label: <><span className={ui.modDot} style={{ background: `var(--mod-${m})`, margin: 0 }} />{m} {moduleDef(a.config, m)?.subtitle}</>,
+      }))}
+    />
   );
   if (!module) {
     return <main className={ui.page}>{tabs}<div className={ui.notice} role="alert">Unknown module “{moduleId}”.</div></main>;
@@ -78,6 +84,7 @@ export function ModulePage() {
         </span>
         <ExportMenu />
       </div>
+      <div ref={content}>
       <div className={ui.stats}>
         {stat('Started', String(s.started))}
         {stat('Completed', `${s.completed} · ${fmtPct(s.completionPct)}`, s.started)}
@@ -148,6 +155,7 @@ export function ModulePage() {
           />
         </>
       ) : null}
+      </div>
     </main>
   );
 }

@@ -12,9 +12,24 @@ export const MOTION = {
   flashStaticMs: 1000,
   flashGapMs: 2000,
   viewSwapMs: 150,
+  /** In-page switch (another module, another question filter): the content below the switcher fades in. */
+  contentSwapMs: 120,
+  /** The active-choice outline of a switcher slides to the new choice. */
+  switchMs: 150,
   pressMs: 80,
   savedMs: 1200,
 } as const;
+
+/**
+ * The page section a path belongs to: the route fade (motion.css .route-enter) runs only when this changes, so a
+ * change of module (/modules/M1 → /modules/M2), of filters or of ?checks=1 never fades the whole page.
+ * Each session page is its own section ("session:<runId>"): opening another session is a new page.
+ */
+export function routeSection(pathname: string): string {
+  const parts = pathname.split('/').filter(Boolean);
+  if (parts[0] === 'sessions' && parts[1]) return `session:${parts[1]}`;
+  return parts[0] ?? 'overview';
+}
 
 /**
  * Cells to flash after a live update: the value changed since the last snapshot of the same table and filters, and

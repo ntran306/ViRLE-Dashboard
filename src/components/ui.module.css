@@ -46,12 +46,13 @@
 }
 .viewToggle:hover { border-color: var(--border); color: var(--text); }
 .viewToggle[aria-pressed='true'] { border-color: var(--border); color: var(--text); }
-.segmented { display: inline-flex; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; }
-.segmented button {
-  border: 0; background: transparent; padding: 3px 10px; font-size: 12px; cursor: pointer; color: var(--text-2);
+.segmentedSwitch { position: relative; display: inline-flex; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; }
+.segmentedSwitch .switchChoice {
+  position: relative; z-index: 1; border: 0; background: transparent; padding: 3px 10px; font: inherit; font-size: 12px;
+  cursor: pointer; color: var(--text-2);
 }
-.segmented button + button { border-left: 1px solid var(--border); }
-.segmented button[aria-pressed='true'] { background: var(--surface-2); color: var(--text); font-weight: 600; }
+.segmentedSwitch .switchChoice + .switchChoice { border-left: 1px solid var(--border); }
+.segmentedSwitch .switchMark { background: var(--surface-2); z-index: 0; border-radius: 0; }
 
 .legend { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 12px; color: var(--text-2); margin: 0 0 8px; }
 .swatchItem { display: inline-flex; align-items: center; gap: 6px; }
@@ -133,10 +134,19 @@ a.kpi:hover { background: var(--surface-2); }
 .modDot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; vertical-align: -1px; }
 .linkButton { border: 0; background: none; padding: 0; color: var(--seq-500); cursor: pointer; text-decoration: underline; font: inherit; }
 .textLink { color: var(--seq-500); }
-.subTabs { display: flex; gap: 4px; flex-wrap: wrap; margin: 0 0 16px; }
-.subTab {
+/* In-page switcher (Switcher.tsx): the outline of the active choice slides between choices (150 ms). One font weight
+   for every choice, so choosing one never changes the row's layout. */
+.switcher { position: relative; display: flex; gap: 4px; flex-wrap: wrap; margin: 0 0 16px; }
+.switchChoice {
   display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px; border-radius: 6px; text-decoration: none;
-  border: 1px solid var(--border); background: var(--surface); font-size: 13px;
+  border: 1px solid var(--border); background: var(--surface); font: inherit; font-size: 13px; color: var(--text-2); cursor: pointer;
 }
-.subTab[aria-current='page'] { border-color: var(--text); font-weight: 600; }
+.switchChoice:hover { color: var(--text); background: var(--surface-2); }
+.switchChoice[data-active] { color: var(--text); }
+.switchMark {
+  position: absolute; left: 0; top: 0; z-index: 1; border: 1px solid var(--text); border-radius: 6px; pointer-events: none;
+  opacity: 0;
+}
+.switchMark[data-ready] { transition: transform 150ms ease-out, width 150ms ease-out, height 150ms ease-out, opacity 120ms ease-out; }
+.segmentedSwitch .switchMark { border: 0; }
 .select { padding: 3px 6px; border-radius: 6px; border: 1px solid var(--border); background: var(--surface); font-size: 12px; }

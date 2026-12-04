@@ -1,6 +1,6 @@
 /* Motion: short, CSS only, and only where it answers an action or shows new content. Nothing here delays data or
    blocks input; all of it is off under prefers-reduced-motion. Counts in the top bar are never tweened.
-     route change            150 ms  fade + 4 px rise, ease-out          (.route-enter, keyed by pathname in Layout)
+     route change            150 ms  fade + 4 px rise, ease-out          (.route-enter: only when the page section changes)
      hover / focus           120 ms  colour, background, border, opacity
      disclosures             180 ms  height + opacity (in-flow), opacity + 4 px drop (popover menus)
      chart, first draw       200 ms  fade, once per mount (.viz-enter); live updates redraw without it        */

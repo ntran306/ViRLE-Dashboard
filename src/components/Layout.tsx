@@ -1,9 +1,10 @@
 // App frame: top bar (brand, tabs, live indicator, theme, account), the global filter row (§4.3), then the page.
 // Pages render only once data is ready; they read it through useAnalysis().
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { Link, Outlet, useLocation, useNavigationType } from 'react-router';
 import { useData } from '../data/useData.ts';
 import { useFlags } from '../flags/FlagsContext.ts';
+import { routeSection } from '../lib/motionTiming.ts';
 import { getAnalysis } from '../state/analysis.ts';
 import { AnalysisContext } from '../state/AnalysisContext.ts';
 import { useTheme } from '../state/theme.ts';
@@ -27,8 +28,13 @@ const THEME_ICON = { system: '◐', light: '☀', dark: '☾' } as const;
 export function Layout() {
   const data = useData();
   const { pathname, search } = useLocation();
-  // Fade only on in-app navigation (a click), never on the first load, a redirect or Back: data is never held back.
+  // The page fades in only when the section changes (another tab or a session page) by an in-app click: never on the
+  // first load, a redirect or Back, and never for another module, other filters or ?checks=1 (those swap their own
+  // content, see useSwapIn). Keyed by section, so in-page controls (module switcher, Raw data) are never re-mounted.
   const navigated = useNavigationType() === 'PUSH';
+  const section = routeSection(pathname);
+  const [entered, setEntered] = useState({ section, fade: false });
+  if (entered.section !== section) setEntered({ section, fade: navigated });
   const [filters] = useFilters();
   const [theme, cycleTheme] = useTheme();
   const { flags } = useFlags();
@@ -74,8 +80,7 @@ export function Layout() {
         </main>
       ) : (
         <AnalysisContext.Provider value={analysis}>
-          {/* Keyed by path: each page change fades in once (motion.css); filter changes don't re-animate. */}
-          <div key={pathname} className={navigated ? 'route-enter' : undefined}>
+          <div key={section} className={entered.fade ? 'route-enter' : undefined}>
             <Outlet />
           </div>
         </AnalysisContext.Provider>

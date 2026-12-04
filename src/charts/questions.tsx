@@ -4,6 +4,7 @@ import { Link } from 'react-router';
 import { ChartCard, Swatch } from '../components/ChartCard.tsx';
 import type { Column } from '../components/DataTable.tsx';
 import { PlotFigure } from '../components/PlotFigure.tsx';
+import { Switcher } from '../components/Switcher.tsx';
 import ui from '../components/ui.module.css';
 import { clip, fmtPct, fmtPts, phaseTag } from '../lib/format.ts';
 import { STUDY_MODULES, type ModuleId, type QuestionPair, type QuestionPairSummary, type QuestionSummary } from '../model/index.ts';
@@ -66,10 +67,10 @@ export function QuestionAccuracy({ questions, smallN, subtitle, order, onOrder, 
       id="V8" wide title="Which questions do people get wrong most?" subtitle={subtitle} n={rows.reduce((s, r) => s + r.n, 0)}
       table={{ columns, rows, rowKey: (r) => r.questionId }}
       controls={(
-        <div className={ui.segmented} role="group" aria-label="Order">
-          <button type="button" aria-pressed={order === 'group'} onClick={() => onOrder('group')}>Group by module</button>
-          <button type="button" aria-pressed={order === 'all'} onClick={() => onOrder('all')}>Sort all</button>
-        </div>
+        <Switcher
+          variant="segmented" label="Order" active={order} onPick={(k) => onOrder(k === 'all' ? 'all' : 'group')}
+          choices={[{ key: 'group', label: 'Group by module' }, { key: 'all', label: 'Sort all' }]}
+        />
       )}
     >
       {groups.map((g) => (

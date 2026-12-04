@@ -1,11 +1,13 @@
 // `/questions` (PLAN.md §5, §5a.4 v1): V8 accuracy, V9 choice breakdown of the picked question, V10 pre vs post pairs,
 // and choice counts for ungraded questions. Page filters (module, phase) are page-local URL params.
-import { useMemo } from 'react';
+import { useMemo, useRef } from 'react';
 import { ChoiceBreakdown, PairSlope, QuestionAccuracy } from '../charts/questions.tsx';
 import { RowsIn } from '../components/RowsIn.tsx';
+import { Switcher } from '../components/Switcher.tsx';
+import { useSwapIn } from '../components/useTableMotion.ts';
 import ui from '../components/ui.module.css';
 import { clip, phaseTag } from '../lib/format.ts';
-import { pairQuestions, STUDY_MODULES, type ModuleId, type Phase } from '../model/index.ts';
+import { moduleDef, pairQuestions, STUDY_MODULES, type ModuleId, type Phase } from '../model/index.ts';
 import { questionLabel } from '../model/visuals.ts';
 import { useAnalysis } from '../state/AnalysisContext.ts';
 import { describeFilters, useParam } from '../state/url.ts';
@@ -23,6 +25,9 @@ export function QuestionsPage() {
   const module = (STUDY_MODULES as readonly string[]).includes(qm ?? '') ? (qm as ModuleId) : null;
   const phase = (PHASES as string[]).includes(qp ?? '') ? (qp as Phase) : null;
   const smallN = a.config.smallN;
+  // Another module or phase: the switcher and the header stay; only the content below fades in (120 ms).
+  const content = useRef<HTMLDivElement>(null);
+  useSwapIn(content, `${module ?? ''}|${phase ?? ''}`);
 
   const questions = useMemo(
     () => all.questions.filter((q) => (!module || q.module === module) && (!phase || q.phase === phase)),
@@ -42,14 +47,19 @@ export function QuestionsPage() {
 
   return (
     <main className={ui.page}>
+      {/* The same module switcher as the Modules page, with "All modules" first. */}
+      <Switcher
+        label="Module" active={module ?? ''} onPick={(k) => setQm(k || null)}
+        choices={[
+          { key: '', label: 'All modules' },
+          ...STUDY_MODULES.map((m) => ({
+            key: m,
+            label: <><span className={ui.modDot} style={{ background: `var(--mod-${m})`, margin: 0 }} />{m} {moduleDef(a.config, m)?.subtitle}</>,
+          })),
+        ]}
+      />
       <div className={ui.pageHead}>
         <h1>Which questions do people get wrong, and do they improve?</h1>
-        <label className={ui.meta}>Module{' '}
-          <select className={ui.select} value={module ?? ''} onChange={(e) => setQm(e.target.value || null)}>
-            <option value="">All</option>
-            {STUDY_MODULES.map((m) => <option key={m} value={m}>{m}</option>)}
-          </select>
-        </label>
         <label className={ui.meta}>Phase{' '}
           <select className={ui.select} value={phase ?? ''} onChange={(e) => setQp(e.target.value || null)}>
             <option value="">All</option>
@@ -59,6 +69,7 @@ export function QuestionsPage() {
         <span className={ui.meta}>{questions.length} questions · {describeFilters(a.filters)}</span>
       </div>
 
+      <div ref={content}>
       <div className={ui.grid}>
         <QuestionAccuracy
           questions={questions} smallN={smallN} subtitle={sub}
@@ -98,6 +109,7 @@ export function QuestionsPage() {
           </RowsIn>
         </>
       ) : null}
+      </div>
     </main>
   );
 }
