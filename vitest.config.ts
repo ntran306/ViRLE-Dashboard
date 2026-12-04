@@ -5,7 +5,8 @@ process.env.TZ = 'UTC'
 
 export default defineConfig({
   test: {
-    include: ['src/**/*.test.ts'],
+    include: ['src/**/*.test.ts', 'rules/**/*.test.ts'],
+    exclude: ['rules/**/*.emulator.test.ts', '**/node_modules/**'],
     environment: 'node',
   },
 })

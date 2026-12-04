@@ -17,6 +17,7 @@
     "lint": "oxlint",
     "pretest": "node -e \"process.exit(require('fs').existsSync('fixtures/synthetic-200.json') ? 0 : 1)\" || npm run fixture",
     "test": "vitest run",
+    "test:rules": "firebase emulators:exec --only database --project demo-virle \"vitest run --config vitest.rules.config.ts\"",
     "test:watch": "vitest",
     "fixture": "tsx scripts/make-fixture.ts --sessions 200 --seed 1"
   },
@@ -28,10 +29,12 @@
     "react-router": "^8.5.3"
   },
   "devDependencies": {
+    "@firebase/rules-unit-testing": "^6.0.0",
     "@types/node": "^26.6.11",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.1",
+    "firebase-tools": "^15.38.1",
     "oxlint": "^1.96.0",
     "tsx": "^4.23.15",
     "typescript": "^7.0.2",

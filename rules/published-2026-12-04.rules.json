@@ -1,0 +1,32 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "dashboardReaders": { ".read": false, ".write": false },
+    "modules": {
+      "$module": {
+        "userCounter": {
+          ".read": true,
+          ".write": true,
+          ".validate": "newData.isNumber() && ((!data.exists() && newData.val() == 1) || (data.exists() && newData.val() == data.val() + 1))"
+        },
+        "sessions": {
+          ".indexOn": ["startedAtMs"],
+          "$sid": { ".write": "!data.exists() || data.child('status').val() != 'completed'" }
+        }
+      }
+    },
+    "virle": {
+      ".read": "auth != null && auth.token.email_verified == true && root.child('dashboardReaders').child(auth.token.email.toLowerCase().replace('.', ',')).val() == true",
+      "userCounter": {
+        ".read": true,
+        ".write": true,
+        ".validate": "newData.isNumber() && ((!data.exists() && newData.val() == 1) || (data.exists() && newData.val() == data.val() + 1))"
+      },
+      "$group": {
+        ".indexOn": ["startedAtMs"],
+        "$row": { ".write": "!data.exists() || data.child('status').val() != 'completed'" }
+      }
+    }
+  }
+}

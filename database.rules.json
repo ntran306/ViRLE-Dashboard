@@ -1,0 +1,58 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "dashboardReaders": { ".read": false, ".write": false },
+    "dashboardFlags": {
+      ".read": "auth != null && auth.token.email_verified == true && root.child('dashboardReaders').child(auth.token.email.toLowerCase().replace('.', ',')).val() == true",
+      "$runId": {
+        ".write": "auth != null && auth.token.email_verified == true && root.child('dashboardReaders').child(auth.token.email.toLowerCase().replace('.', ',')).val() == true && newData.exists() && root.child('virle').child('runs').child($runId).exists()",
+        ".validate": "newData.hasChildren(['devTrial', 'by', 'atMs']) && newData.child('by').val() == auth.token.email && newData.child('atMs').val() == now",
+        "devTrial": { ".validate": "newData.isBoolean()" },
+        "by": { ".validate": "newData.isString() && newData.val() == auth.token.email" },
+        "atMs": { ".validate": "newData.isNumber() && newData.val() == now" },
+        "note": { ".validate": "newData.isString() && newData.val().length <= 200" },
+        "$other": { ".validate": false }
+      }
+    },
+    "dashboardFlagHistory": {
+      ".read": "auth != null && auth.token.email_verified == true && root.child('dashboardReaders').child(auth.token.email.toLowerCase().replace('.', ',')).val() == true",
+      "$runId": {
+        "$entryId": {
+          ".write": "auth != null && auth.token.email_verified == true && root.child('dashboardReaders').child(auth.token.email.toLowerCase().replace('.', ',')).val() == true && !data.exists() && newData.exists() && root.child('virle').child('runs').child($runId).exists()",
+          ".validate": "newData.hasChildren(['devTrial', 'by', 'atMs']) && newData.child('by').val() == auth.token.email && newData.child('atMs').val() == now",
+          "devTrial": { ".validate": "newData.isBoolean()" },
+          "by": { ".validate": "newData.isString() && newData.val() == auth.token.email" },
+          "atMs": { ".validate": "newData.isNumber() && newData.val() == now" },
+          "note": { ".validate": "newData.isString() && newData.val().length <= 200" },
+          "$other": { ".validate": false }
+        }
+      }
+    },
+    "modules": {
+      "$module": {
+        "userCounter": {
+          ".read": true,
+          ".write": true,
+          ".validate": "newData.isNumber() && ((!data.exists() && newData.val() == 1) || (data.exists() && newData.val() == data.val() + 1))"
+        },
+        "sessions": {
+          ".indexOn": ["startedAtMs"],
+          "$sid": { ".write": "!data.exists() || data.child('status').val() != 'completed'" }
+        }
+      }
+    },
+    "virle": {
+      ".read": "auth != null && auth.token.email_verified == true && root.child('dashboardReaders').child(auth.token.email.toLowerCase().replace('.', ',')).val() == true",
+      "userCounter": {
+        ".read": true,
+        ".write": true,
+        ".validate": "newData.isNumber() && ((!data.exists() && newData.val() == 1) || (data.exists() && newData.val() == data.val() + 1))"
+      },
+      "$group": {
+        ".indexOn": ["startedAtMs"],
+        "$row": { ".write": "!data.exists() || data.child('status').val() != 'completed'" }
+      }
+    }
+  }
+}

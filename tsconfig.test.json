@@ -20,5 +20,5 @@
     "erasableSyntaxOnly": true,
     "noFallthroughCasesInSwitch": true
   },
-  "include": ["src/**/*.test.ts", "src/test", "src/model", "src/config"]
+  "include": ["src/**/*.test.ts", "src/test", "src/model", "src/config", "rules"]
 }
