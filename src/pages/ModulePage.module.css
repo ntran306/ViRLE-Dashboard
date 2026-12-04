@@ -1,0 +1,13 @@
+.questions { border: 1px solid var(--border); border-radius: 8px; background: var(--surface); overflow: hidden; }
+.qRow {
+  display: grid; grid-template-columns: minmax(200px, 1fr) 90px 80px 60px 110px 70px; gap: 10px; align-items: center;
+  padding: 6px 12px; font-size: 13px;
+}
+.qHead { background: var(--surface-2); color: var(--text-2); font-size: 12px; font-weight: 600; }
+.q { border-top: 1px solid var(--border); }
+.q > summary { cursor: pointer; list-style: none; }
+.q > summary::-webkit-details-marker { display: none; }
+.q > summary > span:first-child::before { content: '▸ '; color: var(--text-2); }
+.q[open] > summary > span:first-child::before { content: '▾ '; }
+.q > summary:hover { background: var(--surface-2); }
+.qBody { padding: 4px 16px 12px; }

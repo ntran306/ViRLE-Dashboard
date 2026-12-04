@@ -1,74 +1,66 @@
-import { useData } from '../data/useData.ts';
+// `/sessions` (PLAN.md §5): newest first, sortable, global filters + an optional click-through subset.
+import { useMemo } from 'react';
+import { Link, useSearchParams } from 'react-router';
+import { DataTable, type Column } from '../components/DataTable.tsx';
 import { ModuleChip } from '../components/ModuleChip.tsx';
 import { StatusBadge } from '../components/StatusBadge.tsx';
+import ui from '../components/ui.module.css';
+import { fmtDateTime, fmtSecAsMin } from '../lib/format.ts';
 import { STUDY_MODULES, type Session } from '../model/index.ts';
-import styles from './SessionsPage.module.css';
+import { applySubset, describeSubset, isEmptySubset, parseSubset, SUBSET_KEYS } from '../model/subset.ts';
+import { useAnalysis } from '../state/AnalysisContext.ts';
+import { describeFilters, useGo, useLinkTo } from '../state/url.ts';
 
-const startFmt = new Intl.DateTimeFormat(undefined, { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
-const minutes = (sec: number | undefined): string => (sec === undefined ? '–' : `${(sec / 60).toFixed(1)} min`);
 const replays = (s: Session): number => s.sceneVisits.filter((v) => v.sceneAttempt > 1).length;
+const STATE_RANK = { not_started: 0, left: 1, in_progress: 2, completed: 3 } as const;
 
-/** Bare M0 Sessions list: newest first, one chip per module. Sorting, filters and drill-down come in M3. */
 export function SessionsPage() {
-  const data = useData();
+  const a = useAnalysis();
+  const go = useGo();
+  const to = useLinkTo();
+  const [params, setParams] = useSearchParams();
+  const subset = useMemo(() => parseSubset(params), [params]);
+  const rows = useMemo(() => applySubset(a.sessions, subset), [a.sessions, subset]);
 
-  if (data.phase === 'loading') return <main className={styles.page}><p className={styles.meta}>Loading{data.source ? ` ${data.source}` : ''}…</p></main>;
-  if (data.phase === 'error') {
-    return (
-      <main className={styles.page}>
-        <div className={`${styles.notice} ${styles.error}`} role="alert">
-          <strong>Can't load data{data.source ? ` (${data.source})` : ''}.</strong>
-          <p>{data.error.message}</p>
-        </div>
-      </main>
-    );
-  }
+  const columns: Column<Session>[] = [
+    { key: 'participant', label: 'Participant', value: (s) => s.participantId, render: (s) => <Link to={to(`/sessions/${s.runId}`)} className={ui.textLink}>{s.participantId}</Link> },
+    { key: 'start', label: 'Start (local)', value: (s) => s.startedMs, render: (s) => <span className="tabular" style={{ whiteSpace: 'nowrap' }}>{fmtDateTime(s.startedMs)}</span> },
+    { key: 'duration', label: 'Duration', value: (s) => s.durationSec, render: (s) => fmtSecAsMin(s.durationSec), num: true },
+    { key: 'status', label: 'Status', value: (s) => s.status, render: (s) => <StatusBadge status={s.status} endReason={s.endReason} /> },
+    ...STUDY_MODULES.map((m): Column<Session> => ({
+      key: m, label: m, value: (s) => STATE_RANK[s.modules[m]?.state ?? 'not_started'],
+      render: (s) => <ModuleChip module={m} state={s.modules[m]?.state ?? 'not_started'} />,
+    })),
+    { key: 'visits', label: 'Scene visits', value: (s) => s.sceneVisits.length, num: true },
+    { key: 'replays', label: 'Replays', value: replays, num: true },
+    { key: 'env', label: 'Env', value: (s) => s.environment },
+    { key: 'run', label: 'Run', value: (s) => s.runId, render: (s) => <span className={ui.mono}>{s.runId}{s.orphan ? ' (orphan)' : ''}</span> },
+  ];
 
-  const { sessions, warnings } = data.dataset;
+  const clearSubset = () => setParams((prev) => {
+    const next = new URLSearchParams(prev);
+    for (const k of SUBSET_KEYS) next.delete(k);
+    return next;
+  }, { replace: true });
+
   return (
-    <main className={styles.page}>
-      <div className={styles.header}>
+    <main className={ui.page}>
+      <div className={ui.pageHead}>
         <h1>Sessions</h1>
-        <span className={styles.meta}>
-          {sessions.length} sessions · {warnings.length} data warning{warnings.length === 1 ? '' : 's'} · {data.source}
-        </span>
+        <span className={ui.meta}>{describeFilters(a.filters)} · {rows.length} of {a.dataset.sessions.length} sessions · click a row to open it</span>
       </div>
-      <div className={styles.tableWrap}>
-        <table className={styles.table}>
-          <thead>
-            <tr>
-              <th>Participant</th>
-              <th>Start (local)</th>
-              <th className={styles.num}>Duration</th>
-              <th>Status</th>
-              <th>Modules</th>
-              <th className={styles.num}>Scene visits</th>
-              <th className={styles.num}>Replays</th>
-              <th>Env</th>
-              <th>Run</th>
-            </tr>
-          </thead>
-          <tbody>
-            {sessions.map((s) => (
-              <tr key={s.runId}>
-                <td>{s.participantId}</td>
-                <td className={`tabular ${styles.nowrap}`}>{startFmt.format(s.startedMs)}</td>
-                <td className={styles.num}>{minutes(s.durationSec)}</td>
-                <td><StatusBadge status={s.status} endReason={s.endReason} /></td>
-                <td>
-                  <span className={styles.chips}>
-                    {STUDY_MODULES.map((m) => <ModuleChip key={m} module={m} state={s.modules[m]?.state ?? 'not_started'} />)}
-                  </span>
-                </td>
-                <td className={styles.num}>{s.sceneVisits.length}</td>
-                <td className={styles.num}>{replays(s)}</td>
-                <td>{s.environment}</td>
-                <td className={styles.mono}>{s.runId}{s.orphan ? ' (orphan)' : ''}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      {!isEmptySubset(subset) ? (
+        <div className={ui.chipRow}>
+          <span className={ui.filterChip}>
+            Only sessions: {describeSubset(subset)}
+            <button type="button" onClick={clearSubset} aria-label="Show all sessions">✕</button>
+          </span>
+        </div>
+      ) : null}
+      <DataTable
+        columns={columns} rows={rows} rowKey={(s) => s.runId} initialSort={{ key: 'start', dir: -1 }}
+        onRowClick={(s) => go(`/sessions/${s.runId}`)} caption="Sessions"
+      />
     </main>
   );
 }

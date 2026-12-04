@@ -1,0 +1,193 @@
+// `/sessions/:runId` (PLAN.md §5, §5a.6): header, V21 timeline, V22 answer grid, one card per module with its
+// scene visits, each expandable to answers / tasks / metrics / results / JSON.
+import { useCallback } from 'react';
+import { Link, useParams } from 'react-router';
+import { AnswerGrid, Timeline } from '../charts/session.tsx';
+import { DataTable } from '../components/DataTable.tsx';
+import { ModuleChip } from '../components/ModuleChip.tsx';
+import { StatusBadge } from '../components/StatusBadge.tsx';
+import ui from '../components/ui.module.css';
+import { fmtDateTime, fmtPct, fmtPts, fmtSecAsMin, phaseTag } from '../lib/format.ts';
+import { MODULE_IDS, moduleDef, type AnswerRec, type MetricRec, type ModuleVisit, type SceneVisit, type TaskRec } from '../model/index.ts';
+import { useAnalysis } from '../state/AnalysisContext.ts';
+import { useLinkTo } from '../state/url.ts';
+import styles from './SessionDetailPage.module.css';
+
+const json = (v: unknown): string => (typeof v === 'string' ? v : JSON.stringify(v));
+const bool = (b: boolean | null): string => (b === null ? '–' : b ? '✓ yes' : '✗ no');
+
+export function SessionDetailPage() {
+  const { runId = '' } = useParams();
+  const a = useAnalysis();
+  const to = useLinkTo();
+  const s = a.byRunId(runId);
+  const openVisit = useCallback((seq: number) => {
+    const el = document.getElementById(`visit-${seq}`);
+    if (el instanceof HTMLDetailsElement) el.open = true;
+    el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    el?.querySelector('summary')?.focus({ preventScroll: true });
+  }, []);
+
+  if (!s) {
+    return (
+      <main className={ui.page}>
+        <div className={ui.notice} role="alert">
+          <strong>No session with run id <span className={ui.mono}>{runId}</span>.</strong>
+          <p><Link to={to('/sessions')} className={ui.textLink}>Back to all sessions</Link></p>
+        </div>
+      </main>
+    );
+  }
+
+  const hidden = !a.sessions.includes(s);
+  const warnings = a.dataset.warnings.filter((w) => w.path.includes(s.runId));
+  const modules = MODULE_IDS.flatMap((m) => (s.modules[m] ? [s.modules[m]] : [])) as ModuleVisit[];
+
+  return (
+    <main className={ui.page}>
+      <div className={ui.pageHead}>
+        <h1>{s.participantId}</h1>
+        <span className={ui.mono}>{s.runId}</span>
+        <StatusBadge status={s.status} endReason={s.endReason} />
+        <Link to={to('/sessions')} className={ui.textLink}>← all sessions</Link>
+      </div>
+      {hidden ? <p className={ui.note}>This session is hidden by the current filters; the “everyone” numbers below use the filtered sessions.</p> : null}
+      <div className={ui.stats}>
+        <Stat label="Environment" value={s.environment} />
+        <Stat label="Start" value={fmtDateTime(s.startedMs)} />
+        <Stat label="End" value={fmtDateTime(s.endedMs)} />
+        <Stat label="Duration" value={fmtSecAsMin(s.durationSec)} />
+        <Stat label="Pauses" value={`${s.pauseCount} · ${fmtSecAsMin(s.pausedTotalSec)}`} />
+        <Stat label="Scene visits" value={String(s.sceneVisits.length)} />
+        <Stat label="Replays" value={String(s.sceneVisits.filter((v) => v.sceneAttempt > 1).length)} />
+        <Stat label="Run row" value={s.orphan ? 'missing (orphan)' : 'present'} />
+      </div>
+      {warnings.length ? (
+        <div className={`${ui.notice} ${styles.warnings}`}>
+          <strong><span aria-hidden="true">⏱</span> {warnings.length} data warning{warnings.length === 1 ? '' : 's'} for this run</strong>
+          <ul>{warnings.map((w, i) => <li key={i}><span className={ui.mono}>{w.code}</span> {w.path} — {w.detail}</li>)}</ul>
+        </div>
+      ) : null}
+
+      <div className={ui.stack}>
+        {s.sceneVisits.length ? <Timeline session={s} onPick={openVisit} /> : null}
+        <AnswerGrid session={s} cohort={a.all().questions} smallN={a.config.smallN} />
+      </div>
+
+      <h2 className={ui.sectionTitle}>Modules</h2>
+      <div className={ui.stack}>
+        {modules.map((mv) => <ModuleCard key={mv.module} mv={mv} />)}
+      </div>
+    </main>
+  );
+}
+
+function Stat({ label, value }: { label: string; value: string }) {
+  return <div className={ui.stat}><div className={ui.statLabel}>{label}</div><div className={ui.statValue}>{value}</div></div>;
+}
+
+function ModuleCard({ mv }: { mv: ModuleVisit }) {
+  const a = useAnalysis();
+  const to = useLinkTo();
+  const def = moduleDef(a.config, mv.module);
+  return (
+    <section className={ui.card} aria-labelledby={`mod-${mv.module}`}>
+      <header className={styles.moduleHead}>
+        <h3 id={`mod-${mv.module}`} className={ui.cardTitle}>
+          <span className={ui.modDot} style={{ background: `var(--mod-${mv.module})` }} />
+          <Link to={to(`/modules/${mv.module}`)} className={ui.textLink}>{mv.module}</Link> {def?.subtitle ?? ''}
+        </h3>
+        <ModuleChip module={mv.module} state={mv.state} />
+        {mv.completedSource ? <span className={ui.meta}>({mv.completedSource === 'headset' ? 'marked complete by the headset' : 'all required scenes done'})</span> : null}
+      </header>
+      <div className={styles.moduleFacts}>
+        <span>Active <strong>{fmtSecAsMin(mv.activeSec)}</strong></span>
+        <span>Wall <strong>{fmtSecAsMin(mv.wallSec)}</strong></span>
+        {mv.pre || mv.post ? (
+          <span>
+            Pre <strong>{fmtPct(mv.pre?.pct)}</strong>{mv.pre ? ` (${mv.pre.correct}/${mv.pre.graded})` : ''} → Post <strong>{fmtPct(mv.post?.pct)}</strong>
+            {mv.post ? ` (${mv.post.correct}/${mv.post.graded})` : ''}{mv.deltaPct !== null ? <> · Δ <strong>{fmtPts(mv.deltaPct)}</strong></> : null}
+            {mv.gain !== null ? <> · g <strong>{mv.gain.toFixed(2)}</strong></> : null}
+          </span>
+        ) : null}
+        {mv.replays ? <span>Replays <strong>{mv.replays}</strong></span> : null}
+        {mv.requiredMissing.length ? <span>Required scenes missing: <strong>{mv.requiredMissing.join(', ')}</strong></span> : null}
+        {mv.optionalDone.length ? <span>Optional done: <strong>{mv.optionalDone.join(', ')}</strong></span> : null}
+      </div>
+      <div className={styles.visits}>
+        {mv.scenes.map((v) => <VisitRow key={v.sceneVisitId} v={v} />)}
+      </div>
+    </section>
+  );
+}
+
+function VisitRow({ v }: { v: SceneVisit }) {
+  return (
+    <details id={`visit-${v.seq}`} className={styles.visit}>
+      <summary>
+        <span className={styles.seq}>#{v.seq}</span>
+        <span className={styles.scene}>{v.scene}</span>
+        <span className={ui.meta}>attempt {v.sceneAttempt}</span>
+        <span className={ui.meta}>{v.entry.replace(/_/g, ' ')}</span>
+        <StatusBadge status={v.status} endReason={v.endReason === 'left_scene' ? undefined : v.endReason} />
+        <span className={`tabular ${styles.dur}`}>{fmtSecAsMin(v.durationSec)}</span>
+        <span className={ui.meta}>{v.answers.length} answers · {v.tasks.length} tasks · {v.metrics.length} metrics</span>
+      </summary>
+      <div className={styles.visitBody}>
+        <p className={ui.note}>
+          <span className={ui.mono}>{v.groupKey}/{v.sceneVisitId}</span> · started {fmtDateTime(v.startedMs)}
+          {v.previousAttempt ? <> · previous attempt <span className={ui.mono}>{v.previousAttempt}</span></> : null}
+        </p>
+        {v.answers.length ? (
+          <>
+            <h4>Answers</h4>
+            <DataTable<AnswerRec>
+              rows={v.answers} rowKey={(r) => r.questionId}
+              columns={[
+                { key: 'order', label: '#', value: (r) => r.order, num: true },
+                { key: 'q', label: 'Question', value: (r) => r.questionText ?? r.questionId },
+                { key: 'phase', label: 'Phase', value: (r) => phaseTag(r.phase) },
+                { key: 'choice', label: 'Choice', value: (r) => r.choiceText ?? r.choice },
+                { key: 'correct', label: 'Correct', value: (r) => (r.graded ? bool(r.correct) : 'ungraded') },
+                { key: 'attempts', label: 'Attempts', value: (r) => r.attempts, num: true },
+                { key: 'final', label: 'Final choice', value: (r) => r.finalChoice },
+                { key: 't', label: 't (s)', value: (r) => r.tSec, num: true },
+                { key: 'retries', label: 'Retries', value: (r) => (r.retries.length ? r.retries.map((x) => `#${x.attempt} ${json(x.value)}`).join('; ') : '') },
+              ]}
+            />
+          </>
+        ) : null}
+        {v.tasks.length ? (
+          <>
+            <h4>Tasks</h4>
+            <DataTable<TaskRec>
+              rows={v.tasks} rowKey={(r) => r.taskId}
+              columns={[
+                { key: 'order', label: '#', value: (r) => r.order, num: true },
+                { key: 'task', label: 'Task', value: (r) => r.taskId },
+                { key: 'dur', label: 'Duration', value: (r) => r.durationSec, render: (r) => fmtSecAsMin(r.durationSec), num: true },
+                { key: 'success', label: 'Success', value: (r) => bool(r.success) },
+                { key: 'attempts', label: 'Attempts', value: (r) => r.attempts, num: true },
+                { key: 'extra', label: 'Extra', value: (r) => (r.extra ? json(r.extra) : '') },
+              ]}
+            />
+          </>
+        ) : null}
+        {v.metrics.length ? (
+          <>
+            <h4>Metrics</h4>
+            <DataTable<MetricRec>
+              rows={v.metrics} rowKey={(r) => r.key}
+              columns={[{ key: 'key', label: 'Key', value: (r) => r.key }, { key: 'value', label: 'Value', value: (r) => json(r.value) }]}
+            />
+          </>
+        ) : null}
+        {v.results ? (<><h4>Results</h4><pre className={styles.json}>{JSON.stringify(v.results, null, 2)}</pre></>) : null}
+        <details className={styles.raw}>
+          <summary>JSON</summary>
+          <pre className={styles.json}>{JSON.stringify(v, null, 2)}</pre>
+        </details>
+      </div>
+    </details>
+  );
+}

@@ -1,0 +1,21 @@
+.warnings { border-color: var(--warning); margin-bottom: 16px; max-width: none; }
+.warnings ul { margin: 6px 0 0; padding-left: 18px; }
+.moduleHead { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 8px; }
+.moduleFacts { display: flex; flex-wrap: wrap; gap: 4px 20px; color: var(--text-2); margin-bottom: 10px; }
+.moduleFacts strong { color: var(--text); font-weight: 600; }
+.visits { display: grid; gap: 4px; }
+.visit { border: 1px solid var(--border); border-radius: 6px; }
+.visit[open] { background: var(--surface-2); }
+.visit > summary {
+  display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: baseline; padding: 6px 10px; cursor: pointer; list-style-position: inside;
+}
+.seq { font-variant-numeric: tabular-nums; color: var(--text-2); min-width: 28px; }
+.scene { font-weight: 600; min-width: 180px; }
+.dur { min-width: 70px; }
+.visitBody { padding: 4px 12px 12px; display: grid; gap: 8px; }
+.visitBody h4 { margin: 8px 0 0; font-size: 13px; }
+.json {
+  margin: 0; padding: 10px; background: var(--surface); border: 1px solid var(--border); border-radius: 6px; font-size: 12px;
+  overflow: auto; max-height: 360px;
+}
+.raw > summary { cursor: pointer; color: var(--text-2); font-size: 12px; }

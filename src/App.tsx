@@ -1,15 +1,33 @@
 import { createBrowserRouter, Navigate } from 'react-router';
 import { RouterProvider } from 'react-router/dom';
+import { Layout } from './components/Layout.tsx';
 import { DataProvider } from './data/DataProvider.tsx';
+import { ExportPage } from './pages/ExportPage.tsx';
+import { HealthPage } from './pages/HealthPage.tsx';
+import { ModulePage } from './pages/ModulePage.tsx';
+import { OverviewPage } from './pages/OverviewPage.tsx';
+import { QuestionsPage } from './pages/QuestionsPage.tsx';
+import { SessionDetailPage } from './pages/SessionDetailPage.tsx';
 import { SessionsPage } from './pages/SessionsPage.tsx';
 
-// M0: only the Sessions list. Overview (/), session detail, modules, questions, export and health arrive in M3/M5.
-// basename = Vite's base: '/' locally, '/ViRLE-Dashboard/' on GitHub Pages (vite.config.ts), so routes stay root-relative.
+// Routes of PLAN.md §5. basename = Vite's base: '/' locally, '/ViRLE-Dashboard/' on GitHub Pages (vite.config.ts),
+// so routes and links stay root-relative.
 const router = createBrowserRouter(
   [
-    { path: '/', element: <Navigate to="/sessions" replace /> },
-    { path: '/sessions', element: <SessionsPage /> },
-    { path: '*', element: <Navigate to="/sessions" replace /> },
+    {
+      element: <Layout />,
+      children: [
+        { path: '/', element: <OverviewPage /> },
+        { path: '/sessions', element: <SessionsPage /> },
+        { path: '/sessions/:runId', element: <SessionDetailPage /> },
+        { path: '/modules', element: <Navigate to="/modules/M0" replace /> },
+        { path: '/modules/:moduleId', element: <ModulePage /> },
+        { path: '/questions', element: <QuestionsPage /> },
+        { path: '/export', element: <ExportPage /> },
+        { path: '/health', element: <HealthPage /> },
+        { path: '*', element: <Navigate to="/" replace /> },
+      ],
+    },
   ],
   { basename: import.meta.env.BASE_URL },
 );

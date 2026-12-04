@@ -1,0 +1,125 @@
+// `/modules/:moduleId` (PLAN.md §5, §5a.5): header KPIs, V14 paired pre → post, V15 scene funnel, V16 time per scene,
+// scenes table, questions with choice bars (V9), V18 tasks, V19 metrics, V20 drop-off.
+import { Link, useParams } from 'react-router';
+import { DropOff, Metrics, PairedPrePost, SceneFunnel, SceneTimes, Tasks } from '../charts/module.tsx';
+import { ChoiceBreakdown } from '../charts/questions.tsx';
+import { DataTable, type Column } from '../components/DataTable.tsx';
+import ui from '../components/ui.module.css';
+import { clip, fmtGain, fmtPct, fmtPts, fmtSecAsMin, phaseTag } from '../lib/format.ts';
+import { moduleDef, STUDY_MODULES, type ModuleId, type SceneSummary } from '../model/index.ts';
+import { questionLabel } from '../model/visuals.ts';
+import { useAnalysis } from '../state/AnalysisContext.ts';
+import { describeFilters, useLinkTo } from '../state/url.ts';
+import styles from './ModulePage.module.css';
+
+export function ModulePage() {
+  const { moduleId = '' } = useParams();
+  const a = useAnalysis();
+  const to = useLinkTo();
+  const module = (STUDY_MODULES as readonly string[]).includes(moduleId) ? (moduleId as ModuleId) : null;
+  const tabs = (
+    <nav className={ui.subTabs} aria-label="Modules">
+      {STUDY_MODULES.map((m) => (
+        <Link key={m} to={to(`/modules/${m}`)} className={ui.subTab} aria-current={m === module ? 'page' : undefined}>
+          <span className={ui.modDot} style={{ background: `var(--mod-${m})`, margin: 0 }} />{m} {moduleDef(a.config, m)?.subtitle}
+        </Link>
+      ))}
+    </nav>
+  );
+  if (!module) {
+    return <main className={ui.page}>{tabs}<div className={ui.notice} role="alert">Unknown module “{moduleId}”.</div></main>;
+  }
+
+  const s = a.all().modules.find((m) => m.module === module);
+  if (!s) return null;
+  const def = moduleDef(a.config, module);
+  const smallN = a.config.smallN;
+  const sub = `${module} · ${describeFilters(a.filters)}`;
+  const stat = (label: string, value: string, n?: number) => (
+    <div className={ui.stat} title={n !== undefined && n < smallN ? `small n (${n})` : undefined}>
+      <div className={ui.statLabel}>{label}{n !== undefined ? ` · n ${n}` : ''}</div>
+      <div className={`${ui.statValue} ${n !== undefined && n < smallN ? ui.smallN : ''}`}>{value}</div>
+    </div>
+  );
+
+  const sceneCols: Column<SceneSummary>[] = [
+    { key: 'scene', label: 'Scene', value: (r) => r.scene, render: (r) => <Link to={to('/sessions', { module, scene: r.scene })} className={ui.textLink}>{r.scene}</Link> },
+    { key: 'kind', label: 'Kind', value: (r) => (r.required ? 'required' : r.optional ? 'optional' : 'not in config') },
+    { key: 'sessions', label: 'Sessions', value: (r) => r.sessions, num: true, small: (r) => r.sessions < smallN },
+    { key: 'visits', label: 'Visits', value: (r) => r.visits, num: true },
+    { key: 'completion', label: 'Completed', value: (r) => r.completionPct, render: (r) => `${fmtPct(r.completionPct)} (${r.completedSessions})`, num: true, small: (r) => r.sessions < smallN },
+    { key: 'median', label: 'Median time', value: (r) => r.durationSec?.median, render: (r) => fmtSecAsMin(r.durationSec?.median), num: true },
+    { key: 'replay', label: 'Replayed', value: (r) => r.replaySessionsPct, render: (r) => fmtPct(r.replaySessionsPct), num: true },
+    { key: 'entry', label: 'Entry types', render: (r) => Object.entries(r.entryCounts).map(([k, n]) => `${k.replace(/_/g, ' ')} ${n}`).join(' · ') || '–' },
+  ];
+
+  return (
+    <main className={ui.page}>
+      {tabs}
+      <div className={ui.pageHead}>
+        <h1><span className={ui.modDot} style={{ background: `var(--mod-${module})` }} />{module} · {def?.subtitle ?? ''}</h1>
+        <span className={ui.meta}>{describeFilters(a.filters)}</span>
+      </div>
+      <div className={ui.stats}>
+        {stat('Started', String(s.started))}
+        {stat('Completed', `${s.completed} · ${fmtPct(s.completionPct)}`, s.started)}
+        {stat('Median active time', fmtSecAsMin(s.activeSec?.median), s.activeSec?.n ?? 0)}
+        {stat('Mean pre', fmtPct(s.prePct?.mean), s.prePct?.n ?? 0)}
+        {stat('Mean post', fmtPct(s.postPct?.mean), s.postPct?.n ?? 0)}
+        {stat('Mean Δ (paired)', fmtPts(s.meanDeltaPct), s.pairedN)}
+        {stat('Mean gain g', fmtGain(s.meanGain), s.pairedN)}
+        {stat('Sessions with a replay', fmtPct(s.replaySessionsPct), s.started)}
+        {stat('Left the module', String(s.dropOff.reduce((t, d) => t + d.n, 0)))}
+      </div>
+
+      <div className={ui.grid}>
+        {s.pairedN > 0 ? <PairedPrePost sessions={a.sessions} module={module} subtitle={sub} smallN={smallN} /> : null}
+        <SceneFunnel sessions={a.sessions} module={module} config={a.config} subtitle={sub} smallN={smallN} />
+        <SceneTimes sessions={a.sessions} module={module} config={a.config} subtitle={sub} smallN={smallN} />
+        {s.tasks.length ? <Tasks sessions={a.sessions} module={module} subtitle={sub} smallN={smallN} /> : null}
+        {s.dropOff.length ? <DropOff summary={s} module={module} subtitle={sub} smallN={smallN} /> : null}
+        <Metrics summary={s} sessions={a.sessions} module={module} smallN={smallN} subtitle={sub} />
+      </div>
+
+      <h2 className={ui.sectionTitle}>Scenes</h2>
+      <DataTable columns={sceneCols} rows={s.scenes} rowKey={(r) => r.scene} caption="Scenes" />
+
+      <h2 className={ui.sectionTitle}>Questions</h2>
+      {s.questions.length === 0 ? <p className={ui.meta}>No answers in this module for the current filters.</p> : (
+        <div className={styles.questions}>
+          <div className={`${styles.qRow} ${styles.qHead}`}>
+            <span>Question</span><span>Phase</span><span className={ui.num}>% correct</span><span className={ui.num}>n</span><span className={ui.num}>Mean attempts</span><span />
+          </div>
+          {s.questions.map((q) => (
+            <details key={q.questionId} className={styles.q}>
+              <summary className={styles.qRow}>
+                <span title={q.questionId}>{clip(questionLabel(q), 90)}</span>
+                <span className={ui.tag}>{phaseTag(q.phase)}</span>
+                <span className={`${ui.num} ${q.n < smallN ? ui.smallN : ''}`}>{q.graded ? fmtPct(q.correctPct) : 'ungraded'}</span>
+                <span className={`${ui.num} ${q.n < smallN ? ui.smallN : ''}`}>{q.n}</span>
+                <span className={ui.num}>{q.meanAttempts.toFixed(2)}</span>
+                <Link to={to('/sessions', { question: q.questionId })} className={ui.textLink}>sessions</Link>
+              </summary>
+              <div className={styles.qBody}><ChoiceBreakdown question={q} smallN={smallN} compact /></div>
+            </details>
+          ))}
+        </div>
+      )}
+
+      {s.tasks.length ? (
+        <>
+          <h2 className={ui.sectionTitle}>Tasks</h2>
+          <DataTable
+            rows={s.tasks} rowKey={(r) => r.taskId} caption="Tasks"
+            columns={[
+              { key: 'task', label: 'Task', value: (r) => r.taskId, render: (r) => <Link to={to('/sessions', { module, task: r.taskId })} className={ui.textLink}>{r.taskId}</Link> },
+              { key: 'n', label: 'n', value: (r) => r.n, num: true, small: (r) => r.n < smallN },
+              { key: 'success', label: 'Success', value: (r) => r.successPct, render: (r) => fmtPct(r.successPct), num: true },
+              { key: 'median', label: 'Median time', value: (r) => r.durationSec?.median, render: (r) => fmtSecAsMin(r.durationSec?.median), num: true },
+            ]}
+          />
+        </>
+      ) : null}
+    </main>
+  );
+}

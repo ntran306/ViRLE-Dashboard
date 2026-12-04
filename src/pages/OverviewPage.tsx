@@ -1,0 +1,59 @@
+// `/` Overview (PLAN.md §5, §5a.3): KPI strip, module funnel, pre → post by module, sessions per day, module table,
+// session matrix.
+import { Link } from 'react-router';
+import { KpiStrip, ModuleFunnel, PrePostByModule, SessionMatrix, SessionsPerDay } from '../charts/overview.tsx';
+import { DataTable, type Column } from '../components/DataTable.tsx';
+import ui from '../components/ui.module.css';
+import { fmtGain, fmtPct, fmtPts, fmtSecAsMin } from '../lib/format.ts';
+import { moduleDef, type ModuleSummary } from '../model/index.ts';
+import { useAnalysis } from '../state/AnalysisContext.ts';
+import { describeFilters, useLinkTo } from '../state/url.ts';
+
+export function OverviewPage() {
+  const a = useAnalysis();
+  const all = a.all();
+  const to = useLinkTo();
+  const sub = describeFilters(a.filters);
+  const smallN = a.config.smallN;
+
+  const columns: Column<ModuleSummary>[] = [
+    {
+      key: 'module', label: 'Module', value: (r) => r.module,
+      render: (r) => (
+        <Link to={to(`/modules/${r.module}`)} className={ui.textLink}>
+          <span className={ui.modDot} style={{ background: `var(--mod-${r.module})` }} />{r.module} {moduleDef(a.config, r.module)?.subtitle}
+        </Link>
+      ),
+    },
+    { key: 'started', label: 'Started', value: (r) => r.started, num: true, small: (r) => r.started < smallN },
+    { key: 'completion', label: 'Completion', value: (r) => r.completionPct, render: (r) => fmtPct(r.completionPct), num: true, small: (r) => r.started < smallN },
+    { key: 'active', label: 'Median active time', value: (r) => r.activeSec?.median, render: (r) => fmtSecAsMin(r.activeSec?.median), num: true, small: (r) => (r.activeSec?.n ?? 0) < smallN },
+    { key: 'pre', label: 'Mean pre', value: (r) => r.prePct?.mean, render: (r) => fmtPct(r.prePct?.mean), num: true, small: (r) => (r.prePct?.n ?? 0) < smallN },
+    { key: 'post', label: 'Mean post', value: (r) => r.postPct?.mean, render: (r) => fmtPct(r.postPct?.mean), num: true, small: (r) => (r.postPct?.n ?? 0) < smallN },
+    { key: 'paired', label: 'Paired n', value: (r) => r.pairedN, num: true, small: (r) => r.pairedN < smallN },
+    { key: 'delta', label: 'Mean Δ', value: (r) => r.meanDeltaPct, render: (r) => fmtPts(r.meanDeltaPct), num: true, small: (r) => r.pairedN < smallN },
+    { key: 'gain', label: 'Mean g', value: (r) => r.meanGain, render: (r) => fmtGain(r.meanGain), num: true, small: (r) => r.pairedN < smallN },
+  ];
+
+  return (
+    <main className={ui.page}>
+      <div className={ui.pageHead}>
+        <h1>Overview</h1>
+        <span className={ui.meta}>{sub} · {a.sessions.length} sessions</span>
+      </div>
+      <KpiStrip sessions={a.sessions} smallN={smallN} />
+      <div className={ui.grid}>
+        <ModuleFunnel funnel={all.overview.funnel} config={a.config} subtitle={sub} smallN={smallN} />
+        <PrePostByModule sessions={a.sessions} config={a.config} subtitle={sub} smallN={smallN} />
+        <SessionsPerDay sessions={a.sessions} subtitle={sub} />
+      </div>
+      <h2 className={ui.sectionTitle}>Modules</h2>
+      <div className={ui.stack}>
+        <DataTable columns={columns} rows={all.modules} rowKey={(r) => r.module} caption="Per-module summary" />
+      </div>
+      <div className={ui.grid}>
+        <SessionMatrix sessions={a.sessions} subtitle={sub} />
+      </div>
+    </main>
+  );
+}
