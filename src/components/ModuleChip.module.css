@@ -1,0 +1,16 @@
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  min-width: 46px;
+  padding: 1px 6px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.chip .icon { width: 1em; text-align: center; }
+.completed { border-color: var(--good); color: var(--good); }
+.in_progress { background: var(--neutral-fill); color: var(--text); }
+.left { border-color: var(--serious); color: var(--serious); }
+.not_started { color: var(--text-2); border-style: dashed; }
