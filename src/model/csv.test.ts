@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { CASES_NOW, loadFixture } from '../test/fixtures.ts';
 import { defaultConfig as config } from './config.ts';
 import { buildCsvFiles, csvCell, csvRows, toCsv } from './csv.ts';
+import type { StudyDecision } from './studyFilter.ts';
 import { normalize } from './normalize.ts';
 
 const cases = normalize(loadFixture('cases'), config, CASES_NOW).sessions;
@@ -41,7 +42,19 @@ describe('csv', () => {
       expect(lines.length, name).toBe(rows[name as keyof typeof rows].length + 1);
     }
     expect(files['sessions.csv'].split('\r\n')[0]).toBe(
-      'runId,participantId,environment,status,endReason,orphan,startedUtc,endedUtc,startedMs,endedMs,durationSec,pauseCount,pausedTotalSec,sceneVisits,lastScene,M0_state,M1_state,M2_state,M3_state,M4_state');
+      'runId,participantId,environment,status,endReason,orphan,startedUtc,endedUtc,startedMs,endedMs,durationSec,pauseCount,pausedTotalSec,sceneVisits,lastScene,M0_state,M1_state,M2_state,M3_state,M4_state,devTrial,flaggedBy,flaggedAtUtc');
+  });
+  it('sessions.csv carries the label: devTrial in effect, flaggedBy / flaggedAtUtc only for manual flags', () => {
+    const [s1, s2, s3] = cases;
+    const study = (runId: string): StudyDecision =>
+      runId === s1.runId ? { included: false, source: 'flag', reasons: ['flagged'], flag: { devTrial: true, by: 'jane@x.org', atMs: Date.UTC(2026, 11, 4, 10) } }
+        : runId === s2.runId ? { included: false, source: 'auto', reasons: ['editor'] }
+          : { included: true, source: 'auto', reasons: [] };
+    const rows = csvRows([s1, s2, s3], study)['sessions.csv'];
+    expect(rows.map((r) => [r.devTrial, r.flaggedBy, r.flaggedAtUtc])).toEqual([
+      [true, 'jane@x.org', '2026-12-04T10:00:00.000Z'], [true, undefined, undefined], [false, undefined, undefined],
+    ]);
+    expect(csvRows([s1])['sessions.csv'][0].devTrial).toBe(false);
   });
   it('retries are JSON-encoded on the answer row', () => {
     const a = csvRows(cases)['answers.csv'].find((r) => r.questionId === 'm2_pre1_sensor_types' && r.attempts === 2);

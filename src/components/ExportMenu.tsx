@@ -36,7 +36,7 @@ export function ExportMenu() {
   const a = useAnalysis();
   const [param, setParam] = useParam('export');
   const open = param === '1';
-  const built = useMemo(() => (open ? { rows: csvRows(a.sessions), files: buildCsvFiles(a.sessions) } : null), [open, a.sessions]);
+  const built = useMemo(() => (open ? { rows: csvRows(a.sessions, a.study), files: buildCsvFiles(a.sessions, a.study) } : null), [open, a.sessions, a.study]);
   const [stamp] = useState(() => new Date().toISOString().slice(0, 10));
   const menu = useRef<HTMLDetailsElement>(null);
   usePopoverClose(menu);

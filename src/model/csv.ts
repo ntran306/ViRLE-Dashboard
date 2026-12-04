@@ -1,7 +1,11 @@
 // CSV export of the filtered data (PLAN.md §5 /export): one row per record, ids as join keys,
 // non-scalar values JSON-encoded. RFC 4180 quoting, CRLF line ends. Pure: the download/BOM lives in the UI.
+import type { StudyDecision } from './studyFilter.ts';
 import type { Session } from './types.ts';
 import { STUDY_MODULES } from './types.ts';
+
+/** Study / dev-trial decision per run (Analysis.study); without it every session is exported as study data. */
+export type StudyLookup = (runId: string) => StudyDecision;
 
 export type CsvName = 'sessions.csv' | 'module_visits.csv' | 'scene_visits.csv' | 'answers.csv' | 'tasks.csv' | 'metrics.csv';
 export type CsvRow = Record<string, unknown>;
@@ -31,6 +35,7 @@ export const CSV_COLUMNS: Record<CsvName, readonly string[]> = {
   'sessions.csv': [
     'runId', 'participantId', 'environment', 'status', 'endReason', 'orphan', 'startedUtc', 'endedUtc', 'startedMs', 'endedMs',
     'durationSec', 'pauseCount', 'pausedTotalSec', 'sceneVisits', 'lastScene', ...STUDY_MODULES.map((m) => `${m}_state`),
+    'devTrial', 'flaggedBy', 'flaggedAtUtc',
   ],
   'module_visits.csv': [
     'runId', 'module', 'state', 'completed', 'completedSource', 'startedUtc', 'endedUtc', 'activeSec', 'wallSec',
@@ -50,17 +55,24 @@ export const CSV_COLUMNS: Record<CsvName, readonly string[]> = {
   'metrics.csv': ['runId', 'sceneVisitId', 'module', 'scene', 'key', 'value'],
 };
 
-export function csvRows(sessions: readonly Session[]): Record<CsvName, CsvRow[]> {
+/**
+ * `devTrial` is the label in effect (automatic rule or flag); `flaggedBy` / `flaggedAtUtc` are set only when a
+ * manual flag (dashboardFlags/, PLAN.md §12) decided it.
+ */
+export function csvRows(sessions: readonly Session[], study?: StudyLookup): Record<CsvName, CsvRow[]> {
   const out: Record<CsvName, CsvRow[]> = {
     'sessions.csv': [], 'module_visits.csv': [], 'scene_visits.csv': [], 'answers.csv': [], 'tasks.csv': [], 'metrics.csv': [],
   };
   for (const s of sessions) {
+    const d = study?.(s.runId);
+    const flag = d?.source === 'flag' ? d.flag : undefined;
     out['sessions.csv'].push({
       runId: s.runId, participantId: s.participantId, environment: s.environment, status: s.status, endReason: s.endReason,
       orphan: s.orphan, startedUtc: iso(s.startedMs), endedUtc: iso(s.endedMs), startedMs: s.startedMs, endedMs: s.endedMs,
       durationSec: s.durationSec, pauseCount: s.pauseCount, pausedTotalSec: s.pausedTotalSec,
       sceneVisits: s.sceneVisits.length, lastScene: s.lastScene,
       ...Object.fromEntries(STUDY_MODULES.map((m) => [`${m}_state`, s.modules[m]?.state ?? 'not_started'])),
+      devTrial: d ? !d.included : false, flaggedBy: flag?.by, flaggedAtUtc: iso(flag?.atMs),
     });
     for (const mv of Object.values(s.modules)) {
       if (!mv) continue;
@@ -104,8 +116,8 @@ export function csvRows(sessions: readonly Session[]): Record<CsvName, CsvRow[]>
 }
 
 /** The six export files as CSV text. */
-export function buildCsvFiles(sessions: readonly Session[]): Record<CsvName, string> {
-  const rows = csvRows(sessions);
+export function buildCsvFiles(sessions: readonly Session[], study?: StudyLookup): Record<CsvName, string> {
+  const rows = csvRows(sessions, study);
   const files = {} as Record<CsvName, string>;
   for (const name of Object.keys(CSV_COLUMNS) as CsvName[]) files[name] = toCsv(CSV_COLUMNS[name], rows[name]);
   return files;

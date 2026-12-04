@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { CASES_NOW, loadFixture } from '../test/fixtures.ts';
 import { defaultConfig, parseConfig, parseStudyFilter } from './config.ts';
 import { normalize } from './normalize.ts';
-import { classifySession, classifySessions, decisionLabel, reasonLabel, type StudySessionFields } from './studyFilter.ts';
+import { classifySession, classifySessions, decisionLabel, labelFor, reasonLabel, type StudySessionFields } from './studyFilter.ts';
 import type { StudyFilterConfig } from './types.ts';
 
 // Vitest runs with TZ=UTC, so "local midnight" of 2026-11-30 is 2026-11-30T00:00Z.
@@ -35,8 +35,9 @@ describe('classifySession', () => {
       .toEqual({ included: true, source: 'include_id', reasons: [] });
   });
   it('a manual flag overrides the rule both ways', () => {
-    expect(classifySession(s(), RULE, { devTrial: true })).toEqual({ included: false, source: 'flag', reasons: ['flagged'] });
-    expect(classifySession(s({ participantId: 'User3' }), RULE, { devTrial: false })).toEqual({ included: true, source: 'flag', reasons: [] });
+    expect(classifySession(s(), RULE, { devTrial: true })).toEqual({ included: false, source: 'flag', reasons: ['flagged'], flag: { devTrial: true } });
+    expect(classifySession(s({ participantId: 'User3' }), RULE, { devTrial: false })).toEqual({ included: true, source: 'flag', reasons: [], flag: { devTrial: false } });
+    expect(classifySession(s({ participantId: 'User3' }), RULE, null)).toMatchObject({ included: false, source: 'auto' });
   });
   it('no config: everything is study data; empty rules are skipped', () => {
     expect(classifySession(s({ environment: 'editor' }), null).included).toBe(true);
@@ -48,6 +49,17 @@ describe('classifySession', () => {
     expect(decisionLabel(classifySession(s({ environment: 'editor' }), RULE))).toBe('Dev trial (auto)');
     expect(decisionLabel(classifySession(s(), RULE, { devTrial: true }))).toBe('Dev trial (flag)');
     expect(decisionLabel(classifySession(s(), RULE))).toBe('Study');
+  });
+  it('§12.3 label table: a flag overrides the rule both ways and names who set it', () => {
+    const dev = s({ environment: 'editor' });
+    const by = 'jane@example.com';
+    expect(labelFor(s(), RULE)).toBe('Study');
+    expect(labelFor(dev, RULE)).toBe('Dev trial (auto)');
+    expect(labelFor(s(), RULE, { devTrial: true, by, atMs: 1 })).toBe('Dev trial · flagged by jane@example.com');
+    expect(labelFor(dev, RULE, { devTrial: true, by, atMs: 1 })).toBe('Dev trial · flagged by jane@example.com');
+    expect(labelFor(s(), RULE, { devTrial: false, by, atMs: 1 })).toBe('Study · confirmed by jane@example.com');
+    expect(labelFor(dev, RULE, { devTrial: false, by, atMs: 1 })).toBe('Study · confirmed by jane@example.com');
+    expect(decisionLabel(classifySession(dev, RULE, { devTrial: false, by }), false)).toBe('Study (confirmed)');
   });
 });
 

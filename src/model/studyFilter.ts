@@ -16,6 +16,8 @@ export interface StudyDecision {
   source: 'auto' | 'include_id' | 'flag';
   /** Every rule the session failed (empty when included). */
   reasons: DevTrialReason[];
+  /** The manual flag, when `source` is 'flag'. */
+  flag?: DevTrialFlag;
 }
 
 export type StudySessionFields = Pick<Session, 'runId' | 'participantId' | 'environment' | 'startedMs'>;
@@ -29,7 +31,7 @@ export const REASON_ORDER: readonly DevTrialReason[] = ['editor', 'before_start'
  * overrides the rule; a flag overrides everything. No config = every session is study data.
  */
 export function classifySession(s: StudySessionFields, config: StudyFilterConfig | null | undefined, flag?: DevTrialFlag | null): StudyDecision {
-  if (flag) return { included: !flag.devTrial, source: 'flag', reasons: flag.devTrial ? ['flagged'] : [] };
+  if (flag) return { included: !flag.devTrial, source: 'flag', reasons: flag.devTrial ? ['flagged'] : [], flag };
   if (!config) return { included: true, source: 'auto', reasons: [] };
   if (config.includeRunIds.includes(s.runId)) return { included: true, source: 'include_id', reasons: [] };
   const reasons: DevTrialReason[] = [];
@@ -66,8 +68,26 @@ export function reasonsText(d: StudyDecision, config: StudyFilterConfig | null |
   return d.reasons.map((r) => reasonLabel(r, config)).join(', ');
 }
 
-/** "Study" or "Dev trial (auto)" / "Dev trial (flag)". */
-export function decisionLabel(d: StudyDecision): string {
-  if (d.included) return 'Study';
-  return d.source === 'flag' ? 'Dev trial (flag)' : 'Dev trial (auto)';
+/**
+ * The label (PLAN.md §12.3):
+ *
+ * | flag             | automatic rule | label                          |
+ * |------------------|----------------|--------------------------------|
+ * | none             | passes         | Study                          |
+ * | none             | fails          | Dev trial (auto)               |
+ * | devTrial: true   | any            | Dev trial · flagged by <by>    |
+ * | devTrial: false  | any            | Study · confirmed by <by>      |
+ *
+ * `withAuthor: false` gives "Dev trial (flag)" / "Study (confirmed)" for headings that cover several flags.
+ */
+export function decisionLabel(d: StudyDecision, withAuthor = true): string {
+  if (d.source !== 'flag') return d.included ? 'Study' : 'Dev trial (auto)';
+  const by = withAuthor ? d.flag?.by : undefined;
+  if (d.included) return by ? `Study · confirmed by ${by}` : 'Study (confirmed)';
+  return by ? `Dev trial · flagged by ${by}` : 'Dev trial (flag)';
+}
+
+/** §12.3 `labelFor`: the label of one session given its flag (if any). */
+export function labelFor(s: StudySessionFields, config: StudyFilterConfig | null | undefined, flag?: DevTrialFlag | null): string {
+  return decisionLabel(classifySession(s, config, flag));
 }
