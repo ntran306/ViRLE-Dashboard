@@ -1,0 +1,44 @@
+.smallButton {
+  border: 1px solid var(--border); background: var(--surface); border-radius: 6px; padding: 2px 8px; font-size: 12px; cursor: pointer;
+}
+
+/* V6 session matrix */
+.matrix { font-size: 12px; }
+.matrixHead, .matrixRow { display: grid; grid-template-columns: minmax(160px, 260px) repeat(5, 44px); gap: 2px; align-items: center; }
+.matrixHead { color: var(--text-2); font-weight: 600; padding-bottom: 4px; border-bottom: 1px solid var(--border); margin-bottom: 4px; }
+.matrixCol { text-align: center; }
+.matrixBody { max-height: calc(40 * 20px); overflow-y: auto; }
+.matrixRow { cursor: pointer; border-radius: 4px; }
+.matrixRow:hover { background: var(--surface-2); }
+.matrixLabel { text-decoration: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 0 6px; line-height: 18px; }
+.cell { height: 18px; display: grid; place-items: center; border-radius: 3px; font-size: 11px; line-height: 1; }
+.cellDone { background: var(--good); color: #ffffff; }
+.cellProgress { background: var(--neutral-fill); color: var(--text); }
+.cellLeft { background: var(--serious); color: #0b0b0b; }
+.cellEmpty { border: 1px dashed var(--border); }
+
+/* V21 timeline */
+.gantt text { font-size: 11px; }
+.ganttBar { cursor: pointer; }
+.ganttBar:hover rect, .ganttBar:focus rect { filter: brightness(1.08); }
+
+/* V22 answer grid */
+.answerGrid { width: 100%; border-collapse: collapse; font-size: 13px; }
+.answerGrid td, .answerGrid th { padding: 4px 8px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: middle; }
+.answerGrid th { font-size: 12px; color: var(--text-2); font-weight: 600; }
+.answerGrid tr.moduleHead td { font-weight: 650; padding-top: 12px; color: var(--text); }
+.result { width: 28px; text-align: center !important; font-weight: 700; border-radius: 4px; }
+.resultCorrect { background: var(--good); color: #ffffff; }
+.resultWrong { background: var(--critical); color: #ffffff; }
+.resultNone { color: var(--text-2); background: var(--surface-2); }
+.cohort { position: relative; height: 14px; width: 160px; background: var(--surface-2); border-radius: 3px; }
+.cohortBar { position: absolute; left: 0; top: 3px; bottom: 3px; background: var(--seq-250); border-radius: 0 3px 3px 0; }
+.cohortTick { position: absolute; top: 0; bottom: 0; width: 3px; margin-left: -1px; border-radius: 1px; }
+
+/* V9 choice list */
+.choiceList { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 2px; font-size: 13px; }
+.choiceList li { display: grid; grid-template-columns: 18px 1fr auto; gap: 8px; align-items: baseline; }
+.choiceList a { text-decoration: none; }
+.choiceList a:hover { text-decoration: underline; }
+.groupHead { font-size: 13px; font-weight: 650; margin: 14px 0 2px; }
+.twoUp { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; }

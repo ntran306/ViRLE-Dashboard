@@ -1,0 +1,237 @@
+// Question charts: V8 accuracy bars, V9 choice breakdown, V10 pre vs post per question pair.
+import { useCallback, useMemo } from 'react';
+import { Link } from 'react-router';
+import { ChartCard, Swatch } from '../components/ChartCard.tsx';
+import type { Column } from '../components/DataTable.tsx';
+import { PlotFigure } from '../components/PlotFigure.tsx';
+import ui from '../components/ui.module.css';
+import { clip, fmtPct, fmtPts, phaseTag } from '../lib/format.ts';
+import { STUDY_MODULES, type ModuleId, type QuestionPairSummary, type QuestionSummary } from '../model/index.ts';
+import { accuracyRows, choiceSegments, deltaClass, questionLabel, type AccuracyRow, type ChoiceSegment } from '../model/visuals.ts';
+import { useGo, useLinkTo } from '../state/url.ts';
+import { bandPadding, fifty, PCT_DOMAIN, pctFormat, pctTicks, Plot, plot, SMALL_N, TIP } from './plot.ts';
+import styles from './charts.module.css';
+
+// ---- V8 ------------------------------------------------------------------------------------------------------------
+
+const ROW = 30;
+
+function AccuracyPlot({ rows, selected, onSelect, smallN }: { rows: AccuracyRow[]; selected: string | null; onSelect: (id: string) => void; smallN: number }) {
+  const render = useCallback((width: number) => {
+    const tick = new Map(rows.map((r) => [r.questionId, `${phaseTag(r.phase)} · ${clip(r.label, Math.max(24, Math.floor(width / 22)))}`]));
+    return plot({
+      width, height: rows.length * ROW + 34, marginLeft: Math.min(360, Math.max(200, width * 0.36)), marginRight: 110,
+      x: { domain: PCT_DOMAIN, ticks: pctTicks, tickFormat: pctFormat, grid: true, label: '% correct (first answer per session)' },
+      y: { domain: rows.map((r) => r.questionId), tickFormat: (id: string) => tick.get(id) ?? id, label: null, padding: bandPadding(ROW) },
+      marks: [
+        fifty('x'),
+        Plot.barX(rows, {
+          y: 'questionId', x: 'correctPct', rx2: 4,
+          fill: (d: AccuracyRow) => (d.smallN ? SMALL_N : d.questionId === selected ? 'var(--seq-650)' : 'var(--seq-450)'),
+        }),
+        Plot.ruleX([0], { stroke: 'var(--axis)' }),
+        Plot.text(rows, {
+          y: 'questionId', x: 'correctPct', dx: 6, textAnchor: 'start', fill: 'var(--text)',
+          text: (d: AccuracyRow) => `${fmtPct(d.correctPct)} (n ${d.n})${d.hard && !d.smallN ? '  ✗ hard' : ''}`,
+        }),
+        Plot.tip(rows, Plot.pointerY({
+          y: 'questionId', x: 'correctPct', ...TIP,
+          title: (d: AccuracyRow) => `${d.label}\n${d.module} · ${phaseTag(d.phase)} · ${d.questionId}\n${fmtPct(d.correctPct)} correct · n = ${d.n}${d.n < smallN ? ' (small n)' : ''}\nclick: choice breakdown`,
+        })),
+      ],
+    });
+  }, [rows, selected, smallN]);
+  return <PlotFigure<AccuracyRow> render={render} label="Percent correct per question" onPick={(d) => onSelect(d.questionId)} />;
+}
+
+export function QuestionAccuracy({ questions, smallN, subtitle, order, onOrder, selected, onSelect }: {
+  questions: readonly QuestionSummary[]; smallN: number; subtitle: string;
+  order: 'group' | 'all'; onOrder: (o: 'group' | 'all') => void;
+  selected: string | null; onSelect: (id: string) => void;
+}) {
+  const rows = useMemo(() => accuracyRows(questions, smallN, order), [questions, smallN, order]);
+  const groups = useMemo(() => (order === 'all'
+    ? [{ module: null as ModuleId | null, rows }]
+    : [...STUDY_MODULES, 'unlisted' as const].map((m) => ({ module: m as ModuleId | null, rows: rows.filter((r) => r.module === m) })).filter((g) => g.rows.length)),
+  [rows, order]);
+  const columns: Column<AccuracyRow>[] = [
+    { key: 'module', label: 'Module', value: (r) => r.module },
+    { key: 'phase', label: 'Phase', value: (r) => phaseTag(r.phase) },
+    { key: 'q', label: 'Question', value: (r) => r.label },
+    { key: 'pct', label: '% correct', value: (r) => r.correctPct, render: (r) => fmtPct(r.correctPct), num: true, small: (r) => r.smallN },
+    { key: 'n', label: 'n', value: (r) => r.n, num: true, small: (r) => r.smallN },
+  ];
+  return (
+    <ChartCard
+      id="V8" wide title="Which questions do people get wrong most?" subtitle={subtitle} n={rows.reduce((s, r) => s + r.n, 0)}
+      table={{ columns, rows, rowKey: (r) => r.questionId }}
+      controls={(
+        <div className={ui.segmented} role="group" aria-label="Order">
+          <button type="button" aria-pressed={order === 'group'} onClick={() => onOrder('group')}>Group by module</button>
+          <button type="button" aria-pressed={order === 'all'} onClick={() => onOrder('all')}>Sort all</button>
+        </div>
+      )}
+    >
+      {groups.map((g) => (
+        <div key={g.module ?? 'all'}>
+          {g.module ? <h3 className={styles.groupHead}><span className={ui.modDot} style={{ background: `var(--mod-${g.module})` }} />{g.module}</h3> : null}
+          <AccuracyPlot rows={g.rows} selected={selected} onSelect={onSelect} smallN={smallN} />
+        </div>
+      ))}
+      <p className={ui.note}>Graded questions only; grey bars have n &lt; {smallN} and are listed last. Click a bar for its choice breakdown.</p>
+    </ChartCard>
+  );
+}
+
+// ---- V9 ------------------------------------------------------------------------------------------------------------
+
+const segFill = (graded: boolean) => (d: ChoiceSegment): string =>
+  !graded ? (d.smallN ? SMALL_N : 'var(--seq-450)')
+    : d.correct === true ? 'var(--good)' : d.topDistractor ? 'var(--neutral-ink)' : 'var(--axis)';
+
+export function ChoiceBreakdown({ question, smallN, subtitle, compact }: { question: QuestionSummary; smallN: number; subtitle?: string; compact?: boolean }) {
+  const go = useGo();
+  const to = useLinkTo();
+  const segs = useMemo(() => choiceSegments(question, smallN), [question, smallN]);
+  const render = useCallback((width: number) => {
+    const inside = segs.filter((s) => (s.correct === true || s.topDistractor) && (s.x2 - s.x1) * (width - 20) / 100 > 90);
+    return plot({
+      width, height: 64, marginLeft: 10, marginRight: 10, marginTop: 6, marginBottom: 24,
+      x: { domain: PCT_DOMAIN, ticks: pctTicks, tickFormat: pctFormat, label: null },
+      y: { axis: null, domain: [question.questionId] },
+      marks: [
+        Plot.barX(segs, { y: () => question.questionId, x1: 'x1', x2: 'x2', fill: segFill(question.graded), insetLeft: 1, insetRight: 1, r: 3 }),
+        Plot.text(inside, {
+          y: () => question.questionId, x: (d: ChoiceSegment) => (d.x1 + d.x2) / 2,
+          text: (d: ChoiceSegment) => `${d.correct === true ? '✓ ' : ''}${clip(d.label, Math.floor(((d.x2 - d.x1) * (width - 20)) / 100 / 7))}`,
+          fill: (d: ChoiceSegment) => (d.correct === true ? '#ffffff' : '#0b0b0b'), fontWeight: 600,
+        }),
+        Plot.tip(segs, Plot.pointerX({
+          y: () => question.questionId, x: (d: ChoiceSegment) => (d.x1 + d.x2) / 2, ...TIP,
+          title: (d: ChoiceSegment) => `${d.correct === true ? '✓ correct' : d.correct === false ? '✗ wrong' : 'ungraded'}${d.topDistractor ? ' · top distractor' : ''}\n${d.label}${d.label !== d.choice ? ` (${d.choice})` : ''}\n${d.n} of ${question.n} · ${fmtPct(d.pct)}${d.smallN ? ' · small n' : ''}\nclick: sessions that picked it`,
+        })),
+      ],
+    });
+  }, [segs, question]);
+  const columns: Column<ChoiceSegment>[] = [
+    { key: 'c', label: '', value: (r) => (r.correct === true ? '✓' : r.correct === false ? '✗' : '') },
+    { key: 'label', label: 'Choice', value: (r) => r.label },
+    { key: 'n', label: 'n', value: (r) => r.n, num: true, small: (r) => r.smallN },
+    { key: 'pct', label: '%', value: (r) => r.pct, render: (r) => fmtPct(r.pct), num: true },
+  ];
+  const sessionsFor = (d: ChoiceSegment) => go('/sessions', { question: question.questionId, choice: d.choice });
+  const body = (
+    <>
+      <PlotFigure<ChoiceSegment> render={render} label={`Choices picked for ${question.questionId}`} onPick={sessionsFor} />
+      <ul className={styles.choiceList}>
+        {segs.map((s) => (
+          <li key={s.choice}>
+            <span aria-label={s.correct === true ? 'correct' : s.correct === false ? 'wrong' : 'ungraded'} style={{ color: s.correct === true ? 'var(--good)' : s.correct === false ? 'var(--critical)' : undefined }}>
+              {s.correct === true ? '✓' : s.correct === false ? '✗' : '·'}
+            </span>
+            <Link to={to('/sessions', { question: question.questionId, choice: s.choice })}>
+              {s.label}{s.topDistractor ? <span className={ui.meta}> — most-picked wrong answer</span> : null}
+            </Link>
+            <span className={`${ui.num} ${s.smallN ? ui.smallN : ''}`}>{s.n} · {fmtPct(s.pct)}</span>
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+  if (compact) return body;
+  return (
+    <ChartCard
+      id="V9" wide title={`What do people pick instead? — ${clip(questionLabel(question), 90)}`}
+      subtitle={`${question.module} · ${phaseTag(question.phase)} · ${question.questionId}${subtitle ? ` · ${subtitle}` : ''}`}
+      n={question.n} table={{ columns, rows: segs, rowKey: (r) => r.choice }}
+      legend={question.graded
+        ? <><Swatch color="var(--good)" icon="✓" label="correct" /><Swatch color="var(--neutral-ink)" icon="✗" label="most-picked wrong answer" /><Swatch color="var(--axis)" icon="✗" label="other wrong answers" /></>
+        : <span>Ungraded: choice counts only, no % correct.</span>}
+    >
+      {body}
+    </ChartCard>
+  );
+}
+
+// ---- V10 -----------------------------------------------------------------------------------------------------------
+
+interface SlopePoint { pairKey: string; side: 'Pre' | 'Post'; pct: number; pair: QuestionPairSummary; small: boolean }
+
+/** "M2 pair 1": module + the pair's number (pairKey ends in the question number). */
+const pairName = (p: QuestionPairSummary): string => `${p.module} pair ${/\d+$/.exec(p.pairKey)?.[0] ?? p.pairKey}`;
+
+const DELTA_STROKE = { up: 'var(--div-pos)', down: 'var(--div-neg)', flat: 'var(--neutral-ink)' } as const;
+
+export function PairSlope({ pairs, questions, unpaired, smallN, subtitle }: {
+  pairs: readonly QuestionPairSummary[]; questions: readonly QuestionSummary[]; unpaired: string[]; smallN: number; subtitle: string;
+}) {
+  const go = useGo();
+  const text = useMemo(() => new Map(questions.map((q) => [q.questionId, questionLabel(q)])), [questions]);
+  const usable = useMemo(() => pairs.filter((p) => p.prePct !== null && p.postPct !== null), [pairs]);
+  const points: SlopePoint[] = useMemo(() => usable.flatMap((p) => {
+    const small = Math.min(p.nPre, p.nPost) < smallN;
+    return [
+      { pairKey: p.pairKey, side: 'Pre' as const, pct: p.prePct ?? 0, pair: p, small },
+      { pairKey: p.pairKey, side: 'Post' as const, pct: p.postPct ?? 0, pair: p, small },
+    ];
+  }), [usable, smallN]);
+  const render = useCallback((width: number) => {
+    const stroke = (d: SlopePoint) => (d.small ? SMALL_N : DELTA_STROKE[deltaClass(d.pair.deltaPts)]);
+    const height = 380, marginTop = 28, marginBottom = 30;
+    const yPx = (pct: number) => marginTop + (1 - pct / 100) * (height - marginTop - marginBottom);
+    // Labels never stack: going down each end, a label closer than 13 px to the last kept one is left to the tooltip/table.
+    const spaced = (side: 'Pre' | 'Post') => {
+      const kept: SlopePoint[] = [];
+      for (const p of points.filter((x) => x.side === side).sort((a, b) => b.pct - a.pct)) {
+        if (!kept.length || yPx(kept[kept.length - 1].pct) + 13 <= yPx(p.pct)) kept.push(p);
+      }
+      return kept;
+    };
+    const label = (d: SlopePoint) => `${fmtPct(d.pct)} · ${pairName(d.pair)}`;
+    return plot({
+      width, height, marginLeft: 130, marginRight: 130, marginTop, marginBottom,
+      x: { type: 'point', domain: ['Pre', 'Post'], label: null, padding: 0.05 },
+      // The end labels fill both margins, so the scale is read from the gridlines, labelled mid-chart.
+      y: { domain: PCT_DOMAIN, axis: null },
+      marks: [
+        Plot.gridY(pctTicks),
+        fifty('y'),
+        Plot.text(pctTicks, { y: (d: number) => d, frameAnchor: 'middle', text: (d: number) => (d === 100 ? `${pctFormat(d)} correct` : pctFormat(d)), fill: 'var(--text-2)', stroke: 'var(--surface)', strokeWidth: 4, paintOrder: 'stroke', dy: -6, fontSize: 10 }),
+        Plot.line(points, { x: 'side', y: 'pct', z: 'pairKey', stroke, strokeWidth: 2 }),
+        Plot.dot(points, { x: 'side', y: 'pct', fill: stroke, r: 4, stroke: 'var(--surface)', strokeWidth: 2 }),
+        Plot.text(spaced('Pre'), { x: 'side', y: 'pct', text: label, dx: -10, textAnchor: 'end', fill: 'var(--text)' }),
+        Plot.text(spaced('Post'), { x: 'side', y: 'pct', text: label, dx: 10, textAnchor: 'start', fill: 'var(--text)' }),
+        Plot.tip(points, Plot.pointer({
+          x: 'side', y: 'pct', ...TIP,
+          title: (d: SlopePoint) => `${pairName(d.pair)} · Δ ${fmtPts(d.pair.deltaPts)}\n`
+            + `PRE ${fmtPct(d.pair.prePct)} (n ${d.pair.nPre}): ${clip(text.get(d.pair.preId) ?? d.pair.preId, 70)}\n`
+            + `POST ${fmtPct(d.pair.postPct)} (n ${d.pair.nPost}): ${clip(text.get(d.pair.postId) ?? d.pair.postId, 70)}${d.small ? '\nsmall n' : ''}`,
+        })),
+      ],
+    });
+  }, [points, text]);
+  const columns: Column<QuestionPairSummary>[] = [
+    { key: 'module', label: 'Module', value: (r) => r.module },
+    { key: 'pair', label: 'Pair', value: (r) => pairName(r) },
+    { key: 'ids', label: 'Questions', value: (r) => `${r.preId} → ${r.postId}` },
+    { key: 'pre', label: 'Pre %', value: (r) => r.prePct, render: (r) => fmtPct(r.prePct), num: true, small: (r) => r.nPre < smallN },
+    { key: 'post', label: 'Post %', value: (r) => r.postPct, render: (r) => fmtPct(r.postPct), num: true, small: (r) => r.nPost < smallN },
+    { key: 'delta', label: 'Δ', value: (r) => r.deltaPts, render: (r) => fmtPts(r.deltaPts), num: true },
+    { key: 'npre', label: 'n pre', value: (r) => r.nPre, num: true },
+    { key: 'npost', label: 'n post', value: (r) => r.nPost, num: true },
+  ];
+  return (
+    <ChartCard
+      id="V10" wide title="Which topics improved after the module, which didn't?" subtitle={subtitle}
+      n={usable.reduce((s, p) => s + Math.min(p.nPre, p.nPost), 0)} table={{ columns, rows: usable, rowKey: (r) => `${r.module}|${r.pairKey}` }}
+      legend={<>
+        <Swatch line color="var(--div-pos)" label="improved ≥ 5 pts" /><Swatch line color="var(--div-neg)" label="dropped ≥ 5 pts" />
+        <Swatch line color="var(--neutral-ink)" label="within ±5 pts" />
+      </>}
+    >
+      <PlotFigure<SlopePoint> render={render} label="Pre vs post percent correct per question pair" onPick={(d) => go(`/modules/${d.pair.module}`)} />
+      <p className={ui.note}>Where end labels would overlap, only the top one is printed; hover a dot or use Table for every pair.</p>
+      {unpaired.length ? <p className={ui.note}>No partner: {unpaired.join(', ')}</p> : null}
+    </ChartCard>
+  );
+}
