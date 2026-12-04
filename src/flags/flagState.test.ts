@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { FlagRecord } from '../data/flagRecord.ts';
-import { editBlocker, flagErrorMessage, historyText, visibleFlags } from './flagState.ts';
+import { editBlocker, flagErrorMessage, historyText, isPermissionDenied, visibleFlags } from './flagState.ts';
 
 const f = (devTrial: boolean, by = 'a@x.org'): FlagRecord => ({ devTrial, by, atMs: 1 });
 
@@ -38,6 +38,13 @@ it('flagErrorMessage explains permission errors', () => {
   expect(flagErrorMessage(Object.assign(new Error('x'), { code: 'PERMISSION_DENIED' }))).toMatch(/reader list/);
   expect(flagErrorMessage(new Error('PERMISSION_DENIED: Permission denied'))).toMatch(/reader list/);
   expect(flagErrorMessage(new Error('boom'))).toBe('boom');
+});
+
+it('isPermissionDenied spots refused reads by code or message', () => {
+  expect(isPermissionDenied(Object.assign(new Error('x'), { code: 'PERMISSION_DENIED' }))).toBe(true);
+  expect(isPermissionDenied(new Error('permission_denied at /dashboardFlags'))).toBe(true);
+  expect(isPermissionDenied(new Error('network down'))).toBe(false);
+  expect(isPermissionDenied(null)).toBe(false);
 });
 
 it('historyText', () => {

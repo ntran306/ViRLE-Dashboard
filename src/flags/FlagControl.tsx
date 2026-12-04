@@ -48,6 +48,9 @@ export function FlagControl({ runId, participantId, decision, config }: {
     }
   };
 
+  // Flag rules not published yet: the automatic label only, with no control, history or error text.
+  if (flags.readDenied) return <StudyBadge decision={decision} config={config} showStudy withReasons />;
+
   const trimmed = note.trim();
   const record = `{ devTrial: ${devTrial}, by: "${flags.email ?? '(your email)'}", atMs: <server time>${trimmed ? ', note' : ''} }`;
 

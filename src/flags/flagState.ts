@@ -48,11 +48,17 @@ export function editBlocker(c: EditContext): string | null {
   return null;
 }
 
-/** A readable message for a failed flag read or write (RTDB errors carry code PERMISSION_DENIED etc.). */
-export function flagErrorMessage(err: unknown): string {
+/** True when the database refused the read or write (RTDB errors carry code PERMISSION_DENIED). */
+export function isPermissionDenied(err: unknown): boolean {
   const code = err !== null && typeof err === 'object' && 'code' in err && typeof err.code === 'string' ? err.code.toLowerCase() : '';
   const message = err instanceof Error ? err.message : String(err);
-  if (code.includes('permission_denied') || /permission[_ ]denied/i.test(message)) {
+  return code.includes('permission_denied') || /permission[_ ]denied/i.test(message);
+}
+
+/** A readable message for a failed flag read or write (RTDB errors carry code PERMISSION_DENIED etc.). */
+export function flagErrorMessage(err: unknown): string {
+  const message = err instanceof Error ? err.message : String(err);
+  if (isPermissionDenied(err)) {
     return 'The database refused this (permission denied). Your email must be on the reader list, and the flag rules must be published.';
   }
   return message || 'Unknown error.';

@@ -124,6 +124,9 @@ rule both ways, and is never deleted ("unflag" = set the other label); every cha
 `dashboardFlagHistory/<runId>`, shown as one line under the session header. No flag = the automatic rule; no session
 is backfilled.
 
+Change label appears once `database.rules.json` is published. Until then the database refuses to read
+`dashboardFlags/`, and the session page shows only the automatic label, with no control, history or error text.
+
 | Flag | Rule | Label |
 |---|---|---|
 | none | passes | Study |

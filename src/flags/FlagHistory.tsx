@@ -17,7 +17,7 @@ const line = (e: FlagRecord) => (
 interface Loaded { runId: string; entries: FlagRecord[]; error: string | null }
 
 export function FlagHistory({ runId }: { runId: string }) {
-  const { watchHistory, status } = useFlags();
+  const { watchHistory, status, readDenied } = useFlags();
   const [loaded, setLoaded] = useState<Loaded | null>(null);
 
   useEffect(() => {
@@ -29,6 +29,7 @@ export function FlagHistory({ runId }: { runId: string }) {
   const entries = current?.entries ?? [];
   const error = current?.error;
 
+  if (readDenied) return null;
   if (error) return <div className={styles.history} role="status">Flag history unavailable: {error}</div>;
   if (!entries.length) return null;
   const latest = entries[entries.length - 1];

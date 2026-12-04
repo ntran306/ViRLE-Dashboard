@@ -7,14 +7,17 @@ import type { FlagRecord } from '../data/flagRecord.ts';
 import type { FlagInput } from '../data/flags.ts';
 import { USE_FIXTURES } from '../data/index.ts';
 import { FlagsContext, type FlagsValue } from './FlagsContext.ts';
-import { flagErrorMessage, visibleFlags, type FlagsStatus } from './flagState.ts';
+import { flagErrorMessage, isPermissionDenied, visibleFlags, type FlagsStatus } from './flagState.ts';
 
 const loadFirebase = () => Promise.all([import('../data/firebase.ts'), import('../data/flags.ts')]);
 const FIXTURE_AUTHOR = 'you (fixture, not saved)';
 const NONE: ReadonlyMap<string, FlagRecord> = new Map();
 
 /** The latest snapshot of dashboardFlags/ for one signed-in user (a listener error keeps the last flags). */
-interface Snapshot { uid: string; flags: ReadonlyMap<string, FlagRecord>; error?: string }
+interface Snapshot { uid: string; flags: ReadonlyMap<string, FlagRecord>; error?: string; denied?: boolean }
+
+// Logged once per page load, dev builds only: the hidden control is otherwise silent.
+let deniedLogged = false;
 
 export function FlagsProvider({ children }: { children: ReactNode }) {
   const auth = useAuth();
@@ -25,6 +28,8 @@ export function FlagsProvider({ children }: { children: ReactNode }) {
   const current = !USE_FIXTURES && snap && snap.uid === uid ? snap : null;
   const server = USE_FIXTURES ? memFlags : current?.flags ?? NONE;
   const error = current?.error;
+  // Reading dashboardFlags/ refused: the flag rules aren't published yet. The UI then shows only the automatic label.
+  const readDenied = !USE_FIXTURES && Boolean(current?.denied);
   const status: FlagsStatus = USE_FIXTURES ? 'ready' : !uid ? 'off' : !current ? 'loading' : error ? 'error' : 'ready';
   const [pending, setPending] = useState<ReadonlyMap<string, FlagRecord | null>>(() => new Map());
   const serverRef = useRef(server);
@@ -38,7 +43,13 @@ export function FlagsProvider({ children }: { children: ReactNode }) {
     let cancelled = false;
     let off: (() => void) | undefined;
     const fail = (err: unknown) => {
-      if (!cancelled) setSnap((prev) => ({ uid, flags: prev?.uid === uid ? prev.flags : NONE, error: flagErrorMessage(err) }));
+      if (cancelled) return;
+      const denied = isPermissionDenied(err);
+      if (denied && import.meta.env.DEV && !deniedLogged) {
+        deniedLogged = true;
+        console.info('Flags: reading dashboardFlags/ was denied, so Change label is hidden until database.rules.json is published.');
+      }
+      setSnap((prev) => ({ uid, flags: prev?.uid === uid ? prev.flags : NONE, error: flagErrorMessage(err), denied }));
     };
     loadFirebase().then(
       ([{ getFirebase }, { subscribeFlags }]) => {
@@ -103,8 +114,8 @@ export function FlagsProvider({ children }: { children: ReactNode }) {
 
   const flags = useMemo(() => visibleFlags(server, pending), [server, pending]);
   const value = useMemo<FlagsValue>(() => ({
-    mode: USE_FIXTURES ? 'fixture' : 'firebase', status, error, flags, email: USE_FIXTURES ? FIXTURE_AUTHOR : email, setFlag, watchHistory,
-  }), [status, error, flags, email, setFlag, watchHistory]);
+    mode: USE_FIXTURES ? 'fixture' : 'firebase', status, error, readDenied, flags, email: USE_FIXTURES ? FIXTURE_AUTHOR : email, setFlag, watchHistory,
+  }), [status, error, readDenied, flags, email, setFlag, watchHistory]);
 
   return <FlagsContext.Provider value={value}>{children}</FlagsContext.Provider>;
 }

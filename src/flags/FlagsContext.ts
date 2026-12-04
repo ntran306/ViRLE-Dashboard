@@ -9,6 +9,8 @@ export interface FlagsValue {
   status: FlagsStatus;
   /** Why loading the flags failed (status 'error'). */
   error?: string;
+  /** Reading dashboardFlags/ was refused (rules not published): show only the automatic label, no control. */
+  readDenied: boolean;
   /** Flags by runId, as confirmed by the server (a pending write keeps the old value until it succeeds). */
   flags: ReadonlyMap<string, FlagRecord>;
   /** Signed-in email (firebase mode). */
@@ -20,7 +22,7 @@ export interface FlagsValue {
 }
 
 const off: FlagsValue = {
-  mode: 'firebase', status: 'off', flags: new Map(), email: null,
+  mode: 'firebase', status: 'off', readDenied: false, flags: new Map(), email: null,
   setFlag: () => Promise.reject(new Error('Sign in to change labels.')),
   watchHistory: () => () => {},
 };
