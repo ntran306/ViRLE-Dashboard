@@ -33,7 +33,7 @@
   display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; padding: 10px 16px; cursor: pointer; list-style: none;
 }
 .strip > summary::-webkit-details-marker { display: none; }
-.strip > summary::before { content: '▸'; color: var(--text-2); width: 10px; display: inline-block; transition: transform 180ms ease-out; }
+.strip > summary::before { content: '▸'; color: var(--text-2); width: 10px; display: inline-block; transition: transform 150ms ease-out; }
 .strip[open] > summary::before { transform: rotate(90deg); }
 .stripTitle { font-weight: 650; }
 .stripBody { padding: 0 16px 16px 40px; }
@@ -73,17 +73,42 @@
 .tableWrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); }
 .table { border-collapse: collapse; width: 100%; font-size: 13px; }
 .table th, .table td { padding: 6px 10px; text-align: left; border-bottom: 1px solid var(--border); vertical-align: middle; }
+/* Tabular figures everywhere, so dates, times and counts line up down a column. */
+.table td { font-variant-numeric: tabular-nums; }
 .table th {
   position: sticky; top: 0; z-index: 1; background: var(--surface-2); font-weight: 600; font-size: 12px; color: var(--text-2); white-space: nowrap;
 }
 .table tbody tr:last-child td { border-bottom: 0; }
-.table tbody tr:hover { background: var(--surface-2); }
+.table tbody tr[data-row]:hover, .table tbody tr[data-row]:focus-within { background: var(--surface-2); }
+/* Hover / focus: a 2 px accent bar scales in at the row's left edge (120 ms, motion.css timing). */
+/* Only the row under the pointer or focus gets the bar, so long tables carry no extra boxes when they re-sort. */
+.table tbody tr[data-row]:is(:hover, :focus-within) > td:first-child { position: relative; }
+.table tbody tr[data-row]:is(:hover, :focus-within) > td:first-child::before {
+  content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 2px; background: var(--focus);
+  transform: scaleY(1); transition: transform 120ms ease-out;
+}
+@starting-style {
+  .table tbody tr[data-row]:is(:hover, :focus-within) > td:first-child::before { transform: scaleY(0); }
+}
 .clickRow { cursor: pointer; }
+/* Pressed for 80 ms before a clickable row navigates (lib/motion.ts pressThen). */
+.clickRow[data-pressed], .clickRow:active { background: color-mix(in srgb, var(--surface-2), var(--text) 9%) !important; }
 .num { text-align: right !important; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .smallN { color: var(--small-n) !important; }
 .empty { color: var(--text-2); text-align: center !important; padding: 16px !important; }
 .sortButton { border: 0; background: none; padding: 0; font: inherit; color: inherit; cursor: pointer; white-space: nowrap; }
 .sortButton:hover { color: var(--text); }
+/* One arrow per sortable header: hidden until hover, up = ascending, rotated = descending (150 ms). */
+.sortArrow { display: inline-block; margin-left: 4px; font-size: 9px; opacity: 0; transition: transform 150ms ease-out, opacity 120ms ease-out; }
+.sortButton:hover .sortArrow, .sortButton:focus-visible .sortArrow { opacity: 0.4; }
+.sortArrow[data-dir='1'], .sortArrow[data-dir='-1'] { opacity: 1 !important; }
+.sortArrow[data-dir='-1'] { transform: rotate(180deg); }
+/* Completion / accuracy cells: a thin bar beside the number; it grows from 0 on first show. */
+/* Number, then its bar at the cell's right edge: numbers stay right-aligned and every bar starts on one line. */
+.barCell { display: inline-flex; flex-direction: row-reverse; align-items: center; gap: 8px; }
+.meter { flex: none; width: 48px; height: 4px; border-radius: 2px; background: color-mix(in srgb, var(--text-2) 20%, transparent); overflow: hidden; }
+.meterFill { display: block; height: 100%; border-radius: 2px; background: var(--seq-450); transform-origin: left center; }
+.smallN .meterFill { background: var(--small-n); }
 
 /* KPI figures (V1): a row of numbers on the page; hover marks the link. */
 .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 8px 16px; margin-bottom: 24px; }

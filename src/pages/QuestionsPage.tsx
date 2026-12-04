@@ -2,6 +2,7 @@
 // and choice counts for ungraded questions. Page filters (module, phase) are page-local URL params.
 import { useMemo } from 'react';
 import { ChoiceBreakdown, PairSlope, QuestionAccuracy } from '../charts/questions.tsx';
+import { RowsIn } from '../components/RowsIn.tsx';
 import ui from '../components/ui.module.css';
 import { clip, phaseTag } from '../lib/format.ts';
 import { pairQuestions, STUDY_MODULES, type ModuleId, type Phase } from '../model/index.ts';
@@ -80,9 +81,9 @@ export function QuestionsPage() {
       {ungraded.length ? (
         <>
           <h2 className={ui.sectionTitle}>Ungraded questions (choice counts only)</h2>
-          <div className={styles.questions}>
+          <RowsIn className={styles.questions}>
             {ungraded.map((q) => (
-              <details key={q.questionId} className={styles.q}>
+              <details key={q.questionId} data-row={q.questionId} className={styles.q}>
                 <summary className={styles.qRow}>
                   <span title={q.questionId}>{clip(questionLabel(q), 90)}</span>
                   <span className={ui.tag}>{phaseTag(q.phase)}</span>
@@ -94,7 +95,7 @@ export function QuestionsPage() {
                 <div className={styles.qBody}><ChoiceBreakdown question={q} smallN={smallN} compact /></div>
               </details>
             ))}
-          </div>
+          </RowsIn>
         </>
       ) : null}
     </main>

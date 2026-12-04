@@ -142,13 +142,13 @@ function ChecksBody() {
         {warnings.length ? (
           <>
             <h3 className={ui.subTitle}>Warnings</h3>
-            <DataTable columns={wCols} rows={warnings} rowKey={(w, i) => `${w.code}|${w.path}|${i}`} maxHeight={320} caption="Warnings" download={{ id: 'warnings', title: 'Warnings' }} />
+            <DataTable columns={wCols} rows={warnings} rowKey={(w, i) => `${w.code}|${w.path}|${i}`} maxHeight={320} caption="Warnings" download={{ id: 'warnings', title: 'Warnings' }} empty="No warnings in the data." />
           </>
         ) : null}
         <h3 className={ui.subTitle}><span aria-hidden="true">⏱</span> Stale sessions (in progress, no activity for {a.config.staleAfterHours} h)</h3>
-        <DataTable columns={sCols} rows={stale} rowKey={(s) => s.runId} caption="Stale sessions" download={{ id: 'stale', title: 'Stale sessions' }} />
+        <DataTable columns={sCols} rows={stale} rowKey={(s) => s.runId} caption="Stale sessions" download={{ id: 'stale', title: 'Stale sessions' }} empty="No stale sessions in the data." />
         <h3 className={ui.subTitle}>Orphan sessions (scene rows without a run row)</h3>
-        <DataTable columns={sCols} rows={orphans} rowKey={(s) => s.runId} caption="Orphan sessions" download={{ id: 'orphans', title: 'Orphan sessions' }} />
+        <DataTable columns={sCols} rows={orphans} rowKey={(s) => s.runId} caption="Orphan sessions" download={{ id: 'orphans', title: 'Orphan sessions' }} empty="No orphan sessions in the data." />
         <p className={ui.note}>Plan §6.3: consider the incremental cache when the data passes 5 MB.</p>
       </div>
   );

@@ -5,6 +5,7 @@ import { DropOff, Metrics, PairedPrePost, SceneFunnel, SceneTimes, Tasks } from 
 import { ChoiceBreakdown } from '../charts/questions.tsx';
 import { CsvButton } from '../components/CsvButton.tsx';
 import { DataTable, type Column } from '../components/DataTable.tsx';
+import { RowsIn } from '../components/RowsIn.tsx';
 import { ExportMenu } from '../components/ExportMenu.tsx';
 import ui from '../components/ui.module.css';
 import { clip, fmtGain, fmtPct, fmtPts, fmtSecAsMin, phaseTag } from '../lib/format.ts';
@@ -61,7 +62,7 @@ export function ModulePage() {
     { key: 'kind', label: 'Kind', value: (r) => (r.required ? 'required' : r.optional ? 'optional' : 'not in config') },
     { key: 'sessions', label: 'Sessions', value: (r) => r.sessions, num: true, small: (r) => r.sessions < smallN },
     { key: 'visits', label: 'Visits', value: (r) => r.visits, num: true },
-    { key: 'completion', label: 'Completed', value: (r) => r.completionPct, render: (r) => `${fmtPct(r.completionPct)} (${r.completedSessions})`, num: true, small: (r) => r.sessions < smallN },
+    { key: 'completion', label: 'Completed', value: (r) => r.completionPct, bar: (r) => r.completionPct, render: (r) => `${fmtPct(r.completionPct)} (${r.completedSessions})`, num: true, small: (r) => r.sessions < smallN },
     { key: 'median', label: 'Median time', value: (r) => r.durationSec?.median, render: (r) => fmtSecAsMin(r.durationSec?.median), num: true },
     { key: 'replay', label: 'Replayed', value: (r) => r.replaySessionsPct, render: (r) => fmtPct(r.replaySessionsPct), num: true },
     { key: 'entry', label: 'Entry types', csv: (r) => Object.entries(r.entryCounts).map(([k, n]) => `${k} ${n}`).join('; '), render: (r) => Object.entries(r.entryCounts).map(([k, n]) => `${k.replace(/_/g, ' ')} ${n}`).join(' · ') || '–' },
@@ -105,16 +106,23 @@ export function ModulePage() {
       {s.questions.length === 0 ? <p className={ui.meta}>No answers in this module for the current filters.</p> : (
         <>
         <CsvButton id="questions" title="Questions" rows={s.questions.length} csv={() => tableCsv(QUESTION_CSV, s.questions)} />
-        <div className={styles.questions}>
+        <RowsIn className={styles.questions}>
           <div className={`${styles.qRow} ${styles.qHead}`}>
             <span>Question</span><span>Phase</span><span className={ui.num}>% correct</span><span className={ui.num}>n</span><span className={ui.num}>Mean attempts</span><span />
           </div>
           {s.questions.map((q) => (
-            <details key={q.questionId} className={styles.q}>
+            <details key={q.questionId} data-row={q.questionId} className={styles.q}>
               <summary className={styles.qRow}>
                 <span title={q.questionId}>{clip(questionLabel(q), 90)}</span>
                 <span className={ui.tag}>{phaseTag(q.phase)}</span>
-                <span className={`${ui.num} ${q.n < smallN ? ui.smallN : ''}`}>{q.graded ? fmtPct(q.correctPct) : 'ungraded'}</span>
+                <span className={`${ui.num} ${q.n < smallN ? ui.smallN : ''}`}>
+                  {q.graded && q.correctPct !== null ? (
+                    <span className={ui.barCell}>
+                      <span className={ui.meter} aria-hidden="true"><span data-bar className={ui.meterFill} style={{ width: `${q.correctPct}%` }} /></span>
+                      {fmtPct(q.correctPct)}
+                    </span>
+                  ) : 'ungraded'}
+                </span>
                 <span className={`${ui.num} ${q.n < smallN ? ui.smallN : ''}`}>{q.n}</span>
                 <span className={ui.num}>{q.meanAttempts.toFixed(2)}</span>
                 <Link to={to('/sessions', { question: q.questionId })} className={ui.textLink}>sessions</Link>
@@ -122,7 +130,7 @@ export function ModulePage() {
               <div className={styles.qBody}><ChoiceBreakdown question={q} smallN={smallN} compact /></div>
             </details>
           ))}
-        </div>
+        </RowsIn>
         </>
       )}
 
@@ -134,7 +142,7 @@ export function ModulePage() {
             columns={[
               { key: 'task', label: 'Task', value: (r) => r.taskId, render: (r) => <Link to={to('/sessions', { module, task: r.taskId })} className={ui.textLink}>{r.taskId}</Link> },
               { key: 'n', label: 'n', value: (r) => r.n, num: true, small: (r) => r.n < smallN },
-              { key: 'success', label: 'Success', value: (r) => r.successPct, render: (r) => fmtPct(r.successPct), num: true },
+              { key: 'success', label: 'Success', value: (r) => r.successPct, bar: (r) => r.successPct, render: (r) => fmtPct(r.successPct), num: true },
               { key: 'median', label: 'Median time', value: (r) => r.durationSec?.median, render: (r) => fmtSecAsMin(r.durationSec?.median), num: true },
             ]}
           />

@@ -28,7 +28,7 @@ export function OverviewPage() {
       ),
     },
     { key: 'started', label: 'Started', value: (r) => r.started, num: true, small: (r) => r.started < smallN },
-    { key: 'completion', label: 'Completion', value: (r) => r.completionPct, render: (r) => fmtPct(r.completionPct), num: true, small: (r) => r.started < smallN },
+    { key: 'completion', label: 'Completion', value: (r) => r.completionPct, bar: (r) => r.completionPct, render: (r) => fmtPct(r.completionPct), num: true, small: (r) => r.started < smallN },
     { key: 'active', label: 'Median active time', value: (r) => r.activeSec?.median, render: (r) => fmtSecAsMin(r.activeSec?.median), num: true, small: (r) => (r.activeSec?.n ?? 0) < smallN },
     { key: 'pre', label: 'Mean pre', value: (r) => r.prePct?.mean, render: (r) => fmtPct(r.prePct?.mean), num: true, small: (r) => (r.prePct?.n ?? 0) < smallN },
     { key: 'post', label: 'Mean post', value: (r) => r.postPct?.mean, render: (r) => fmtPct(r.postPct?.mean), num: true, small: (r) => (r.postPct?.n ?? 0) < smallN },
