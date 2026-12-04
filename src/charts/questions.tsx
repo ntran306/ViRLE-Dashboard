@@ -78,7 +78,7 @@ export function QuestionAccuracy({ questions, smallN, subtitle, order, onOrder, 
           <AccuracyPlot rows={g.rows} selected={selected} onSelect={onSelect} smallN={smallN} />
         </div>
       ))}
-      <p className={ui.note}>Graded questions only; grey bars have n &lt; {smallN} and are listed last. Click a bar for its choice breakdown.</p>
+      <p className={ui.note}>Graded questions only; grey bars have n &lt; {smallN} and are listed last.<span data-export-skip> Click a bar for its choice breakdown.</span></p>
     </ChartCard>
   );
 }

@@ -1,7 +1,12 @@
-// A chart's frame (PLAN.md §5a.1): title as a question, subtitle = filter summary + n, and a Chart / Table toggle
-// whose table has one row per mark.
-import { useState, type ReactNode } from 'react';
+// A chart's frame (PLAN.md §5a.1): title as a question, subtitle = filter summary + n, a Chart / Table toggle whose
+// table has one row per mark, and a Download menu (PNG / SVG of the chart with its legend, CSV of the table rows).
+// The chart stays mounted (invisible) while the table shows, so it can still be exported at its real width.
+import { useRef, useState, type ReactNode } from 'react';
+import { useChartExport } from '../export/chartExport.ts';
+import { tableCsv } from '../export/tableCsv.ts';
+import { describeFilters, useFilters } from '../state/url.ts';
 import { DataTable, type Column } from './DataTable.tsx';
+import { DownloadMenu } from './DownloadMenu.tsx';
 import styles from './ui.module.css';
 
 export interface TableSpec<T> { columns: Column<T>[]; rows: readonly T[]; rowKey: (row: T, i: number) => string }
@@ -18,8 +23,22 @@ export function ChartCard<T>({ id, title, subtitle, n, table, legend, controls, 
   wide?: boolean;
 }) {
   const [view, setView] = useState<'chart' | 'table'>('chart');
+  const [filters] = useFilters();
+  const frame = useRef<HTMLElement>(null);
+  const legendRef = useRef<HTMLDivElement>(null);
+  const body = useRef<HTMLDivElement>(null);
+  // The image caption already lists the filters; keep only what the subtitle adds ("numeric, 10 bins").
+  const common = describeFilters(filters);
+  const extra = subtitle?.startsWith(common) ? subtitle.slice(common.length).replace(/^ · /, '') : subtitle;
+  const empty = table.rows.length === 0;
+  const downloads = useChartExport({
+    id, title, note: [extra, `n = ${n.toLocaleString()}`].filter(Boolean).join(' · '), hasData: !empty,
+    parts: [legendRef, body], frame, csv: () => tableCsv(table.columns, table.rows),
+  });
+  const away = view === 'table';
+
   return (
-    <section className={`${styles.card} ${wide ? styles.wide : ''}`} aria-labelledby={`${id}-title`} data-chart={id}>
+    <section ref={frame} className={`${styles.card} ${wide ? styles.wide : ''}`} aria-labelledby={`${id}-title`} data-chart={id} data-view={view}>
       <header className={styles.cardHead}>
         <div>
           <h2 id={`${id}-title`} className={styles.cardTitle}>{title}</h2>
@@ -28,19 +47,19 @@ export function ChartCard<T>({ id, title, subtitle, n, table, legend, controls, 
         <div className={styles.cardTools}>
           {controls}
           {/* One toggle per chart: the table has one row per mark (§5a.1). */}
-          <button type="button" className={styles.viewToggle} aria-pressed={view === 'table'} onClick={() => setView(view === 'chart' ? 'table' : 'chart')}>
-            {view === 'chart' ? 'Show table' : 'Show chart'}
+          <button type="button" className={styles.viewToggle} aria-pressed={away} onClick={() => setView(away ? 'chart' : 'table')}>
+            {away ? 'Show chart' : 'Show table'}
           </button>
+          <DownloadMenu what={`“${title}”`} items={downloads} />
         </div>
       </header>
-      {view === 'chart' ? (
-        <>
-          {legend ? <div className={styles.legend}>{legend}</div> : null}
-          {table.rows.length === 0 ? <p className={styles.emptyChart}>No data for the current filters.</p> : children}
-        </>
-      ) : (
-        <DataTable columns={table.columns} rows={table.rows} rowKey={table.rowKey} maxHeight={480} caption={title} />
-      )}
+      <div className={away ? styles.chartAway : undefined} aria-hidden={away || undefined} inert={away}>
+        {legend ? <div ref={legendRef} className={styles.legend}>{legend}</div> : null}
+        <div ref={body}>
+          {empty ? <p className={styles.emptyChart}>No data for the current filters.</p> : children}
+        </div>
+      </div>
+      {away ? <DataTable columns={table.columns} rows={table.rows} rowKey={table.rowKey} maxHeight={480} caption={title} /> : null}
     </section>
   );
 }

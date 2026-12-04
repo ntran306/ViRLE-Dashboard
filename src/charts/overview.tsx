@@ -190,7 +190,7 @@ export function SessionsPerDay({ sessions, subtitle }: { sessions: readonly Sess
       controls={filters.from || filters.to ? <button type="button" className={styles.smallButton} onClick={() => setFilters({ from: undefined, to: undefined })}>Clear dates</button> : null}
     >
       <PlotFigure<DayStatusRow> render={render} label="Sessions per day, stacked by final status" onPick={pickDay} />
-      <p className={ui.note}>Click a day to filter every page to it; shift-click to extend the range.</p>
+      <p className={ui.note} data-export-skip>Click a day to filter every page to it; shift-click to extend the range.</p>
     </ChartCard>
   );
 }

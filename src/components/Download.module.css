@@ -1,0 +1,36 @@
+/* Download controls: the chart menu (PNG / SVG / CSV), the table CSV button, Export all. 28 px targets. */
+.menu { position: relative; }
+.icon {
+  list-style: none; cursor: pointer; display: inline-grid; place-items: center; width: 28px; height: 28px;
+  border: 1px solid transparent; border-radius: 6px; color: var(--text-2); background: none;
+}
+.icon::-webkit-details-marker { display: none; }
+.icon:hover, .menu[open] > .icon { border-color: var(--border); color: var(--text); }
+.panel {
+  position: absolute; right: 0; top: calc(100% + 4px); z-index: 25; min-width: 196px; padding: 4px;
+  background: var(--surface); border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 6px 20px rgb(0 0 0 / 0.16);
+  display: grid;
+}
+.item {
+  display: grid; grid-template-columns: 1fr auto; align-items: baseline; gap: 12px; text-align: left; width: 100%;
+  border: 0; background: none; color: var(--text); font: inherit; font-size: 13px; padding: 6px 8px; border-radius: 5px; cursor: pointer;
+}
+.item:hover:not([aria-disabled='true']) { background: var(--surface-2); }
+.item[aria-disabled='true'] { color: var(--text-2); cursor: not-allowed; }
+.hint { color: var(--text-2); font-size: 11px; }
+.error { color: var(--serious); font-size: 12px; margin: 4px 8px; max-width: 240px; }
+
+.tableTools { display: flex; justify-content: flex-end; margin: 0 0 4px; }
+.tableButton {
+  display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 8px; border: 1px solid transparent; border-radius: 6px;
+  background: none; color: var(--text-2); font: inherit; font-size: 12px; cursor: pointer;
+}
+.tableButton:hover:not(:disabled) { border-color: var(--border); color: var(--text); }
+.tableButton:disabled { cursor: not-allowed; opacity: 0.6; }
+
+.exportAll {
+  display: inline-flex; align-items: center; gap: 6px; padding: 4px 12px; border: 1px solid var(--border); border-radius: 6px;
+  background: var(--surface); color: var(--text); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer;
+}
+.exportAll:hover:not(:disabled) { background: var(--surface-2); }
+.exportAll:disabled { cursor: progress; color: var(--text-2); }

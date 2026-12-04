@@ -34,6 +34,9 @@ details[data-popover] > :not(summary) { transition: opacity 180ms ease-out, tran
   details[data-popover][open] > :not(summary) { opacity: 0; transform: translateY(-4px); }
 }
 
+/* While a chart is measured for export (src/export/snapshot.ts): every colour and fade at its end value. */
+[data-exporting] *, [data-exporting] *::before, [data-exporting] *::after { transition: none !important; animation: none !important; }
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }

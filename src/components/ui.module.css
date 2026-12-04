@@ -15,7 +15,11 @@
 
 /* A chart section: no frame of its own; the title and the grid gap separate it. */
 .card { min-width: 0; }
+/* Table view: the chart stays laid out at full width (so it can still be exported) but takes no space and is unseen. */
+.chartAway { display: flow-root; height: 0; overflow: clip; opacity: 0; pointer-events: none; }
 .cardHead { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; margin-bottom: 10px; flex-wrap: wrap; }
+/* Title and subtitle wrap first, so the tools (controls, Show table, Download) stay top-right on wide cards. */
+.cardHead > div:first-child { flex: 1 1 240px; min-width: 0; }
 .cardTitle { font-size: 15px; font-weight: 650; margin: 0; }
 .cardSub { margin: 2px 0 0; color: var(--text-2); font-size: 12px; }
 .cardTools { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
