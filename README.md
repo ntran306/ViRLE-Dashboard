@@ -7,8 +7,8 @@ shows each session's modules and scenes plus per-module and per-question views a
 Site: **https://ntran306.github.io/ViRLE-Dashboard/** (GitHub Pages). The site is only the static app; the data is
 read live from Firebase after Google sign-in, so only accounts on the reader list ever see it.
 
-Status: milestones M0 (scaffold + fixtures), M1 (model), M2 (Google sign-in + live Firebase source) and deploy are
-done. The remaining pages and charts (M3) come next.
+Status: milestones M0 (scaffold + fixtures), M1 (model), M2 (Google sign-in + live Firebase source), deploy and M3
+(pages + v1 charts) are done.
 
 ## Quick start
 
@@ -73,11 +73,14 @@ the dev server (`import.meta.env.DEV`), never by `vite build`. Don't commit, cop
 
 | Path | What |
 |---|---|
-| `src/model/` | Pure TypeScript (no React, no Firebase, no `any`): `types.ts`, `normalize.ts` (raw `virle` → sessions, effective status, module states, scores, warnings), `aggregate.ts` (overview, module/scene/question/task/metric summaries, question pairs, item stats, weekly accuracy, percentiles, normalized gain), `filters.ts`, `csv.ts`, `pairs.ts`, `config.ts`. Shared by the app, the tests and a later Node job. |
+| `src/model/` | Pure TypeScript (no React, no Firebase, no `any`): `types.ts`, `normalize.ts` (raw `virle` → sessions, effective status, module states, scores, warnings), `aggregate.ts` (overview, module/scene/question/task/metric summaries, question pairs, item stats, weekly accuracy, percentiles, normalized gain), `filters.ts`, `csv.ts`, `pairs.ts`, `config.ts`, `visuals.ts` (chart-ready rows), `subset.ts` (click-through session subsets). Shared by the app, the tests and a later Node job. |
 | `src/config/modules.json` | Scene lists per module (required / optional / untracked) and tunables (`staleAfterHours`, `smallN`, `itemAnalysisMinN`, `questionPairs`). Update by hand when ModuleMenuConfig changes in Unity. |
 | `src/data/` | Data sources (`firebase`, `fixture`) and the React provider that normalizes each snapshot; `useData()` also reports the live connection and error kind. |
 | `src/auth/` | Google sign-in (`AuthProvider`, `useAuth()`), and the sign-in / not-on-list screens (`AccessGate`). |
-| `src/pages/`, `src/components/` | UI. |
+| `src/pages/`, `src/components/` | UI: one page per route (`/`, `/sessions`, `/sessions/:runId`, `/modules/:moduleId`, `/questions`, `/health`, `/export`) under `Layout` (tabs, filters, live indicator). |
+| `src/charts/` | The v1 charts (Observable Plot; the session timeline and answer grid are plain SVG/HTML). |
+| `src/state/` | URL filters (`url.ts`: every link keeps the query string), cached per-filter analysis, theme. |
+| `src/styles/viz.css` | Chart colour tokens, light and dark. |
 | `scripts/` | Fixture generator; `check-pages-build.ts` (checks `dist/` after `build:pages`). |
 
 ## Data warnings
