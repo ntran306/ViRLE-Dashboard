@@ -1,7 +1,37 @@
 import react from '@vitejs/plugin-react'
-import { defineConfig } from 'vite'
+import { writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { defineConfig, loadEnv, type Plugin } from 'vite'
+
+/** GitHub Pages serves the site from https://ntran306.github.io/ViRLE-Dashboard/. */
+const PAGES_BASE = '/ViRLE-Dashboard/'
+
+/**
+ * GitHub Pages has no SPA rewrite: an unknown path such as /ViRLE-Dashboard/sessions/<runId> gets 404.html.
+ * Writing index.html there too makes every deep link boot the app, and the router (basename = BASE_URL) takes over.
+ */
+function spaFallback404(): Plugin {
+  return {
+    name: 'spa-fallback-404',
+    apply: 'build',
+    writeBundle(options, bundle) {
+      const index = bundle['index.html']
+      if (!options.dir || index?.type !== 'asset') throw new Error('spa-fallback-404: index.html not in the bundle')
+      writeFileSync(join(options.dir, '404.html'), index.source)
+    },
+  }
+}
 
 // https://vite.dev/config/
-export default defineConfig({
-  plugins: [react()],
+export default defineConfig(({ mode }) => {
+  const pages = mode === 'pages'
+  if (pages && loadEnv(mode, process.cwd(), 'VITE_').VITE_DATA_SOURCE === 'fixture') {
+    // e.g. a stray VITE_DATA_SOURCE in .env.local: the public site must use the Firebase source.
+    throw new Error('The GitHub Pages build (--mode pages) must use the Firebase source, not fixtures.')
+  }
+  return {
+    // `npm run dev` / `npm run build` serve from /; `npm run build:pages` from /ViRLE-Dashboard/.
+    base: pages ? PAGES_BASE : '/',
+    plugins: [react(), ...(pages ? [spaFallback404()] : [])],
+  }
 })
