@@ -1,0 +1,63 @@
+// Pre/post question pairing (PLAN.md §5a.8). Used by normalize (W_UNPAIRED_QUESTION) and aggregate (V10).
+import type { ModuleId, ModulesConfig, Phase } from './types.ts';
+import { MODULE_IDS } from './types.ts';
+
+export interface QuestionMeta { questionId: string; module: ModuleId; phase: Phase }
+export interface QuestionPair { module: ModuleId; pairKey: string; preId: string; postId: string }
+
+/** `^(?<prefix>.*?)(pre|post)(?<n>\d+)_` → pairKey = prefix + n. */
+const AUTO_PAIR = /^(?<prefix>.*?)(?<side>pre|post)(?<n>\d+)_/;
+
+export function autoPairKey(questionId: string): { pairKey: string; side: 'pre' | 'post' } | null {
+  const m = AUTO_PAIR.exec(questionId);
+  if (!m?.groups) return null;
+  return { pairKey: `${m.groups.prefix}${m.groups.n}`, side: m.groups.side === 'pre' ? 'pre' : 'post' };
+}
+
+const moduleRank = (m: ModuleId): number => MODULE_IDS.indexOf(m);
+const natural = new Intl.Collator('en', { numeric: true }).compare;
+
+/**
+ * Pairs pre and post questions. Explicit `config.questionPairs` win (when both ids occur); the rest are
+ * auto-paired inside one module by id pattern, only when exactly one pre and one post share a pairKey.
+ * `unpaired` = every pre/post question left without a partner.
+ */
+export function pairQuestions(questions: QuestionMeta[], config: ModulesConfig): { pairs: QuestionPair[]; unpaired: QuestionMeta[] } {
+  const byId = new Map<string, QuestionMeta>();
+  for (const q of questions) if ((q.phase === 'pre' || q.phase === 'post') && !byId.has(q.questionId)) byId.set(q.questionId, q);
+
+  const pairs: QuestionPair[] = [];
+  const used = new Set<string>();
+
+  for (const p of config.questionPairs) {
+    const pre = byId.get(p.pre);
+    const post = byId.get(p.post);
+    if (!pre || !post || used.has(p.pre) || used.has(p.post)) continue;
+    pairs.push({ module: p.module, pairKey: autoPairKey(p.pre)?.pairKey ?? `${p.pre}~${p.post}`, preId: p.pre, postId: p.post });
+    used.add(p.pre);
+    used.add(p.post);
+  }
+
+  const groups = new Map<string, { module: ModuleId; pairKey: string; pre: string[]; post: string[] }>();
+  for (const q of byId.values()) {
+    if (used.has(q.questionId)) continue;
+    const k = autoPairKey(q.questionId);
+    if (!k) continue;
+    const gk = `${q.module}\u0000${k.pairKey}`;
+    let g = groups.get(gk);
+    if (!g) groups.set(gk, (g = { module: q.module, pairKey: k.pairKey, pre: [], post: [] }));
+    g[k.side].push(q.questionId);
+  }
+  for (const g of groups.values()) {
+    if (g.pre.length !== 1 || g.post.length !== 1) continue;
+    pairs.push({ module: g.module, pairKey: g.pairKey, preId: g.pre[0], postId: g.post[0] });
+    used.add(g.pre[0]);
+    used.add(g.post[0]);
+  }
+
+  pairs.sort((a, b) => moduleRank(a.module) - moduleRank(b.module) || natural(a.pairKey, b.pairKey));
+  const unpaired = [...byId.values()]
+    .filter((q) => !used.has(q.questionId))
+    .sort((a, b) => moduleRank(a.module) - moduleRank(b.module) || natural(a.questionId, b.questionId));
+  return { pairs, unpaired };
+}

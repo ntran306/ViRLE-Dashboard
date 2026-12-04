@@ -1,0 +1,57 @@
+// Module config helpers (PLAN.md §3). `required(M) = scenes − optional − untracked`.
+import rawConfig from '../config/modules.json';
+import type { ModuleDef, ModuleId, ModulesConfig, QuestionPairConfig } from './types.ts';
+import { MODULE_IDS } from './types.ts';
+
+type Obj = Record<string, unknown>;
+const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v);
+const strList = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []);
+const numOr = (v: unknown, d: number): number => (typeof v === 'number' && Number.isFinite(v) ? v : d);
+const isModuleId = (v: unknown): v is ModuleId => typeof v === 'string' && (MODULE_IDS as readonly string[]).includes(v);
+
+/** Validates a parsed modules.json; throws on a shape the dashboard can't use. */
+export function parseConfig(json: unknown): ModulesConfig {
+  if (!isObj(json) || !Array.isArray(json.modules)) throw new Error('modules.json: expected { modules: [...] }');
+  const modules: ModuleDef[] = json.modules.map((m, i) => {
+    if (!isObj(m) || !isModuleId(m.id) || m.id === 'unlisted') throw new Error(`modules.json: modules[${i}] has no valid id`);
+    return {
+      id: m.id,
+      title: typeof m.title === 'string' ? m.title : m.id,
+      subtitle: typeof m.subtitle === 'string' ? m.subtitle : '',
+      scenes: strList(m.scenes),
+      optional: strList(m.optional),
+      untracked: strList(m.untracked),
+    };
+  });
+  const questionPairs: QuestionPairConfig[] = Array.isArray(json.questionPairs)
+    ? json.questionPairs.flatMap((p): QuestionPairConfig[] =>
+        isObj(p) && isModuleId(p.module) && typeof p.pre === 'string' && typeof p.post === 'string'
+          ? [{ module: p.module, pre: p.pre, post: p.post }]
+          : [])
+    : [];
+  return {
+    staleAfterHours: numOr(json.staleAfterHours, 6),
+    smallN: numOr(json.smallN, 3),
+    itemAnalysisMinN: numOr(json.itemAnalysisMinN, 10),
+    studyTargetSessions: typeof json.studyTargetSessions === 'number' ? json.studyTargetSessions : null,
+    questionPairs,
+    modules,
+  };
+}
+
+/** The committed src/config/modules.json. */
+export const defaultConfig: ModulesConfig = parseConfig(rawConfig);
+
+export function moduleDef(config: ModulesConfig, id: ModuleId): ModuleDef | undefined {
+  return config.modules.find((m) => m.id === id);
+}
+
+/** required(M) = scenes − optional − untracked, in config order. */
+export function requiredScenes(def: ModuleDef): string[] {
+  return def.scenes.filter((s) => !def.optional.includes(s) && !def.untracked.includes(s));
+}
+
+/** Scenes that can produce rows (scenes − untracked), in config order. */
+export function trackedScenes(def: ModuleDef): string[] {
+  return def.scenes.filter((s) => !def.untracked.includes(s));
+}
