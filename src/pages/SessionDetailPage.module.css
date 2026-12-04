@@ -10,8 +10,12 @@
 .visit > summary:hover { background: var(--surface-2); }
 .visit[open] { background: var(--surface-2); }
 .visit > summary {
-  display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: baseline; padding: 6px 10px; cursor: pointer; list-style-position: inside;
+  display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: baseline; padding: 6px 10px; cursor: pointer; list-style: none;
 }
+.visit > summary::-webkit-details-marker, .raw > summary::-webkit-details-marker { display: none; }
+/* Chevron: rotates 90° over 150 ms as the visit opens (the body itself: motion.css, 180 ms). */
+.visit > summary::before, .raw > summary::before { content: '▸'; display: inline-block; width: 1em; color: var(--text-2); transition: transform 150ms ease-out; margin-right: -8px; }
+.visit[open] > summary::before, .raw[open] > summary::before { transform: rotate(90deg); }
 .seq { font-variant-numeric: tabular-nums; color: var(--text-2); min-width: 28px; }
 .scene { font-weight: 600; min-width: 180px; }
 .dur { min-width: 70px; }
@@ -21,4 +25,4 @@
   margin: 0; padding: 10px; background: var(--surface); border: 1px solid var(--border); border-radius: 6px; font-size: 12px;
   overflow: auto; max-height: 360px;
 }
-.raw > summary { cursor: pointer; color: var(--text-2); font-size: 12px; }
+.raw > summary { cursor: pointer; color: var(--text-2); font-size: 12px; list-style: none; }
