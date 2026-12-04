@@ -70,6 +70,7 @@ export function SessionsPage() {
       <DataTable
         columns={columns} rows={rows} rowKey={(s) => s.runId} initialSort={{ key: 'start', dir: -1 }}
         onRowClick={(s) => go(`/sessions/${s.runId}`)} caption="Sessions"
+        download={{ id: 'sessions', title: 'Sessions' }}
       />
     </main>
   );

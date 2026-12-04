@@ -1,10 +1,14 @@
 // Overview charts: V1 KPI strip, V2 module funnel, V3 sessions per day, V4 pre → post by module, V6 session matrix.
-import { useCallback, useMemo } from 'react';
+import { useCallback, useMemo, useRef } from 'react';
 import { Link } from 'react-router';
 import { ChartCard, Swatch } from '../components/ChartCard.tsx';
 import type { Column } from '../components/DataTable.tsx';
 import { useHoverTip } from '../components/HoverTip.tsx';
 import { PlotFigure } from '../components/PlotFigure.tsx';
+import { useRegisterExport } from '../export/registry.ts';
+import { snapshotSvg } from '../export/snapshot.ts';
+import { tableCsv } from '../export/tableCsv.ts';
+import { useExportMeta } from '../export/useExportMeta.ts';
 import ui from '../components/ui.module.css';
 import { clip, dayToDate, fmtDate, fmtDateTime, fmtGain, fmtMin, fmtPct, fmtPts } from '../lib/format.ts';
 import { localDay, moduleDef, STUDY_MODULES, type ModuleId, type ModulesConfig, type ModuleState, type OverviewStats, type Session, type SessionStatus } from '../model/index.ts';
@@ -34,12 +38,32 @@ const TILES: Tile[] = [
   { id: 'gain', label: 'Mean normalized gain g', unit: 'module visits', value: (k) => k.meanGain, fmt: fmtGain, n: (k) => k.gainN, to: '/modules/M1' },
 ];
 
+interface KpiCsvRow { tile: string; period: string; value: number | null; n: number; unit: string }
+const KPI_CSV: Column<KpiCsvRow>[] = [
+  { key: 'tile', label: 'Figure', value: (r) => r.tile },
+  { key: 'period', label: 'Period (all or week)', value: (r) => r.period },
+  { key: 'value', label: 'Value', value: (r) => r.value, num: true },
+  { key: 'n', label: 'n', value: (r) => r.n, num: true },
+  { key: 'unit', label: 'n counts', value: (r) => r.unit },
+];
+
 export function KpiStrip({ sessions, smallN }: { sessions: readonly Session[]; smallN: number }) {
   const total = useMemo(() => kpisOf(sessions), [sessions]);
   const weeks = useMemo(() => weeklyKpis(sessions, 8), [sessions]);
   const to = useLinkTo();
+  const strip = useRef<HTMLDivElement>(null);
+  const meta = useExportMeta();
+  // In "Export all": the six tiles as an image, and each tile's total plus its 8 weekly values as rows.
+  useRegisterExport('V1', () => ({
+    title: 'Key figures', element: strip.current,
+    image: () => snapshotSvg({ title: 'Key figures', lines: [meta.caption, `${meta.stamp} · sparklines: last 8 weeks`], parts: [strip.current] }),
+    csv: () => tableCsv<KpiCsvRow>(KPI_CSV, TILES.flatMap((t) => [
+      { tile: t.label, period: 'all', value: t.value(total), n: t.n(total), unit: t.unit },
+      ...weeks.map((w) => ({ tile: t.label, period: w.week, value: t.value(w.kpis), n: t.n(w.kpis), unit: t.unit })),
+    ])),
+  }));
   return (
-    <div className={ui.kpis} data-chart="V1">
+    <div ref={strip} className={ui.kpis} data-chart="V1">
       {TILES.map((t) => {
         const n = t.n(total);
         const small = n < smallN;

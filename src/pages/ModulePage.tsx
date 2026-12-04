@@ -3,15 +3,28 @@
 import { Link, useParams } from 'react-router';
 import { DropOff, Metrics, PairedPrePost, SceneFunnel, SceneTimes, Tasks } from '../charts/module.tsx';
 import { ChoiceBreakdown } from '../charts/questions.tsx';
+import { CsvButton } from '../components/CsvButton.tsx';
 import { DataTable, type Column } from '../components/DataTable.tsx';
 import { ExportMenu } from '../components/ExportMenu.tsx';
 import ui from '../components/ui.module.css';
 import { clip, fmtGain, fmtPct, fmtPts, fmtSecAsMin, phaseTag } from '../lib/format.ts';
-import { moduleDef, STUDY_MODULES, type ModuleId, type SceneSummary } from '../model/index.ts';
+import { tableCsv, type CsvColumn } from '../export/tableCsv.ts';
+import { moduleDef, STUDY_MODULES, type ModuleId, type QuestionSummary, type SceneSummary } from '../model/index.ts';
 import { questionLabel } from '../model/visuals.ts';
 import { useAnalysis } from '../state/AnalysisContext.ts';
 import { describeFilters, useLinkTo } from '../state/url.ts';
 import styles from './ModulePage.module.css';
+
+/** The question list as CSV: one row per question, as listed. */
+const QUESTION_CSV: CsvColumn<QuestionSummary>[] = [
+  { key: 'id', label: 'Question id', value: (q) => q.questionId },
+  { key: 'text', label: 'Question', value: (q) => q.questionText ?? '' },
+  { key: 'phase', label: 'Phase', value: (q) => q.phase },
+  { key: 'graded', label: 'Graded', csv: (q) => q.graded },
+  { key: 'pct', label: '% correct', value: (q) => q.correctPct, num: true },
+  { key: 'n', label: 'n', value: (q) => q.n, num: true },
+  { key: 'attempts', label: 'Mean attempts', value: (q) => q.meanAttempts, num: true },
+];
 
 export function ModulePage() {
   const { moduleId = '' } = useParams();
@@ -51,7 +64,7 @@ export function ModulePage() {
     { key: 'completion', label: 'Completed', value: (r) => r.completionPct, render: (r) => `${fmtPct(r.completionPct)} (${r.completedSessions})`, num: true, small: (r) => r.sessions < smallN },
     { key: 'median', label: 'Median time', value: (r) => r.durationSec?.median, render: (r) => fmtSecAsMin(r.durationSec?.median), num: true },
     { key: 'replay', label: 'Replayed', value: (r) => r.replaySessionsPct, render: (r) => fmtPct(r.replaySessionsPct), num: true },
-    { key: 'entry', label: 'Entry types', render: (r) => Object.entries(r.entryCounts).map(([k, n]) => `${k.replace(/_/g, ' ')} ${n}`).join(' · ') || '–' },
+    { key: 'entry', label: 'Entry types', csv: (r) => Object.entries(r.entryCounts).map(([k, n]) => `${k} ${n}`).join('; '), render: (r) => Object.entries(r.entryCounts).map(([k, n]) => `${k.replace(/_/g, ' ')} ${n}`).join(' · ') || '–' },
   ];
 
   return (
@@ -86,10 +99,12 @@ export function ModulePage() {
       </div>
 
       <h2 className={ui.sectionTitle}>Scenes</h2>
-      <DataTable columns={sceneCols} rows={s.scenes} rowKey={(r) => r.scene} caption="Scenes" />
+      <DataTable columns={sceneCols} rows={s.scenes} rowKey={(r) => r.scene} caption="Scenes" download={{ id: 'scenes', title: 'Scenes' }} />
 
       <h2 className={ui.sectionTitle}>Questions</h2>
       {s.questions.length === 0 ? <p className={ui.meta}>No answers in this module for the current filters.</p> : (
+        <>
+        <CsvButton id="questions" title="Questions" rows={s.questions.length} csv={() => tableCsv(QUESTION_CSV, s.questions)} />
         <div className={styles.questions}>
           <div className={`${styles.qRow} ${styles.qHead}`}>
             <span>Question</span><span>Phase</span><span className={ui.num}>% correct</span><span className={ui.num}>n</span><span className={ui.num}>Mean attempts</span><span />
@@ -108,13 +123,14 @@ export function ModulePage() {
             </details>
           ))}
         </div>
+        </>
       )}
 
       {s.tasks.length ? (
         <>
           <h2 className={ui.sectionTitle}>Tasks</h2>
           <DataTable
-            rows={s.tasks} rowKey={(r) => r.taskId} caption="Tasks"
+            rows={s.tasks} rowKey={(r) => r.taskId} caption="Tasks" download={{ id: 'tasks', title: 'Tasks' }}
             columns={[
               { key: 'task', label: 'Task', value: (r) => r.taskId, render: (r) => <Link to={to('/sessions', { module, task: r.taskId })} className={ui.textLink}>{r.taskId}</Link> },
               { key: 'n', label: 'n', value: (r) => r.n, num: true, small: (r) => r.n < smallN },

@@ -3,6 +3,7 @@
 import { Link } from 'react-router';
 import { KpiStrip, ModuleFunnel, PrePostByModule, SessionMatrix, SessionsPerDay } from '../charts/overview.tsx';
 import { DataChecks } from '../components/DataChecks.tsx';
+import { ExportAllButton, ExportScope } from '../components/ExportAll.tsx';
 import { DataTable, type Column } from '../components/DataTable.tsx';
 import ui from '../components/ui.module.css';
 import { fmtGain, fmtPct, fmtPts, fmtSecAsMin } from '../lib/format.ts';
@@ -37,10 +38,12 @@ export function OverviewPage() {
   ];
 
   return (
+    <ExportScope>
     <main className={ui.page}>
       <div className={ui.pageHead}>
         <h1>How is the study going?</h1>
         <span className={ui.meta}>{sub} · {a.sessions.length} sessions</span>
+        <ExportAllButton pageTitle="Overview" />
       </div>
       <KpiStrip sessions={a.sessions} smallN={smallN} />
       <DataChecks />
@@ -51,11 +54,12 @@ export function OverviewPage() {
       </div>
       <h2 className={ui.sectionTitle}>How does each module compare?</h2>
       <div className={ui.stack}>
-        <DataTable columns={columns} rows={all.modules} rowKey={(r) => r.module} caption="Per-module summary" sortable={false} />
+        <DataTable columns={columns} rows={all.modules} rowKey={(r) => r.module} caption="Per-module summary" sortable={false} download={{ id: 'modules', title: 'How does each module compare?' }} />
       </div>
       <div className={ui.grid}>
         <SessionMatrix sessions={a.sessions} subtitle={sub} />
       </div>
     </main>
+    </ExportScope>
   );
 }

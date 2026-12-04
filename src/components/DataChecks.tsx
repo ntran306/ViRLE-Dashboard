@@ -128,7 +128,7 @@ function ChecksBody() {
         {devGroups.map(([why, list]) => (
           <div key={why} className={ui.group}>
             <h4 className={ui.groupTitle}>{decisionLabel(a.study(list[0].runId), false)}: {why} <span className={ui.meta}>· {plural(list.length, 'session')}</span></h4>
-            <DataTable columns={sCols} rows={list} rowKey={(s) => s.runId} caption={`Dev trials: ${why}`} maxHeight={320} />
+            <DataTable columns={sCols} rows={list} rowKey={(s) => s.runId} caption={`Dev trials: ${why}`} maxHeight={320} download={{ id: `dev-trials-${why}`, title: `Dev trials: ${why}` }} />
           </div>
         ))}
 
@@ -142,13 +142,13 @@ function ChecksBody() {
         {warnings.length ? (
           <>
             <h3 className={ui.subTitle}>Warnings</h3>
-            <DataTable columns={wCols} rows={warnings} rowKey={(w, i) => `${w.code}|${w.path}|${i}`} maxHeight={320} caption="Warnings" />
+            <DataTable columns={wCols} rows={warnings} rowKey={(w, i) => `${w.code}|${w.path}|${i}`} maxHeight={320} caption="Warnings" download={{ id: 'warnings', title: 'Warnings' }} />
           </>
         ) : null}
         <h3 className={ui.subTitle}><span aria-hidden="true">⏱</span> Stale sessions (in progress, no activity for {a.config.staleAfterHours} h)</h3>
-        <DataTable columns={sCols} rows={stale} rowKey={(s) => s.runId} caption="Stale sessions" />
+        <DataTable columns={sCols} rows={stale} rowKey={(s) => s.runId} caption="Stale sessions" download={{ id: 'stale', title: 'Stale sessions' }} />
         <h3 className={ui.subTitle}>Orphan sessions (scene rows without a run row)</h3>
-        <DataTable columns={sCols} rows={orphans} rowKey={(s) => s.runId} caption="Orphan sessions" />
+        <DataTable columns={sCols} rows={orphans} rowKey={(s) => s.runId} caption="Orphan sessions" download={{ id: 'orphans', title: 'Orphan sessions' }} />
         <p className={ui.note}>Plan §6.3: consider the incremental cache when the data passes 5 MB.</p>
       </div>
   );

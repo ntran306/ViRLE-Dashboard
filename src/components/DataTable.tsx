@@ -1,5 +1,8 @@
-// Plain sortable table: the "Table" view of every chart and the list tables on each page.
+// Plain sortable table: the "Table" view of every chart and the list tables on each page. A table with `download`
+// gets a CSV button (the rows as shown, in the shown order) and joins the page's "Export all".
 import { useMemo, useState, type ReactNode } from 'react';
+import { tableCsv } from '../export/tableCsv.ts';
+import { CsvButton } from './CsvButton.tsx';
 import styles from './ui.module.css';
 
 export interface Column<T> {
@@ -12,11 +15,13 @@ export interface Column<T> {
   num?: boolean;
   /** Greyed cell with a "small n" title when true (§4.3). */
   small?: (row: T) => boolean;
+  /** CSV cell when neither the value nor the rendered text fits (see export/tableCsv.ts). */
+  csv?: (row: T) => string | number | boolean | null | undefined;
 }
 
 const natural = new Intl.Collator(undefined, { numeric: true }).compare;
 
-export function DataTable<T>({ columns, rows, rowKey, onRowClick, initialSort, maxHeight, caption, rowClassName, sortable = true }: {
+export function DataTable<T>({ columns, rows, rowKey, onRowClick, initialSort, maxHeight, caption, rowClassName, sortable = true, download }: {
   columns: Column<T>[];
   rows: readonly T[];
   rowKey: (row: T, i: number) => string;
@@ -27,6 +32,8 @@ export function DataTable<T>({ columns, rows, rowKey, onRowClick, initialSort, m
   rowClassName?: (row: T) => string | undefined;
   /** false = plain headers (short tables where sorting adds nothing). */
   sortable?: boolean;
+  /** CSV download: the file's chart id (virle_<page>_<id>_…csv) and its title in "Export all". */
+  download?: { id: string; title: string };
 }) {
   const [sort, setSort] = useState(initialSort ?? null);
   const sorted = useMemo(() => {
@@ -43,6 +50,8 @@ export function DataTable<T>({ columns, rows, rowKey, onRowClick, initialSort, m
   }, [rows, columns, sort]);
 
   return (
+    <>
+      {download ? <CsvButton id={download.id} title={download.title} csv={() => tableCsv(columns, sorted)} rows={sorted.length} /> : null}
     <div className={styles.tableWrap} style={maxHeight ? { maxHeight, overflowY: 'auto' } : undefined}>
       <table className={styles.table}>
         {caption ? <caption className={styles.srOnly}>{caption}</caption> : null}
@@ -93,5 +102,6 @@ export function DataTable<T>({ columns, rows, rowKey, onRowClick, initialSort, m
         </tbody>
       </table>
     </div>
+    </>
   );
 }

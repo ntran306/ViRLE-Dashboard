@@ -204,7 +204,7 @@ export function Tasks({ sessions, module, subtitle, smallN }: { sessions: readon
     { key: 'task', label: 'Task', value: (r) => r.taskId },
     { key: 'n', label: 'n', value: (r) => r.n, num: true, small: (r) => r.n < smallN },
     { key: 'median', label: 'Median', value: (r) => r.minutes?.median, render: (r) => fmtMin(r.minutes?.median), num: true },
-    { key: 'iqr', label: 'p25–p75', render: (r) => `${fmtMin(r.minutes?.p25)}–${fmtMin(r.minutes?.p75)}`, num: true },
+    { key: 'iqr', label: 'p25–p75', csv: (r) => (r.minutes ? `${r.minutes.p25.toFixed(1)}–${r.minutes.p75.toFixed(1)}` : null), render: (r) => `${fmtMin(r.minutes?.p25)}–${fmtMin(r.minutes?.p75)}`, num: true },
     { key: 'succ', label: 'Success', value: (r) => r.successPct, render: (r) => (r.successPct === null ? '–' : `${fmtPct(r.successPct)} (${r.successN}/${r.knownN})`), num: true },
   ];
   return (

@@ -153,7 +153,7 @@ function VisitRow({ v }: { v: SceneVisit }) {
           <>
             <h4>Answers</h4>
             <DataTable<AnswerRec>
-              rows={v.answers} rowKey={(r) => r.questionId}
+              rows={v.answers} rowKey={(r) => r.questionId} download={{ id: `${v.module}-${v.scene}-attempt${v.sceneAttempt}-answers`, title: `${v.scene} attempt ${v.sceneAttempt}: answers` }}
               columns={[
                 { key: 'order', label: '#', value: (r) => r.order, num: true },
                 { key: 'q', label: 'Question', value: (r) => r.questionText ?? r.questionId },
@@ -172,7 +172,7 @@ function VisitRow({ v }: { v: SceneVisit }) {
           <>
             <h4>Tasks</h4>
             <DataTable<TaskRec>
-              rows={v.tasks} rowKey={(r) => r.taskId}
+              rows={v.tasks} rowKey={(r) => r.taskId} download={{ id: `${v.module}-${v.scene}-attempt${v.sceneAttempt}-tasks`, title: `${v.scene} attempt ${v.sceneAttempt}: tasks` }}
               columns={[
                 { key: 'order', label: '#', value: (r) => r.order, num: true },
                 { key: 'task', label: 'Task', value: (r) => r.taskId },
@@ -188,7 +188,7 @@ function VisitRow({ v }: { v: SceneVisit }) {
           <>
             <h4>Metrics</h4>
             <DataTable<MetricRec>
-              rows={v.metrics} rowKey={(r) => r.key}
+              rows={v.metrics} rowKey={(r) => r.key} download={{ id: `${v.module}-${v.scene}-attempt${v.sceneAttempt}-metrics`, title: `${v.scene} attempt ${v.sceneAttempt}: metrics` }}
               columns={[{ key: 'key', label: 'Key', value: (r) => r.key }, { key: 'value', label: 'Value', value: (r) => json(r.value) }]}
             />
           </>
