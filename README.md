@@ -77,7 +77,8 @@ the dev server (`import.meta.env.DEV`), never by `vite build`. Don't commit, cop
 | `src/config/modules.json` | Scene lists per module (required / optional / untracked) and tunables (`staleAfterHours`, `smallN`, `itemAnalysisMinN`, `questionPairs`, `pairRequiresSameTopic`, `studyFilter`). Update by hand when ModuleMenuConfig changes in Unity. |
 | `src/data/` | Data sources (`firebase`, `fixture`) and the React provider that normalizes each snapshot; `useData()` also reports the live connection and error kind. |
 | `src/auth/` | Google sign-in (`AuthProvider`, `useAuth()`), and the sign-in / not-on-list screens (`AccessGate`). |
-| `src/pages/`, `src/components/` | UI: one page per route (`/`, `/sessions`, `/sessions/:runId`, `/modules/:moduleId`, `/questions`, `/health`, `/export`) under `Layout` (tabs, filters, live indicator). |
+| `src/pages/`, `src/components/` | UI: one page per route (`/`, `/sessions`, `/sessions/:runId`, `/modules/:moduleId`, `/questions`) under `Layout` (four tabs, a Filters menu, Show dev trials, live indicator). Each page's title is the question it answers. The Overview's collapsible **Data checks** strip (`DataChecks.tsx`, `?checks=1`) replaces the old Health page; the **Export CSV** menu on Sessions and Modules (`ExportMenu.tsx`, `?export=1`) replaces the old Export page. `/health` redirects to `/?checks=1` and `/export` to `/sessions?export=1`, both keeping the filters. |
+| `src/styles/motion.css` | Short CSS-only motion: 150 ms route fade (in-app navigation only), 120 ms hover/focus, 180 ms disclosures, 200 ms chart fade on first draw. All off under `prefers-reduced-motion: reduce`. |
 | `src/charts/` | The v1 charts (Observable Plot; the session timeline and answer grid are plain SVG/HTML). |
 | `src/state/` | URL filters (`url.ts`: every link keeps the query string), cached per-filter analysis, theme. |
 | `src/styles/viz.css` | Chart colour tokens, light and dark. |
@@ -89,7 +90,7 @@ Every page shows **study sessions** only unless the top bar's **Show dev trials*
 `studyFilter` in `modules.json` (`src/model/studyFilter.ts`): a session is study data only if its environment is
 listed (`device`), it started on or after `startedOnOrAfter` (local midnight), its participant is `User<n>` with
 n ≥ `minParticipantNumber`, and its run id is not in `excludeRunIds`; `includeRunIds` overrides the rule. Everything
-else is a dev trial, shown with a "Dev trial (auto)" badge and its reasons; Health lists them grouped by reason, and a
+else is a dev trial, shown with a "Dev trial (auto)" badge and its reasons; the Overview's Data checks strip lists them grouped by reason, and a
 dev trial's session page still opens by direct link. The environment select (`?env=device`) is an extra filter.
 `cases.json` has only User1–User10, so with the committed rule it shows 0 study sessions: turn on Show dev trials.
 
