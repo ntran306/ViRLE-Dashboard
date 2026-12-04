@@ -1,0 +1,98 @@
+/* Shared page, card and table styles. Colours only via the tokens in src/styles/viz.css. */
+
+.page { padding: 20px 24px 48px; max-width: 1440px; margin: 0 auto; }
+.pageHead { display: flex; align-items: baseline; gap: 12px 20px; flex-wrap: wrap; margin-bottom: 16px; }
+.pageHead h1 { font-size: 22px; margin: 0; font-weight: 650; }
+.meta { color: var(--text-2); }
+.mono { font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace; font-size: 12px; color: var(--text-2); }
+.srOnly { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(440px, 1fr)); gap: 16px; margin-bottom: 16px; }
+.grid > .wide { grid-column: 1 / -1; }
+.stack { display: grid; gap: 16px; margin-bottom: 16px; }
+
+.card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 16px 18px 18px;
+  min-width: 0;
+}
+.cardHead { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; margin-bottom: 10px; flex-wrap: wrap; }
+.cardTitle { font-size: 15px; font-weight: 650; margin: 0; }
+.cardSub { margin: 2px 0 0; color: var(--text-2); font-size: 12px; }
+.cardTools { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.sectionTitle { font-size: 16px; font-weight: 650; margin: 24px 0 10px; }
+
+.segmented { display: inline-flex; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; }
+.segmented button {
+  border: 0; background: transparent; padding: 3px 10px; font-size: 12px; cursor: pointer; color: var(--text-2);
+}
+.segmented button + button { border-left: 1px solid var(--border); }
+.segmented button[aria-pressed='true'] { background: var(--surface-2); color: var(--text); font-weight: 600; }
+
+.legend { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 12px; color: var(--text-2); margin: 0 0 8px; }
+.swatchItem { display: inline-flex; align-items: center; gap: 6px; }
+.swatch { width: 12px; height: 12px; border-radius: 3px; display: inline-block; }
+.swatchLine { width: 14px; height: 2px; border-radius: 1px; display: inline-block; }
+.emptyChart { color: var(--text-2); margin: 24px 0; }
+.note { color: var(--text-2); font-size: 12px; margin: 8px 0 0; }
+
+.notice { padding: 12px 16px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); max-width: 760px; }
+.notice.error { border-color: var(--critical); }
+.chipRow { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 0 0 12px; }
+.filterChip {
+  display: inline-flex; align-items: center; gap: 8px; padding: 3px 4px 3px 10px; border-radius: 999px;
+  background: var(--surface); border: 1px solid var(--border); font-size: 13px;
+}
+.filterChip button { border: 0; background: var(--surface-2); border-radius: 999px; padding: 1px 8px; cursor: pointer; }
+
+/* Tables */
+.tableWrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); }
+.table { border-collapse: collapse; width: 100%; font-size: 13px; }
+.table th, .table td { padding: 6px 10px; text-align: left; border-bottom: 1px solid var(--border); vertical-align: middle; }
+.table th {
+  position: sticky; top: 0; z-index: 1; background: var(--surface-2); font-weight: 600; font-size: 12px; color: var(--text-2); white-space: nowrap;
+}
+.table tbody tr:last-child td { border-bottom: 0; }
+.table tbody tr:hover { background: var(--surface-2); }
+.clickRow { cursor: pointer; }
+.num { text-align: right !important; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.smallN { color: var(--small-n) !important; }
+.empty { color: var(--text-2); text-align: center !important; padding: 16px !important; }
+.sortButton { border: 0; background: none; padding: 0; font: inherit; color: inherit; cursor: pointer; white-space: nowrap; }
+.sortButton:hover { color: var(--text); }
+
+/* KPI tiles (V1) */
+.kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin-bottom: 16px; }
+.kpi {
+  display: block; text-decoration: none; color: inherit; background: var(--surface); border: 1px solid var(--border);
+  border-radius: 10px; padding: 12px 14px 8px; min-width: 0;
+}
+a.kpi:hover { border-color: var(--axis); }
+.kpiLabel { font-size: 12px; color: var(--text-2); }
+.kpiValue { font-size: 28px; font-weight: 650; line-height: 1.2; margin: 2px 0; }
+.kpiValue.smallN { color: var(--small-n); }
+.kpiFoot { font-size: 11px; color: var(--text-2); }
+.kpiSpark { height: 36px; margin-top: 4px; }
+
+/* Small stat tiles (module / session headers, health) */
+.stats { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 16px; }
+.stat { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 8px 12px; min-width: 120px; }
+.statLabel { font-size: 11px; color: var(--text-2); }
+.statValue { font-size: 18px; font-weight: 650; }
+
+.tag {
+  display: inline-block; font-size: 10px; font-weight: 650; letter-spacing: 0.04em; padding: 0 5px; border-radius: 3px;
+  border: 1px solid var(--border); color: var(--text-2); vertical-align: 1px;
+}
+.modDot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; vertical-align: -1px; }
+.linkButton { border: 0; background: none; padding: 0; color: var(--seq-500); cursor: pointer; text-decoration: underline; font: inherit; }
+.textLink { color: var(--seq-500); }
+.subTabs { display: flex; gap: 4px; flex-wrap: wrap; margin: 0 0 16px; }
+.subTab {
+  display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px; border-radius: 6px; text-decoration: none;
+  border: 1px solid var(--border); background: var(--surface); font-size: 13px;
+}
+.subTab[aria-current='page'] { border-color: var(--text); font-weight: 600; }
+.select { padding: 3px 6px; border-radius: 6px; border: 1px solid var(--border); background: var(--surface); font-size: 12px; }

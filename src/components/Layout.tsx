@@ -1,0 +1,80 @@
+// App frame: top bar (brand, tabs, live indicator, theme, account), the global filter row (§4.3), then the page.
+// Pages render only once data is ready; they read it through useAnalysis().
+import { useMemo } from 'react';
+import { Link, Outlet, useLocation } from 'react-router';
+import { useData } from '../data/useData.ts';
+import { getAnalysis } from '../state/analysis.ts';
+import { AnalysisContext } from '../state/AnalysisContext.ts';
+import { useTheme } from '../state/theme.ts';
+import { linkTo, useFilters } from '../state/url.ts';
+import { AuthStatus } from './AuthStatus.tsx';
+import { FilterBar } from './FilterBar.tsx';
+import { LiveIndicator } from './LiveIndicator.tsx';
+import styles from './Layout.module.css';
+import ui from './ui.module.css';
+
+const TABS: { to: string; label: string; match: (p: string) => boolean }[] = [
+  { to: '/', label: 'Overview', match: (p) => p === '/' },
+  { to: '/sessions', label: 'Sessions', match: (p) => p.startsWith('/sessions') },
+  { to: '/modules/M0', label: 'Modules', match: (p) => p.startsWith('/modules') },
+  { to: '/questions', label: 'Questions', match: (p) => p.startsWith('/questions') },
+  { to: '/health', label: 'Health', match: (p) => p.startsWith('/health') },
+  { to: '/export', label: 'Export', match: (p) => p.startsWith('/export') },
+];
+
+const THEME_LABEL = { system: 'Theme: system', light: 'Theme: light', dark: 'Theme: dark' } as const;
+const THEME_ICON = { system: '◐', light: '☀', dark: '☾' } as const;
+
+export function Layout() {
+  const data = useData();
+  const { pathname, search } = useLocation();
+  const [filters] = useFilters();
+  const [theme, cycleTheme] = useTheme();
+  const dataset = data.phase === 'ready' ? data.dataset : null;
+  const analysis = useMemo(() => (dataset ? getAnalysis(dataset, filters) : null), [dataset, filters]);
+
+  return (
+    <div className={styles.app}>
+      <header className={styles.top}>
+        <div className={styles.bar}>
+          <Link to={linkTo(search, '/')} className={styles.brand}>ViRLE <span>Dashboard</span></Link>
+          <nav aria-label="Pages" className={styles.tabs}>
+            {TABS.map((t) => (
+              <Link
+                key={t.label}
+                to={linkTo(search, t.to)}
+                className={styles.tab}
+                aria-current={t.match(pathname) ? 'page' : undefined}
+              >
+                {t.label}
+              </Link>
+            ))}
+          </nav>
+          <div className={styles.right}>
+            <LiveIndicator />
+            <button type="button" className={styles.iconButton} onClick={cycleTheme} title={THEME_LABEL[theme]} aria-label={THEME_LABEL[theme]}>
+              <span aria-hidden="true">{THEME_ICON[theme]}</span>
+            </button>
+            <AuthStatus />
+          </div>
+        </div>
+        <FilterBar matched={analysis?.sessions.length ?? null} total={dataset?.sessions.length ?? null} />
+      </header>
+
+      {data.phase === 'loading' ? (
+        <main className={ui.page}><p className={ui.meta}>Loading{data.source ? ` ${data.source}` : ''}…</p></main>
+      ) : data.phase === 'error' ? (
+        <main className={ui.page}>
+          <div className={`${ui.notice} ${ui.error}`} role="alert">
+            <strong>Can't load data{data.source ? ` (${data.source})` : ''}.</strong>
+            <p>{data.error.message}</p>
+          </div>
+        </main>
+      ) : (
+        <AnalysisContext.Provider value={analysis}>
+          <Outlet />
+        </AnalysisContext.Provider>
+      )}
+    </div>
+  );
+}
