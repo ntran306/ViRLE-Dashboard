@@ -2,6 +2,7 @@
 import { useMemo } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { DataTable, type Column } from '../components/DataTable.tsx';
+import { ExportMenu } from '../components/ExportMenu.tsx';
 import { ModuleChip } from '../components/ModuleChip.tsx';
 import { StatusBadge } from '../components/StatusBadge.tsx';
 import { StudyBadge } from '../components/StudyBadge.tsx';
@@ -54,8 +55,9 @@ export function SessionsPage() {
   return (
     <main className={ui.page}>
       <div className={ui.pageHead}>
-        <h1>Sessions</h1>
+        <h1>Who took part, and how far did they get?</h1>
         <span className={ui.meta}>{describeFilters(a.filters)} · {rows.length} shown · click a row to open it</span>
+        <ExportMenu />
       </div>
       {!isEmptySubset(subset) ? (
         <div className={ui.chipRow}>

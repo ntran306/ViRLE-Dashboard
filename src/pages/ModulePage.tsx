@@ -4,6 +4,7 @@ import { Link, useParams } from 'react-router';
 import { DropOff, Metrics, PairedPrePost, SceneFunnel, SceneTimes, Tasks } from '../charts/module.tsx';
 import { ChoiceBreakdown } from '../charts/questions.tsx';
 import { DataTable, type Column } from '../components/DataTable.tsx';
+import { ExportMenu } from '../components/ExportMenu.tsx';
 import ui from '../components/ui.module.css';
 import { clip, fmtGain, fmtPct, fmtPts, fmtSecAsMin, phaseTag } from '../lib/format.ts';
 import { moduleDef, STUDY_MODULES, type ModuleId, type SceneSummary } from '../model/index.ts';
@@ -57,8 +58,11 @@ export function ModulePage() {
     <main className={ui.page}>
       {tabs}
       <div className={ui.pageHead}>
-        <h1><span className={ui.modDot} style={{ background: `var(--mod-${module})` }} />{module} · {def?.subtitle ?? ''}</h1>
-        <span className={ui.meta}>{describeFilters(a.filters)}</span>
+        <h1>How are participants doing in {module}?</h1>
+        <span className={ui.meta}>
+          <span className={ui.modDot} style={{ background: `var(--mod-${module})` }} />{def?.subtitle ?? ''} · {describeFilters(a.filters)}
+        </span>
+        <ExportMenu />
       </div>
       <div className={ui.stats}>
         {stat('Started', String(s.started))}

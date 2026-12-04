@@ -1,10 +1,13 @@
 .warnings { border-color: var(--warning); margin-bottom: 16px; max-width: none; }
 .warnings ul { margin: 6px 0 0; padding-left: 18px; }
-.moduleHead { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 8px; }
+.studyGroup { display: inline-flex; align-items: center; gap: 6px; }
+.module { margin: 0 0 28px; }
+.moduleHead { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 6px; }
 .moduleFacts { display: flex; flex-wrap: wrap; gap: 4px 20px; color: var(--text-2); margin-bottom: 10px; }
 .moduleFacts strong { color: var(--text); font-weight: 600; }
 .visits { display: grid; gap: 4px; }
-.visit { border: 1px solid var(--border); border-radius: 6px; }
+.visit { border: 1px solid var(--border); border-radius: 6px; transition: background-color 120ms ease-out; }
+.visit > summary:hover { background: var(--surface-2); }
 .visit[open] { background: var(--surface-2); }
 .visit > summary {
   display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: baseline; padding: 6px 10px; cursor: pointer; list-style-position: inside;

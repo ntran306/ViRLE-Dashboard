@@ -42,7 +42,7 @@ export function QuestionsPage() {
   return (
     <main className={ui.page}>
       <div className={ui.pageHead}>
-        <h1>Questions</h1>
+        <h1>Which questions do people get wrong, and do they improve?</h1>
         <label className={ui.meta}>Module{' '}
           <select className={ui.select} value={module ?? ''} onChange={(e) => setQm(e.target.value || null)}>
             <option value="">All</option>

@@ -2,6 +2,7 @@
 // session matrix.
 import { Link } from 'react-router';
 import { KpiStrip, ModuleFunnel, PrePostByModule, SessionMatrix, SessionsPerDay } from '../charts/overview.tsx';
+import { DataChecks } from '../components/DataChecks.tsx';
 import { DataTable, type Column } from '../components/DataTable.tsx';
 import ui from '../components/ui.module.css';
 import { fmtGain, fmtPct, fmtPts, fmtSecAsMin } from '../lib/format.ts';
@@ -38,18 +39,19 @@ export function OverviewPage() {
   return (
     <main className={ui.page}>
       <div className={ui.pageHead}>
-        <h1>Overview</h1>
+        <h1>How is the study going?</h1>
         <span className={ui.meta}>{sub} · {a.sessions.length} sessions</span>
       </div>
       <KpiStrip sessions={a.sessions} smallN={smallN} />
+      <DataChecks />
       <div className={ui.grid}>
         <ModuleFunnel funnel={all.overview.funnel} config={a.config} subtitle={sub} smallN={smallN} />
         <PrePostByModule sessions={a.sessions} config={a.config} subtitle={sub} smallN={smallN} />
         <SessionsPerDay sessions={a.sessions} subtitle={sub} />
       </div>
-      <h2 className={ui.sectionTitle}>Modules</h2>
+      <h2 className={ui.sectionTitle}>How does each module compare?</h2>
       <div className={ui.stack}>
-        <DataTable columns={columns} rows={all.modules} rowKey={(r) => r.module} caption="Per-module summary" />
+        <DataTable columns={columns} rows={all.modules} rowKey={(r) => r.module} caption="Per-module summary" sortable={false} />
       </div>
       <div className={ui.grid}>
         <SessionMatrix sessions={a.sessions} subtitle={sub} />

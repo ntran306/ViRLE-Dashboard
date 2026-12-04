@@ -1,5 +1,5 @@
-// `/sessions/:runId` (PLAN.md §5, §5a.6): header, V21 timeline, V22 answer grid, one card per module with its
-// scene visits, each expandable to answers / tasks / metrics / results / JSON.
+// `/sessions/:runId` (PLAN.md §5, §5a.6): header, V21 timeline, V22 answer grid, then each module's scene visits as
+// rows, each expandable to answers / tasks / metrics / results / JSON (visit row → table: two layers at most).
 import { useCallback } from 'react';
 import { Link, useParams } from 'react-router';
 import { AnswerGrid, Timeline } from '../charts/session.tsx';
@@ -48,11 +48,14 @@ export function SessionDetailPage() {
   return (
     <main className={ui.page}>
       <div className={ui.pageHead}>
-        <h1>{s.participantId}</h1>
+        <h1>What did {s.participantId} do in this session?</h1>
         <span className={ui.mono}>{s.runId}</span>
         <StatusBadge status={s.status} endReason={s.endReason} />
-        <StudyBadge decision={decision} config={a.config.studyFilter} />
-        <Link to={to('/sessions')} className={ui.textLink}>← all sessions</Link>
+        {/* Study / dev-trial group: the badge, and room for a small flag control beside it. */}
+        <span className={styles.studyGroup}>
+          <StudyBadge decision={decision} config={a.config.studyFilter} showStudy />
+        </span>
+        <Link to={to('/sessions')} className={ui.textLink}>All sessions</Link>
       </div>
       {hidden ? (
         <p className={ui.note}>
@@ -82,10 +85,8 @@ export function SessionDetailPage() {
         <AnswerGrid session={s} cohort={a.all().questions} smallN={a.config.smallN} />
       </div>
 
-      <h2 className={ui.sectionTitle}>Modules</h2>
-      <div className={ui.stack}>
-        {modules.map((mv) => <ModuleCard key={mv.module} mv={mv} />)}
-      </div>
+      <h2 className={ui.sectionTitle}>Which scenes did they visit?</h2>
+      {modules.map((mv) => <ModuleSection key={mv.module} mv={mv} />)}
     </main>
   );
 }
@@ -94,12 +95,12 @@ function Stat({ label, value }: { label: string; value: string }) {
   return <div className={ui.stat}><div className={ui.statLabel}>{label}</div><div className={ui.statValue}>{value}</div></div>;
 }
 
-function ModuleCard({ mv }: { mv: ModuleVisit }) {
+function ModuleSection({ mv }: { mv: ModuleVisit }) {
   const a = useAnalysis();
   const to = useLinkTo();
   const def = moduleDef(a.config, mv.module);
   return (
-    <section className={ui.card} aria-labelledby={`mod-${mv.module}`}>
+    <section className={styles.module} aria-labelledby={`mod-${mv.module}`}>
       <header className={styles.moduleHead}>
         <h3 id={`mod-${mv.module}`} className={ui.cardTitle}>
           <span className={ui.modDot} style={{ background: `var(--mod-${mv.module})` }} />

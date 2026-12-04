@@ -1,7 +1,8 @@
 // Global filters (PLAN.md §4.3), one row above every page; they live in the URL so links are shareable.
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { localDay, type SessionStatus } from '../model/index.ts';
 import { useFilters } from '../state/url.ts';
+import { usePopoverClose } from './usePopoverClose.ts';
 import styles from './Layout.module.css';
 
 const STATUSES: { id: SessionStatus; label: string; icon: string }[] = [
@@ -24,12 +25,20 @@ export interface FilterCounts { matched: number; pool: number; study: number; de
 export function FilterBar({ counts }: { counts: FilterCounts | null }) {
   const [f, set] = useFilters();
   const [nowMs] = useState(() => Date.now());
+  const menu = useRef<HTMLDetailsElement>(null);
+  usePopoverClose(menu);
   const today = localDay(nowMs);
   const preset = !f.from && !f.to ? 'all'
     : PRESETS.find((p) => p.days !== null && !f.to && f.from === localDay(nowMs - (p.days - 1) * 86_400_000))?.id ?? 'custom';
   const statuses = new Set(f.status ?? []);
-  const statusLabel = statuses.size === 0 ? 'All statuses' : `${statuses.size} status${statuses.size === 1 ? '' : 'es'}`;
-  const isDefault = f.env === 'all' && !f.dev && !f.from && !f.to && !f.status?.length && !f.q;
+  const isDefault = f.env === 'all' && !f.from && !f.to && !f.status?.length && !f.q;
+  // What the closed Filters menu is doing, so nothing applied is hidden from view.
+  const active = [
+    f.from || f.to ? (preset !== 'custom' && preset !== 'all' ? PRESETS.find((p) => p.id === preset)?.label : `${f.from ?? '…'} to ${f.to ?? '…'}`) : null,
+    f.env === 'device' ? 'headsets only' : null,
+    f.status?.length ? STATUSES.filter((s) => statuses.has(s.id)).map((s) => s.label).join(', ') : null,
+    f.q ? `“${f.q}”` : null,
+  ].filter((x): x is string => Boolean(x));
 
   const toggleStatus = (id: SessionStatus) => {
     const next = new Set(statuses);
@@ -39,35 +48,54 @@ export function FilterBar({ counts }: { counts: FilterCounts | null }) {
 
   return (
     <div className={styles.filters} role="search" aria-label="Filters">
-      <label className={styles.field}>
-        <span>Dates</span>
-        <select
-          value={preset}
-          onChange={(e) => {
-            const p = PRESETS.find((x) => x.id === e.target.value);
-            if (!p) return;
-            set({ from: p.days === null ? undefined : localDay(nowMs - (p.days - 1) * 86_400_000), to: undefined });
-          }}
-        >
-          {PRESETS.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
-          {preset === 'custom' ? <option value="custom">Custom range</option> : null}
-        </select>
-      </label>
-      <label className={styles.field}>
-        <span>From</span>
-        <input type="date" value={f.from ?? ''} max={f.to ?? today} onChange={(e) => set({ from: e.target.value || undefined })} />
-      </label>
-      <label className={styles.field}>
-        <span>To</span>
-        <input type="date" value={f.to ?? ''} min={f.from} onChange={(e) => set({ to: e.target.value || undefined })} />
-      </label>
-      <label className={styles.field}>
-        <span>Environment</span>
-        <select value={f.env} onChange={(e) => set({ env: e.target.value === 'device' ? 'device' : 'all' })}>
-          <option value="all">All</option>
-          <option value="device">Headsets only</option>
-        </select>
-      </label>
+      <details ref={menu} className={styles.filterMenu} data-popover>
+        <summary>Filters{active.length ? <span className={styles.badge}>{active.length}</span> : null}</summary>
+        <div className={styles.filterPanel}>
+          <label className={styles.field}>
+            <span>Dates</span>
+            <select
+              value={preset}
+              onChange={(e) => {
+                const p = PRESETS.find((x) => x.id === e.target.value);
+                if (!p) return;
+                set({ from: p.days === null ? undefined : localDay(nowMs - (p.days - 1) * 86_400_000), to: undefined });
+              }}
+            >
+              {PRESETS.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
+              {preset === 'custom' ? <option value="custom">Custom range</option> : null}
+            </select>
+          </label>
+          <div className={styles.fieldRow}>
+            <label className={styles.field}>
+              <span>From</span>
+              <input type="date" value={f.from ?? ''} max={f.to ?? today} onChange={(e) => set({ from: e.target.value || undefined })} />
+            </label>
+            <label className={styles.field}>
+              <span>To</span>
+              <input type="date" value={f.to ?? ''} min={f.from} onChange={(e) => set({ to: e.target.value || undefined })} />
+            </label>
+          </div>
+          <label className={styles.field}>
+            <span>Environment</span>
+            <select value={f.env} onChange={(e) => set({ env: e.target.value === 'device' ? 'device' : 'all' })}>
+              <option value="all">All</option>
+              <option value="device">Headsets only</option>
+            </select>
+          </label>
+          <fieldset className={styles.statusSet}>
+            <legend>Status</legend>
+            {STATUSES.map((s) => (
+              <label key={s.id} className={styles.check}>
+                <input type="checkbox" checked={statuses.has(s.id)} onChange={() => toggleStatus(s.id)} />
+                <span aria-hidden="true">{s.icon}</span> {s.label}
+              </label>
+            ))}
+          </fieldset>
+          <SearchBox key={f.q ?? ''} value={f.q ?? ''} onCommit={(v) => set({ q: v || undefined })} />
+          {!isDefault ? <button type="button" className={styles.clear} onClick={() => set({ env: 'all', from: undefined, to: undefined, status: undefined, q: undefined })}>Clear filters</button> : null}
+        </div>
+      </details>
+      {active.length ? <span className={styles.active}>{active.join(' · ')}</span> : null}
       <label className={styles.check}>
         <input
           type="checkbox" checked={f.dev} onChange={(e) => set({ dev: e.target.checked })}
@@ -75,20 +103,6 @@ export function FilterBar({ counts }: { counts: FilterCounts | null }) {
         />
         Show dev trials
       </label>
-      <details className={styles.dropdown}>
-        <summary>{statusLabel}</summary>
-        <div className={styles.dropdownPanel}>
-          {STATUSES.map((s) => (
-            <label key={s.id} className={styles.check}>
-              <input type="checkbox" checked={statuses.has(s.id)} onChange={() => toggleStatus(s.id)} />
-              <span aria-hidden="true">{s.icon}</span> {s.label}
-            </label>
-          ))}
-          {statuses.size ? <button type="button" className={styles.clear} onClick={() => set({ status: undefined })}>All statuses</button> : null}
-        </div>
-      </details>
-      <SearchBox key={f.q ?? ''} value={f.q ?? ''} onCommit={(v) => set({ q: v || undefined })} />
-      {!isDefault ? <button type="button" className={styles.clear} onClick={() => set(null)}>Reset filters</button> : null}
       {counts ? <span className={styles.count}>{countText(counts, f.dev)}</span> : null}
     </div>
   );

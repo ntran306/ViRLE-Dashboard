@@ -4,7 +4,7 @@
   font-size: 14px;
   line-height: 1.45;
   color: var(--text);
-  background: var(--page);
+  background: var(--surface);
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;

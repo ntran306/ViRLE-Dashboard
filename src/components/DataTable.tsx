@@ -16,7 +16,7 @@ export interface Column<T> {
 
 const natural = new Intl.Collator(undefined, { numeric: true }).compare;
 
-export function DataTable<T>({ columns, rows, rowKey, onRowClick, initialSort, maxHeight, caption, rowClassName }: {
+export function DataTable<T>({ columns, rows, rowKey, onRowClick, initialSort, maxHeight, caption, rowClassName, sortable = true }: {
   columns: Column<T>[];
   rows: readonly T[];
   rowKey: (row: T, i: number) => string;
@@ -25,6 +25,8 @@ export function DataTable<T>({ columns, rows, rowKey, onRowClick, initialSort, m
   maxHeight?: number;
   caption?: string;
   rowClassName?: (row: T) => string | undefined;
+  /** false = plain headers (short tables where sorting adds nothing). */
+  sortable?: boolean;
 }) {
   const [sort, setSort] = useState(initialSort ?? null);
   const sorted = useMemo(() => {
@@ -50,7 +52,7 @@ export function DataTable<T>({ columns, rows, rowKey, onRowClick, initialSort, m
               const active = sort?.key === c.key;
               return (
                 <th key={c.key} className={c.num ? styles.num : undefined} aria-sort={active ? (sort.dir === 1 ? 'ascending' : 'descending') : undefined}>
-                  {c.value ? (
+                  {c.value && sortable ? (
                     <button
                       type="button"
                       className={styles.sortButton}

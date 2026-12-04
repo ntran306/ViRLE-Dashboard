@@ -1,29 +1,46 @@
-/* Shared page, card and table styles. Colours only via the tokens in src/styles/viz.css. */
+/* Shared page, section and table styles. Colours only via the tokens in src/styles/viz.css.
+   Layers: at most two boxes between the page and any chart or table (a strip or visit row, then a table frame).
+   Charts and stat rows sit on the page itself, separated by space and their titles. */
 
-.page { padding: 20px 24px 48px; max-width: 1440px; margin: 0 auto; }
-.pageHead { display: flex; align-items: baseline; gap: 12px 20px; flex-wrap: wrap; margin-bottom: 16px; }
-.pageHead h1 { font-size: 22px; margin: 0; font-weight: 650; }
+.page { padding: 24px 28px 56px; max-width: 1440px; margin: 0 auto; }
+.pageHead { display: flex; align-items: baseline; gap: 6px 20px; flex-wrap: wrap; margin-bottom: 20px; }
+.pageHead h1 { font-size: 26px; line-height: 1.2; margin: 0; font-weight: 650; letter-spacing: -0.01em; flex: 1 0 100%; text-wrap: balance; }
 .meta { color: var(--text-2); }
 .mono { font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace; font-size: 12px; color: var(--text-2); }
 .srOnly { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
-.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(440px, 1fr)); gap: 16px; margin-bottom: 16px; }
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(440px, 1fr)); gap: 40px 40px; margin: 8px 0 40px; }
 .grid > .wide { grid-column: 1 / -1; }
-.stack { display: grid; gap: 16px; margin-bottom: 16px; }
+.stack { display: grid; gap: 24px; margin-bottom: 32px; }
 
-.card {
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  padding: 16px 18px 18px;
-  min-width: 0;
-}
+/* A chart section: no frame of its own; the title and the grid gap separate it. */
+.card { min-width: 0; }
 .cardHead { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; margin-bottom: 10px; flex-wrap: wrap; }
 .cardTitle { font-size: 15px; font-weight: 650; margin: 0; }
 .cardSub { margin: 2px 0 0; color: var(--text-2); font-size: 12px; }
 .cardTools { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-.sectionTitle { font-size: 16px; font-weight: 650; margin: 24px 0 10px; }
+.sectionTitle { font-size: 17px; font-weight: 650; margin: 32px 0 12px; }
+.subTitle { font-size: 14px; font-weight: 650; margin: 20px 0 8px; }
 
+/* Collapsible strip (Data checks): one shaded band; its tables are the second layer. */
+.strip { background: var(--surface-2); border-radius: 8px; margin: 0 0 32px; }
+.strip > summary {
+  display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; padding: 10px 16px; cursor: pointer; list-style: none;
+}
+.strip > summary::-webkit-details-marker { display: none; }
+.strip > summary::before { content: '▸'; color: var(--text-2); width: 10px; display: inline-block; transition: transform 180ms ease-out; }
+.strip[open] > summary::before { transform: rotate(90deg); }
+.stripTitle { font-weight: 650; }
+.stripBody { padding: 0 16px 16px 40px; }
+.stripBody .grid { margin-bottom: 8px; }
+.group { margin: 12px 0; }
+.groupTitle { font-size: 13px; font-weight: 600; margin: 0 0 6px; }
+
+.viewToggle {
+  border: 1px solid transparent; background: none; padding: 2px 8px; border-radius: 6px; font-size: 12px; color: var(--text-2); cursor: pointer;
+}
+.viewToggle:hover { border-color: var(--border); color: var(--text); }
+.viewToggle[aria-pressed='true'] { border-color: var(--border); color: var(--text); }
 .segmented { display: inline-flex; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; }
 .segmented button {
   border: 0; background: transparent; padding: 3px 10px; font-size: 12px; cursor: pointer; color: var(--text-2);
@@ -63,22 +80,19 @@
 .sortButton { border: 0; background: none; padding: 0; font: inherit; color: inherit; cursor: pointer; white-space: nowrap; }
 .sortButton:hover { color: var(--text); }
 
-/* KPI tiles (V1) */
-.kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin-bottom: 16px; }
-.kpi {
-  display: block; text-decoration: none; color: inherit; background: var(--surface); border: 1px solid var(--border);
-  border-radius: 10px; padding: 12px 14px 8px; min-width: 0;
-}
-a.kpi:hover { border-color: var(--axis); }
+/* KPI figures (V1): a row of numbers on the page; hover marks the link. */
+.kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 8px 16px; margin-bottom: 24px; }
+.kpi { display: block; text-decoration: none; color: inherit; border-radius: 8px; padding: 8px 10px 6px; margin: 0 -10px; min-width: 0; }
+a.kpi:hover { background: var(--surface-2); }
 .kpiLabel { font-size: 12px; color: var(--text-2); }
 .kpiValue { font-size: 28px; font-weight: 650; line-height: 1.2; margin: 2px 0; }
 .kpiValue.smallN { color: var(--small-n); }
 .kpiFoot { font-size: 11px; color: var(--text-2); }
 .kpiSpark { height: 36px; margin-top: 4px; }
 
-/* Small stat tiles (module / session headers, health) */
-.stats { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 16px; }
-.stat { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 8px 12px; min-width: 120px; }
+/* Small stat figures (module / session headers): unframed, in a row. */
+.stats { display: flex; flex-wrap: wrap; gap: 12px 32px; margin-bottom: 24px; }
+.stat { min-width: 100px; }
 .statLabel { font-size: 11px; color: var(--text-2); }
 .statValue { font-size: 18px; font-weight: 650; }
 

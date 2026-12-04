@@ -27,10 +27,10 @@ export function ChartCard<T>({ id, title, subtitle, n, table, legend, controls, 
         </div>
         <div className={styles.cardTools}>
           {controls}
-          <div className={styles.segmented} role="group" aria-label="View">
-            <button type="button" aria-pressed={view === 'chart'} onClick={() => setView('chart')}>Chart</button>
-            <button type="button" aria-pressed={view === 'table'} onClick={() => setView('table')}>Table</button>
-          </div>
+          {/* One toggle per chart: the table has one row per mark (§5a.1). */}
+          <button type="button" className={styles.viewToggle} aria-pressed={view === 'table'} onClick={() => setView(view === 'chart' ? 'table' : 'chart')}>
+            {view === 'chart' ? 'Show table' : 'Show chart'}
+          </button>
         </div>
       </header>
       {view === 'chart' ? (

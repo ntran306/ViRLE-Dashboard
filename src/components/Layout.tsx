@@ -18,8 +18,6 @@ const TABS: { to: string; label: string; match: (p: string) => boolean }[] = [
   { to: '/sessions', label: 'Sessions', match: (p) => p.startsWith('/sessions') },
   { to: '/modules/M0', label: 'Modules', match: (p) => p.startsWith('/modules') },
   { to: '/questions', label: 'Questions', match: (p) => p.startsWith('/questions') },
-  { to: '/health', label: 'Health', match: (p) => p.startsWith('/health') },
-  { to: '/export', label: 'Export', match: (p) => p.startsWith('/export') },
 ];
 
 const THEME_LABEL = { system: 'Theme: system', light: 'Theme: light', dark: 'Theme: dark' } as const;

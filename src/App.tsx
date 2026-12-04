@@ -2,8 +2,7 @@ import { createBrowserRouter, Navigate } from 'react-router';
 import { RouterProvider } from 'react-router/dom';
 import { Layout } from './components/Layout.tsx';
 import { DataProvider } from './data/DataProvider.tsx';
-import { ExportPage } from './pages/ExportPage.tsx';
-import { HealthPage } from './pages/HealthPage.tsx';
+import { KeepFiltersRedirect } from './components/KeepFiltersRedirect.tsx';
 import { ModulePage } from './pages/ModulePage.tsx';
 import { OverviewPage } from './pages/OverviewPage.tsx';
 import { QuestionsPage } from './pages/QuestionsPage.tsx';
@@ -23,8 +22,9 @@ const router = createBrowserRouter(
         { path: '/modules', element: <Navigate to="/modules/M0" replace /> },
         { path: '/modules/:moduleId', element: <ModulePage /> },
         { path: '/questions', element: <QuestionsPage /> },
-        { path: '/export', element: <ExportPage /> },
-        { path: '/health', element: <HealthPage /> },
+        // Retired pages: Health is the Overview's "Data checks" strip, Export a menu on Sessions and Modules.
+        { path: '/health', element: <KeepFiltersRedirect to="/" extra={{ checks: '1' }} /> },
+        { path: '/export', element: <KeepFiltersRedirect to="/sessions" extra={{ export: '1' }} /> },
         { path: '*', element: <Navigate to="/" replace /> },
       ],
     },

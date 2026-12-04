@@ -27,23 +27,37 @@
 .iconButton:hover { background: var(--surface-2); }
 
 .filters {
-  display: flex; align-items: center; gap: 8px 14px; flex-wrap: wrap; padding: 8px 24px; border-top: 1px solid var(--border);
-  background: var(--surface-2); font-size: 13px;
+  display: flex; align-items: center; gap: 8px 16px; flex-wrap: wrap; padding: 6px 28px 8px; font-size: 13px;
 }
+.filterMenu { position: relative; }
+.filterMenu > summary {
+  list-style: none; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; min-height: 28px; padding: 2px 10px;
+  border: 1px solid var(--border); border-radius: 6px; background: var(--surface); font-weight: 600;
+}
+.filterMenu > summary::-webkit-details-marker { display: none; }
+.filterMenu > summary::after { content: '▾'; color: var(--text-2); font-weight: 400; transition: transform 180ms ease-out; }
+.filterMenu[open] > summary::after { transform: rotate(180deg); }
+.filterMenu > summary:hover { background: var(--surface-2); }
+.badge {
+  display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px;
+  background: var(--text); color: var(--surface); font-size: 11px; font-variant-numeric: tabular-nums;
+}
+.filterPanel {
+  position: absolute; top: calc(100% + 6px); left: 0; z-index: 30; display: grid; gap: 12px; width: max-content; max-width: calc(100vw - 32px);
+  background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 14px 16px;
+  box-shadow: 0 6px 20px rgb(0 0 0 / 0.16);
+}
+.fieldRow { display: flex; gap: 12px; flex-wrap: wrap; }
+.statusSet { border: 0; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px 14px; color: var(--text-2); }
+.statusSet legend { padding: 0; margin-bottom: 6px; }
+.statusSet .check { color: var(--text); }
+.active { color: var(--text); }
 .field { display: inline-flex; align-items: center; gap: 6px; color: var(--text-2); }
-.field input, .field select, .dropdown summary {
+.field input, .field select {
   padding: 3px 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); color: var(--text);
   font-size: 13px; min-height: 28px;
 }
-.search input { width: 200px; }
-.dropdown { position: relative; }
-.dropdown summary { list-style: none; cursor: pointer; display: inline-flex; align-items: center; }
-.dropdown summary::after { content: '▾'; margin-left: 6px; color: var(--text-2); }
-.dropdown summary::-webkit-details-marker { display: none; }
-.dropdownPanel {
-  position: absolute; top: calc(100% + 4px); left: 0; z-index: 30; background: var(--surface); border: 1px solid var(--border);
-  border-radius: 8px; padding: 8px 10px; display: grid; gap: 4px; min-width: 170px; box-shadow: 0 4px 14px rgb(0 0 0 / 0.14);
-}
+.search input { width: 220px; }
 .check { display: flex; gap: 6px; align-items: center; white-space: nowrap; cursor: pointer; }
 .clear {
   border: 1px solid var(--border); background: var(--surface); border-radius: 6px; padding: 3px 10px; cursor: pointer; font-size: 13px;
