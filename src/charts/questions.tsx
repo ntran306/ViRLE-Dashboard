@@ -46,7 +46,7 @@ function AccuracyPlot({ rows, selected, onSelect, smallN }: { rows: AccuracyRow[
       ],
     });
   }, [rows, selected, smallN]);
-  return <PlotFigure<AccuracyRow> render={render} label="Percent correct per question" onPick={(d) => onSelect(d.questionId)} />;
+  return <PlotFigure<AccuracyRow> draw="barsX" render={render} label="Percent correct per question" onPick={(d) => onSelect(d.questionId)} />;
 }
 
 export function QuestionAccuracy({ questions, smallN, subtitle, order, onOrder, selected, onSelect }: {
@@ -134,7 +134,7 @@ export function ChoiceBreakdown({ question, smallN, subtitle, compact }: { quest
   const sessionsFor = (d: ChoiceSegment) => go('/sessions', { question: question.questionId, choice: d.choice });
   const body = (
     <>
-      <PlotFigure<ChoiceSegment> render={render} label={`Choices picked for ${question.questionId}`} onPick={sessionsFor} />
+      <PlotFigure<ChoiceSegment> draw="barsX" render={render} label={`Choices picked for ${question.questionId}`} onPick={sessionsFor} />
       <ul className={styles.choiceList}>
         {segs.map((s) => (
           <li key={s.choice}>
@@ -210,7 +210,7 @@ export function PairSlope({ pairs, questions, unpaired, differentTopic = [], sma
       marks: [
         Plot.gridY(pctTicks),
         fifty('y'),
-        Plot.text(pctTicks, { y: (d: number) => d, frameAnchor: 'middle', text: (d: number) => (d === 100 ? `${pctFormat(d)} correct` : pctFormat(d)), fill: 'var(--text-2)', stroke: 'var(--surface)', strokeWidth: 4, paintOrder: 'stroke', dy: -6, fontSize: 10 }),
+        Plot.text(pctTicks, { y: (d: number) => d, frameAnchor: 'middle', text: (d: number) => (d === 100 ? `${pctFormat(d)} correct` : pctFormat(d)), fill: 'var(--text-2)', stroke: 'var(--surface)', strokeWidth: 4, paintOrder: 'stroke', dy: -6, fontSize: 10, className: 'draw-axis' }),
         Plot.line(points, { x: 'side', y: 'pct', z: 'pairKey', stroke, strokeWidth: 2 }),
         Plot.dot(points, { x: 'side', y: 'pct', fill: stroke, r: 4, stroke: 'var(--surface)', strokeWidth: 2 }),
         Plot.text(spaced('Pre'), { x: 'side', y: 'pct', text: label, dx: -10, textAnchor: 'end', fill: 'var(--text)' }),
@@ -243,7 +243,7 @@ export function PairSlope({ pairs, questions, unpaired, differentTopic = [], sma
         <Swatch line color="var(--neutral-ink)" label="within ±5 pts" />
       </>}
     >
-      <PlotFigure<SlopePoint> render={render} label="Pre vs post percent correct per question pair" onPick={(d) => go(`/modules/${d.pair.module}`)} />
+      <PlotFigure<SlopePoint> draw="lines" render={render} label="Pre vs post percent correct per question pair" onPick={(d) => go(`/modules/${d.pair.module}`)} />
       <p className={ui.note}>Where end labels would overlap, only the top one is printed; hover a dot or use Table for every pair.</p>
       {differentTopic.length ? (
         <div className={ui.note}>

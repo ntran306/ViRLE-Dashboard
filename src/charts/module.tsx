@@ -85,8 +85,8 @@ export function PairedPrePost({ sessions, module, subtitle, smallN }: { sessions
       </>}
     >
       <div className={styles.twoUp}>
-        <PlotFigure<SlopePt> render={slope} label="Pre and post score per session" onPick={(d) => go(`/sessions/${d.runId}`)} />
-        <PlotFigure<Bin> render={hist} label="Histogram of learning gain" />
+        <PlotFigure<SlopePt> draw="lines" render={slope} label="Pre and post score per session" onPick={(d) => go(`/sessions/${d.runId}`)} />
+        <PlotFigure<Bin> draw="barsY" render={hist} label="Histogram of learning gain" />
       </div>
     </ChartCard>
   );
@@ -118,7 +118,7 @@ export function SceneFunnel({ sessions, module, config, subtitle, smallN }: { se
   ];
   return (
     <ChartCard id="V15" title="Where inside the module do people stop?" subtitle={subtitle} n={rows[0]?.started ?? 0} table={{ columns, rows, rowKey: (r) => r.label }}>
-      <PlotFigure<SceneFunnelRow> render={render} label="Sessions completing each required scene"
+      <PlotFigure<SceneFunnelRow> draw="barsX" render={render} label="Sessions completing each required scene"
         onPick={(d) => go('/sessions', d.scenes.length === 1 ? { module, scene: d.scenes[0] } : { module })} />
       {rows.some((r) => r.scenes.length > 1) ? <p className={ui.note}>“any trade” = at least one optional trade scene completed.</p> : null}
     </ChartCard>
@@ -144,9 +144,9 @@ export function SceneTimes({ sessions, module, config, subtitle, smallN }: { ses
       x: { label: 'minutes (completed visits)', grid: true, nice: true, zero: true },
       y: { domain: rows.map((r) => r.scene), label: null, padding: 0.3 },
       marks: [
-        Plot.ruleY(boxes, { y: 'scene', x1: (d: SceneTimeRow) => d.box?.whiskerLo, x2: (d: SceneTimeRow) => d.box?.whiskerHi, stroke: 'var(--text-2)' }),
-        Plot.barX(boxes, { y: 'scene', x1: (d: SceneTimeRow) => d.box?.p25, x2: (d: SceneTimeRow) => d.box?.p75, fill: color, fillOpacity: 0.35, r: 3 }),
-        Plot.tickX(boxes, { y: 'scene', x: (d: SceneTimeRow) => d.box?.median, stroke: color, strokeWidth: 3 }),
+        Plot.ruleY(boxes, { y: 'scene', x1: (d: SceneTimeRow) => d.box?.whiskerLo, x2: (d: SceneTimeRow) => d.box?.whiskerHi, stroke: 'var(--text-2)', className: 'draw-whisker' }),
+        Plot.barX(boxes, { y: 'scene', x1: (d: SceneTimeRow) => d.box?.p25, x2: (d: SceneTimeRow) => d.box?.p75, fill: color, fillOpacity: 0.35, r: 3, className: 'draw-box' }),
+        Plot.tickX(boxes, { y: 'scene', x: (d: SceneTimeRow) => d.box?.median, stroke: color, strokeWidth: 3, className: 'draw-median' }),
         Plot.dot(dots, { y: 'scene', x: 'min', r: 3, fill: 'var(--text-2)', fillOpacity: 0.45, stroke: 'var(--surface)', strokeWidth: 1 }),
         Plot.tip(dots, Plot.pointer({
           y: 'scene', x: 'min', ...TIP,
@@ -171,7 +171,7 @@ export function SceneTimes({ sessions, module, config, subtitle, smallN }: { ses
     <ChartCard id="V16" title="Which scenes take longest, or vary most?" subtitle={subtitle} n={rows.reduce((s, r) => s + (r.box?.n ?? 0), 0)}
       table={{ columns, rows, rowKey: (r) => r.scene }}
       legend={<span title="Box: the middle half of visits (25th to 75th percentile). Thick tick: the median. Lines: out to 1.5 × the box's width. Dots: single visits (only the unusual ones when there are more than 50).">box = middle half of visits · tick = median</span>}>
-      <PlotFigure<Dot> render={render} label="Minutes per scene visit" onPick={(d) => { if ('runId' in d) go(`/sessions/${d.runId}`); }} />
+      <PlotFigure<Dot> draw="box" render={render} label="Minutes per scene visit" onPick={(d) => { if ('runId' in d) go(`/sessions/${d.runId}`); }} />
     </ChartCard>
   );
 }
@@ -211,7 +211,7 @@ export function Tasks({ sessions, module, subtitle, smallN }: { sessions: readon
   ];
   return (
     <ChartCard id="V18" title="How long do hands-on tasks take, and how often do they succeed?" subtitle={subtitle} n={rows.reduce((s, r) => s + r.n, 0)} table={{ columns, rows, rowKey: (r) => r.taskId }}>
-      <PlotFigure<TaskRow> render={render} label="Task duration and success" onPick={(d) => go('/sessions', { module, task: d.taskId })} />
+      <PlotFigure<TaskRow> draw="barsX" render={render} label="Task duration and success" onPick={(d) => go('/sessions', { module, task: d.taskId })} />
     </ChartCard>
   );
 }
@@ -261,11 +261,11 @@ function MetricChart({ metric, sessions, module, smallN, subtitle }: { metric: M
   const title = metric.key === 'm1_reba_activity' ? 'Which REBA trade do people pick?' : `What values does “${metric.key}” take?`;
   return metric.numeric ? (
     <ChartCard id={`V19-${metric.key}`} title={title} subtitle={`${subtitle} · numeric, 10 bins`} n={metric.n} table={{ columns: numCols, rows: bins, rowKey: (r) => r.label }}>
-      <PlotFigure<Bin> render={render} label={`Histogram of ${metric.key}`} />
+      <PlotFigure<Bin> draw="barsY" render={render} label={`Histogram of ${metric.key}`} />
     </ChartCard>
   ) : (
     <ChartCard id={`V19-${metric.key}`} title={title} subtitle={`${subtitle}${cats.length > 12 ? ' · top 12 shown' : ''}`} n={metric.n} table={{ columns: catCols, rows: cats.slice(0, 12), rowKey: (r) => r.value }}>
-      <PlotFigure<CatRow> render={render} label={`Counts of ${metric.key}`} />
+      <PlotFigure<CatRow> draw="barsX" render={render} label={`Counts of ${metric.key}`} />
     </ChartCard>
   );
 }
@@ -301,7 +301,7 @@ export function DropOff({ summary, module, subtitle, smallN }: { summary: Module
   return (
     <ChartCard id="V20" title="When people quit this module early, where are they?" subtitle={`${subtitle} · module state “quit early”`} n={rows.reduce((s, r) => s + r.n, 0)}
       table={{ columns, rows, rowKey: (r) => r.lastScene }} legend={<Swatch color="var(--serious)" icon="⏏" label="quit early" />}>
-      <PlotFigure<DropRow> render={render} label="Last scene of sessions that quit the module early" onPick={(d) => go('/sessions', { module, state: 'left', lastScene: d.lastScene })} />
+      <PlotFigure<DropRow> draw="barsX" render={render} label="Last scene of sessions that quit the module early" onPick={(d) => go('/sessions', { module, state: 'left', lastScene: d.lastScene })} />
     </ChartCard>
   );
 }

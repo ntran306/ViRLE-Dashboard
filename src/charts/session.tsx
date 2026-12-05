@@ -4,6 +4,8 @@ import ui from '../components/ui.module.css';
 import { ChartCard, Swatch } from '../components/ChartCard.tsx';
 import type { Column } from '../components/DataTable.tsx';
 import { useHoverTip } from '../components/HoverTip.tsx';
+import { useKeyedDraw } from '../components/useDrawIn.ts';
+import { planSweep } from '../lib/chartDraw.ts';
 import { useFilterKey, useRowsIn } from '../components/useTableMotion.ts';
 import { clip, fmtClock, fmtMin, fmtPct, phaseTag } from '../lib/format.ts';
 import { rowsIn } from '../lib/motion.ts';
@@ -46,6 +48,10 @@ const LABEL_W = 230;
 export function Timeline({ session, onPick }: { session: Session; onPick: (seq: number) => void }) {
   const bars = useMemo(() => timelineBars(session), [session]);
   const [ref, width] = useWidth();
+  // The visits sweep in left to right when the timeline first scrolls into view (lib/chartDraw.ts).
+  const box = useRef<HTMLDivElement>(null);
+  const setBox = useCallback((el: HTMLDivElement | null) => { box.current = el; ref(el); }, [ref]);
+  useKeyedDraw(box, (el, s) => { const svg = el.querySelector('svg'); return svg ? planSweep(svg, s) : []; }, width > 0);
   const { bind, node } = useHoverTip();
   const uid = useId().replace(/:/g, '');
   const t0 = Math.min(...bars.map((b) => b.startMs));
@@ -75,9 +81,9 @@ export function Timeline({ session, onPick }: { session: Session; onPick: (seq: 
         <span>hatched = repeat attempt · ⏏ outline = quit early · faded end = no end time</span>
       </>}
     >
-      <div ref={ref}>
+      <div ref={setBox}>
         {width > 0 ? (
-          <svg width={width} height={height} className={`${styles.gantt} viz-enter`} role="img" aria-label={`Timeline of ${bars.length} scene visits`}>
+          <svg width={width} height={height} className={styles.gantt} role="img" aria-label={`Timeline of ${bars.length} scene visits`}>
             <defs>
               <pattern id={`hatch-${uid}`} patternUnits="userSpaceOnUse" width="6" height="6" patternTransform="rotate(45)">
                 <line x1="0" y1="0" x2="0" y2="6" stroke="var(--surface)" strokeWidth="2" strokeOpacity="0.7" />
@@ -88,7 +94,7 @@ export function Timeline({ session, onPick }: { session: Session; onPick: (seq: 
               </linearGradient>
             </defs>
             {ticks.map((t) => (
-              <g key={t}>
+              <g key={t} data-draw-axis>
                 <line x1={x(t)} x2={x(t)} y1={0} y2={height - 24} stroke="var(--grid)" />
                 <text x={x(t)} y={height - 8} textAnchor="middle" fill="var(--text-2)">{fmtClock(t)}</text>
               </g>
@@ -106,13 +112,15 @@ export function Timeline({ session, onPick }: { session: Session; onPick: (seq: 
                   {...bind(text)}
                 >
                   <rect x={0} y={y - 3} width={width} height={ROW} fill="transparent" />
-                  <text x={LABEL_W - 8} y={y + ROW / 2} dy="0.1em" textAnchor="end" fill="var(--text)">
+                  <text x={LABEL_W - 8} y={y + ROW / 2} dy="0.1em" textAnchor="end" fill="var(--text)" data-draw-axis>
                     {quit ? '⏏ ' : ''}{clip(b.scene, 26)}{b.attempt > 1 ? ` ×${b.attempt}` : ''}
                   </text>
-                  <rect x={x1} y={y} width={w} height={ROW - 6} rx={3} fill={`var(--mod-${b.module})`}
-                    stroke={quit ? 'var(--serious)' : 'none'} strokeWidth={quit ? 2 : 0} />
-                  {b.attempt > 1 ? <rect x={x1} y={y} width={w} height={ROW - 6} rx={3} fill={`url(#hatch-${uid})`} /> : null}
-                  {b.open ? <rect x={x1} y={y} width={w} height={ROW - 6} rx={3} fill={`url(#fade-${uid})`} /> : null}
+                  <g data-sweep data-frac={(x1 - LABEL_W) / plotW}>
+                    <rect x={x1} y={y} width={w} height={ROW - 6} rx={3} fill={`var(--mod-${b.module})`}
+                      stroke={quit ? 'var(--serious)' : 'none'} strokeWidth={quit ? 2 : 0} />
+                    {b.attempt > 1 ? <rect x={x1} y={y} width={w} height={ROW - 6} rx={3} fill={`url(#hatch-${uid})`} /> : null}
+                    {b.open ? <rect x={x1} y={y} width={w} height={ROW - 6} rx={3} fill={`url(#fade-${uid})`} /> : null}
+                  </g>
                 </g>
               );
             })}

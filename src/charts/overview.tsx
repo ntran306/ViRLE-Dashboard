@@ -5,7 +5,9 @@ import { ChartCard, Swatch } from '../components/ChartCard.tsx';
 import type { Column } from '../components/DataTable.tsx';
 import { useHoverTip } from '../components/HoverTip.tsx';
 import { PlotFigure } from '../components/PlotFigure.tsx';
-import { useCellFlash, useFilterKey, useRowsIn } from '../components/useTableMotion.ts';
+import { useKeyedDraw } from '../components/useDrawIn.ts';
+import { useCellFlash, useFilterKey } from '../components/useTableMotion.ts';
+import { planMatrix } from '../lib/chartDraw.ts';
 import { pressThen } from '../lib/motion.ts';
 import { useRegisterExport } from '../export/registry.ts';
 import { snapshotSvg } from '../export/snapshot.ts';
@@ -102,7 +104,7 @@ function Sparkline({ tile, weeks, smallN }: { tile: Tile; weeks: { week: string;
     });
   }, [rows, tile, smallN]);
   if (rows.filter((r) => r.n > 0 && r.v !== null).length < MIN_TREND_WEEKS) return null;
-  return <div className={ui.kpiSpark} title="Last 8 weeks"><PlotFigure render={render} label={`${tile.label} per week, last 8 weeks`} minWidth={100} /></div>;
+  return <div className={ui.kpiSpark} title="Last 8 weeks"><PlotFigure draw="lines" render={render} label={`${tile.label} per week, last 8 weeks`} minWidth={100} /></div>;
 }
 
 // ---- V2 ------------------------------------------------------------------------------------------------------------
@@ -142,7 +144,7 @@ export function ModuleFunnel({ funnel, config, subtitle, smallN }: { funnel: Ove
       table={{ columns, rows, rowKey: (r) => r.module }}
       legend={<><Swatch color="var(--seq-250)" label="started" /><Swatch color="var(--seq-600)" label="completed" /></>}
     >
-      <PlotFigure<FunnelRow> render={render} label="Module funnel: sessions that started and completed each module" onPick={(d) => go(`/modules/${d.module}`)} />
+      <PlotFigure<FunnelRow> draw="barsX" render={render} label="Module funnel: sessions that started and completed each module" onPick={(d) => go(`/modules/${d.module}`)} />
     </ChartCard>
   );
 }
@@ -216,7 +218,7 @@ export function SessionsPerDay({ sessions, subtitle }: { sessions: readonly Sess
       legend={present.map((s) => <Swatch key={s} color={STATUS_STYLE[s].color} icon={STATUS_STYLE[s].icon} label={STATUS_STYLE[s].label} />)}
       controls={filters.from || filters.to ? <button type="button" className={styles.smallButton} onClick={() => setFilters({ from: undefined, to: undefined })}>Clear dates</button> : null}
     >
-      <PlotFigure<DayStatusRow> render={render} label="Sessions per day, stacked by final status" onPick={pickDay} />
+      <PlotFigure<DayStatusRow> draw="barsY" render={render} label="Sessions per day, stacked by final status" onPick={pickDay} />
       <p className={ui.note} data-export-skip>Click a day to filter every page to it; shift-click to extend the range.</p>
     </ChartCard>
   );
@@ -239,11 +241,11 @@ export function PrePostByModule({ sessions, config, subtitle, smallN }: { sessio
       y: { domain: rows.map((r) => r.name), label: null },
       marks: [
         fifty('x'),
-        Plot.ruleY(rows, { y: 'name', x1: (d: DumbbellRow) => d.pre.mean, x2: (d: DumbbellRow) => d.post.mean, stroke: 'var(--axis)', strokeWidth: 2 }),
-        Plot.ruleY(ci.filter((d) => d.p === 'pre'), { y: 'name', x1: 'lo', x2: 'hi', dy: -8, stroke: 'var(--phase-pre)', strokeWidth: 1.5 }),
-        Plot.ruleY(ci.filter((d) => d.p === 'post'), { y: 'name', x1: 'lo', x2: 'hi', dy: 8, stroke: 'var(--phase-post)', strokeWidth: 1.5 }),
-        Plot.dot(rows, { y: 'name', x: (d: DumbbellRow) => d.pre.mean, r: 6, fill: col('pre'), stroke: 'var(--surface)', strokeWidth: 2 }),
-        Plot.dot(rows, { y: 'name', x: (d: DumbbellRow) => d.post.mean, r: 6, fill: col('post'), stroke: 'var(--surface)', strokeWidth: 2 }),
+        Plot.ruleY(rows, { y: 'name', x1: (d: DumbbellRow) => d.pre.mean, x2: (d: DumbbellRow) => d.post.mean, stroke: 'var(--axis)', strokeWidth: 2, className: 'draw-connector' }),
+        Plot.ruleY(ci.filter((d) => d.p === 'pre'), { y: 'name', x1: 'lo', x2: 'hi', dy: -8, stroke: 'var(--phase-pre)', strokeWidth: 1.5, className: 'draw-pre' }),
+        Plot.ruleY(ci.filter((d) => d.p === 'post'), { y: 'name', x1: 'lo', x2: 'hi', dy: 8, stroke: 'var(--phase-post)', strokeWidth: 1.5, className: 'draw-post' }),
+        Plot.dot(rows, { y: 'name', x: (d: DumbbellRow) => d.pre.mean, r: 6, fill: col('pre'), stroke: 'var(--surface)', strokeWidth: 2, className: 'draw-pre' }),
+        Plot.dot(rows, { y: 'name', x: (d: DumbbellRow) => d.post.mean, r: 6, fill: col('post'), stroke: 'var(--surface)', strokeWidth: 2, className: 'draw-post' }),
         Plot.text(rows, { y: 'name', x: 100, dx: 10, textAnchor: 'start', text: (d: DumbbellRow) => fmtPts(d.deltaPts), fill: 'var(--text)', fontWeight: 600 }),
         Plot.tip(rows, Plot.pointerY({
           y: 'name', x: (d: DumbbellRow) => d.post.mean, ...TIP,
@@ -268,7 +270,7 @@ export function PrePostByModule({ sessions, config, subtitle, smallN }: { sessio
       n={rows.reduce((s, r) => s + r.pairedN, 0)} table={{ columns, rows, rowKey: (r) => r.module }}
       legend={<><Swatch color="var(--phase-pre)" label="pre" /><Swatch color="var(--phase-post)" label="post" /><span title={TERMS.likelyRange.def}>{TERMS.likelyRange.label}</span></>}
     >
-      <PlotFigure<DumbbellRow> render={render} label="Mean pre and post score per module" onPick={(d) => go(`/modules/${d.module}`)} />
+      <PlotFigure<DumbbellRow> draw="dumbbell" render={render} label="Mean pre and post score per module" onPick={(d) => go(`/modules/${d.module}`)} />
     </ChartCard>
   );
 }
@@ -299,8 +301,9 @@ export function SessionMatrix({ sessions, subtitle }: { sessions: readonly Sessi
     }
     return out;
   }, [sessions]);
-  // Rows fade in on first show and on filter changes; a module cell flashes when live data changes its state.
-  useRowsIn(body, '[data-row]', filterKey);
+  // The cells draw in when the matrix scrolls into view and again on filter changes (lib/chartDraw.ts); a module
+  // cell flashes when live data changes its state.
+  useKeyedDraw(body, planMatrix);
   useCellFlash(body, () => new Map(rows.flatMap((r) => r.cells.map((c) => [`${r.runId}|${c.module}`, c.state] as [string, string]))), filterKey);
   const columns: Column<MatrixRow>[] = [
     { key: 'p', label: 'Participant', value: (r) => r.participantId },
