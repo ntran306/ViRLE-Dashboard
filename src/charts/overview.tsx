@@ -13,7 +13,8 @@ import { tableCsv } from '../export/tableCsv.ts';
 import { useExportMeta } from '../export/useExportMeta.ts';
 import ui from '../components/ui.module.css';
 import { clip, dayToDate, fmtDate, fmtDateTime, fmtGain, fmtMin, fmtPct, fmtPts } from '../lib/format.ts';
-import { localDay, moduleDef, STUDY_MODULES, type ModuleId, type ModulesConfig, type ModuleState, type OverviewStats, type Session, type SessionStatus } from '../model/index.ts';
+import { TERMS } from '../lib/terms.ts';
+import { localDay, moduleLabel, STUDY_MODULES, type ModuleId, type ModulesConfig, type ModuleState, type OverviewStats, type Session, type SessionStatus } from '../model/index.ts';
 import {
   DAY_STATUS_ORDER, kpis as kpisOf, pairedModuleMeans, sessionMatrix, sessionsPerDayByStatus, weeklyKpis, type DayStatusRow, type Kpis,
   type MatrixCell, type PairedModuleRow,
@@ -22,14 +23,11 @@ import { useFilters, useGo, useLinkTo } from '../state/url.ts';
 import { bandPadding, fifty, PCT_DOMAIN, pctFormat, pctTicks, Plot, plot, SMALL_N, TIP } from './plot.ts';
 import styles from './charts.module.css';
 
-const moduleName = (config: ModulesConfig, m: ModuleId): string => {
-  const d = moduleDef(config, m);
-  return d ? `${m} ${d.title === `Module ${m.slice(1)}` ? d.subtitle : d.title}` : m;
-};
+const moduleName = (config: ModulesConfig, m: ModuleId): string => moduleLabel(config, m);
 
 // ---- V1 ------------------------------------------------------------------------------------------------------------
 
-interface Tile { id: string; label: string; unit: string; value: (k: Kpis) => number | null; fmt: (v: number | null) => string; n: (k: Kpis) => number; to: string; extra?: Record<string, string> }
+interface Tile { id: string; label: string; def?: string; unit: string; value: (k: Kpis) => number | null; fmt: (v: number | null) => string; n: (k: Kpis) => number; to: string; extra?: Record<string, string> }
 
 const TILES: Tile[] = [
   { id: 'sessions', label: 'Sessions', unit: 'sessions', value: (k) => k.sessions, fmt: (v) => (v ?? 0).toLocaleString(), n: (k) => k.sessions, to: '/sessions' },
@@ -37,7 +35,7 @@ const TILES: Tile[] = [
   { id: 'duration', label: 'Median session', unit: 'sessions', value: (k) => k.medianMin, fmt: (v) => (v === null ? '–' : `${v.toFixed(1)} min`), n: (k) => k.durationN, to: '/sessions' },
   { id: 'pre', label: 'Mean pre-test score', unit: 'module visits', value: (k) => k.meanPrePct, fmt: fmtPct, n: (k) => k.preN, to: '/questions' },
   { id: 'post', label: 'Mean post-test score', unit: 'module visits', value: (k) => k.meanPostPct, fmt: fmtPct, n: (k) => k.postN, to: '/questions' },
-  { id: 'gain', label: 'Mean normalized gain g', unit: 'module visits', value: (k) => k.meanGain, fmt: fmtGain, n: (k) => k.gainN, to: '/modules/M1' },
+  { id: 'gain', label: TERMS.gain.label, def: TERMS.gain.def, unit: 'module visits', value: (k) => k.meanGain, fmt: fmtGain, n: (k) => k.gainN, to: '/modules/M1' },
 ];
 
 interface KpiCsvRow { tile: string; period: string; value: number | null; n: number; unit: string }
@@ -70,10 +68,10 @@ export function KpiStrip({ sessions, smallN }: { sessions: readonly Session[]; s
         const n = t.n(total);
         const small = n < smallN;
         return (
-          <Link key={t.id} to={to(t.to, t.extra)} className={ui.kpi} title={small ? `small n (${n})` : undefined}>
+          <Link key={t.id} to={to(t.to, t.extra)} className={ui.kpi} title={[t.def, small ? `small n (${n})` : null].filter(Boolean).join('\n') || undefined}>
             <div className={ui.kpiLabel}>{t.label}</div>
             <div className={`${ui.kpiValue} ${small ? ui.smallN : ''}`}>{t.fmt(t.value(total))}</div>
-            <div className={ui.kpiFoot}>n = {n.toLocaleString()} {t.unit}{small ? ' · small n' : ''} · 8 weeks:</div>
+            <div className={ui.kpiFoot}>n = {n.toLocaleString()} {t.unit}{small ? ' · small n' : ''}</div>
             <Sparkline tile={t} weeks={weeks} smallN={smallN} />
           </Link>
         );
@@ -81,6 +79,9 @@ export function KpiStrip({ sessions, smallN }: { sessions: readonly Session[]; s
     </div>
   );
 }
+
+/** A weekly trend needs at least this many weeks with data; with fewer, a sparkline is one or two lonely dots. */
+const MIN_TREND_WEEKS = 3;
 
 function Sparkline({ tile, weeks, smallN }: { tile: Tile; weeks: { week: string; kpis: Kpis }[]; smallN: number }) {
   const rows = useMemo(() => weeks.map((w) => ({ week: w.week, v: tile.value(w.kpis), n: tile.n(w.kpis) })), [weeks, tile]);
@@ -100,8 +101,8 @@ function Sparkline({ tile, weeks, smallN }: { tile: Tile; weeks: { week: string;
       ],
     });
   }, [rows, tile, smallN]);
-  if (rows.length === 0) return <div className={ui.kpiSpark} />;
-  return <div className={ui.kpiSpark}><PlotFigure render={render} label={`${tile.label} per week`} minWidth={100} /></div>;
+  if (rows.filter((r) => r.n > 0 && r.v !== null).length < MIN_TREND_WEEKS) return null;
+  return <div className={ui.kpiSpark} title="Last 8 weeks"><PlotFigure render={render} label={`${tile.label} per week, last 8 weeks`} minWidth={100} /></div>;
 }
 
 // ---- V2 ------------------------------------------------------------------------------------------------------------
@@ -232,8 +233,9 @@ export function PrePostByModule({ sessions, config, subtitle, smallN }: { sessio
     const col = (phase: 'pre' | 'post') => (d: DumbbellRow) => (d.pairedN < smallN ? SMALL_N : `var(--phase-${phase})`);
     const ci = rows.flatMap((r) => (['pre', 'post'] as const).flatMap((p) => (r[p].lo !== null && r[p].hi !== null ? [{ name: r.name, p, lo: r[p].lo, hi: r[p].hi }] : [])));
     return plot({
-      width, height: rows.length * 44 + 40, marginLeft: 190, marginRight: 70,
-      x: { domain: PCT_DOMAIN, ticks: pctTicks, tickFormat: pctFormat, grid: true, label: 'mean % correct (paired sessions)' },
+      width, height: rows.length * 44 + 56, marginLeft: 190, marginRight: 70, marginBottom: 44,
+      // Axis title centred below the ticks, clear of the 100 % label.
+      x: { domain: PCT_DOMAIN, ticks: pctTicks, tickFormat: pctFormat, grid: true, label: 'mean % correct (people with pre + post)', labelAnchor: 'center', labelArrow: 'none', labelOffset: 36 },
       y: { domain: rows.map((r) => r.name), label: null },
       marks: [
         fifty('x'),
@@ -245,26 +247,26 @@ export function PrePostByModule({ sessions, config, subtitle, smallN }: { sessio
         Plot.text(rows, { y: 'name', x: 100, dx: 10, textAnchor: 'start', text: (d: DumbbellRow) => fmtPts(d.deltaPts), fill: 'var(--text)', fontWeight: 600 }),
         Plot.tip(rows, Plot.pointerY({
           y: 'name', x: (d: DumbbellRow) => d.post.mean, ...TIP,
-          title: (d: DumbbellRow) => `${d.name} · paired n = ${d.pairedN}${d.pairedN < smallN ? ' (small n)' : ''}\n`
+          title: (d: DumbbellRow) => `${d.name} · ${d.pairedN} people with pre + post${d.pairedN < smallN ? ' (small n)' : ''}\n`
             + `pre ${fmtPct(d.pre.mean)}${d.pre.lo !== null ? ` (95 % CI ${fmtPct(d.pre.lo)}–${fmtPct(d.pre.hi)})` : ''}\n`
             + `post ${fmtPct(d.post.mean)}${d.post.lo !== null ? ` (95 % CI ${fmtPct(d.post.lo)}–${fmtPct(d.post.hi)})` : ''}\n`
-            + `Δ ${fmtPts(d.deltaPts)}\nclick: per-session view`,
+            + `avg. improvement ${fmtPts(d.deltaPts)}\nclick: per-session view`,
         })),
       ],
     });
   }, [rows, smallN]);
   const columns: Column<DumbbellRow>[] = [
     { key: 'module', label: 'Module', value: (r) => r.name },
-    { key: 'n', label: 'Paired n', value: (r) => r.pairedN, num: true, small: (r) => r.pairedN < smallN },
+    { key: 'n', label: TERMS.paired.label, title: TERMS.paired.def, value: (r) => r.pairedN, num: true, small: (r) => r.pairedN < smallN },
     { key: 'pre', label: 'Mean pre', value: (r) => r.pre.mean, render: (r) => fmtPct(r.pre.mean), num: true },
     { key: 'post', label: 'Mean post', value: (r) => r.post.mean, render: (r) => fmtPct(r.post.mean), num: true },
-    { key: 'delta', label: 'Δ', value: (r) => r.deltaPts, render: (r) => fmtPts(r.deltaPts), num: true },
+    { key: 'delta', label: TERMS.improvement.label, title: TERMS.improvement.def, value: (r) => r.deltaPts, render: (r) => fmtPts(r.deltaPts), num: true },
   ];
   return (
     <ChartCard
       id="V4" title="Did people learn, module by module?" subtitle={`${subtitle} · sessions with both pre and post only`}
       n={rows.reduce((s, r) => s + r.pairedN, 0)} table={{ columns, rows, rowKey: (r) => r.module }}
-      legend={<><Swatch color="var(--phase-pre)" label="pre" /><Swatch color="var(--phase-post)" label="post" /><span>whiskers = 95 % CI when paired n ≥ 10</span></>}
+      legend={<><Swatch color="var(--phase-pre)" label="pre" /><Swatch color="var(--phase-post)" label="post" /><span title={TERMS.likelyRange.def}>{TERMS.likelyRange.label}</span></>}
     >
       <PlotFigure<DumbbellRow> render={render} label="Mean pre and post score per module" onPick={(d) => go(`/modules/${d.module}`)} />
     </ChartCard>
@@ -276,7 +278,7 @@ export function PrePostByModule({ sessions, config, subtitle, smallN }: { sessio
 const STATE_STYLE: Record<ModuleState, { icon: string; label: string; cls: string }> = {
   completed: { icon: '✓', label: 'completed', cls: styles.cellDone },
   in_progress: { icon: '●', label: 'in progress', cls: styles.cellProgress },
-  left: { icon: '⏏', label: 'left', cls: styles.cellLeft },
+  left: { icon: '⏏', label: 'quit early', cls: styles.cellLeft },
   not_started: { icon: '', label: 'not started', cls: styles.cellEmpty },
 };
 
@@ -312,8 +314,8 @@ export function SessionMatrix({ sessions, subtitle }: { sessions: readonly Sessi
       id="V6" wide title="Who got where?" subtitle={`${subtitle} · newest first`} n={rows.length}
       table={{ columns, rows, rowKey: (r) => r.runId }}
       legend={<>
-        <Swatch color="var(--good)" icon="✓" label="completed" /><Swatch color="var(--neutral-fill)" icon="●" label="in progress" />
-        <Swatch color="var(--serious)" icon="⏏" label="left" /><span>empty = not started</span>
+        <Swatch color="var(--state-done-fill)" icon="✓" label="completed" /><Swatch color="var(--neutral-fill)" icon="●" label="in progress" />
+        <Swatch color="var(--state-left-fill)" icon="⏏" label="quit early" /><span>empty = not started</span>
       </>}
     >
       <div className={styles.matrix} role="table" aria-label="Module state per session">

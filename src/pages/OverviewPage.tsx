@@ -7,6 +7,7 @@ import { ExportAllButton, ExportScope } from '../components/ExportAll.tsx';
 import { DataTable, type Column } from '../components/DataTable.tsx';
 import ui from '../components/ui.module.css';
 import { fmtGain, fmtPct, fmtPts, fmtSecAsMin } from '../lib/format.ts';
+import { TERMS } from '../lib/terms.ts';
 import { moduleDef, type ModuleSummary } from '../model/index.ts';
 import { useAnalysis } from '../state/AnalysisContext.ts';
 import { describeFilters, useLinkTo } from '../state/url.ts';
@@ -32,9 +33,9 @@ export function OverviewPage() {
     { key: 'active', label: 'Median active time', value: (r) => r.activeSec?.median, render: (r) => fmtSecAsMin(r.activeSec?.median), num: true, small: (r) => (r.activeSec?.n ?? 0) < smallN },
     { key: 'pre', label: 'Mean pre', value: (r) => r.prePct?.mean, render: (r) => fmtPct(r.prePct?.mean), num: true, small: (r) => (r.prePct?.n ?? 0) < smallN },
     { key: 'post', label: 'Mean post', value: (r) => r.postPct?.mean, render: (r) => fmtPct(r.postPct?.mean), num: true, small: (r) => (r.postPct?.n ?? 0) < smallN },
-    { key: 'paired', label: 'Paired n', value: (r) => r.pairedN, num: true, small: (r) => r.pairedN < smallN },
-    { key: 'delta', label: 'Mean Δ', value: (r) => r.meanDeltaPct, render: (r) => fmtPts(r.meanDeltaPct), num: true, small: (r) => r.pairedN < smallN },
-    { key: 'gain', label: 'Mean g', value: (r) => r.meanGain, render: (r) => fmtGain(r.meanGain), num: true, small: (r) => r.pairedN < smallN },
+    { key: 'paired', label: TERMS.paired.label, title: TERMS.paired.def, value: (r) => r.pairedN, num: true, small: (r) => r.pairedN < smallN },
+    { key: 'delta', label: TERMS.improvement.label, title: TERMS.improvement.def, value: (r) => r.meanDeltaPct, render: (r) => fmtPts(r.meanDeltaPct), num: true, small: (r) => r.pairedN < smallN },
+    { key: 'gain', label: TERMS.gain.label, title: TERMS.gain.def, value: (r) => r.meanGain, render: (r) => fmtGain(r.meanGain), num: true, small: (r) => r.pairedN < smallN },
   ];
 
   return (

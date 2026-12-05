@@ -4,22 +4,23 @@
 
 /* V6 session matrix */
 .matrix { font-size: 12px; }
-.matrixHead, .matrixRow { display: grid; grid-template-columns: minmax(160px, 260px) repeat(5, 44px); gap: 2px; align-items: center; }
+/* Module columns grow with the card, up to 64 px each. */
+.matrixHead, .matrixRow { display: grid; grid-template-columns: minmax(160px, 260px) repeat(5, minmax(44px, 64px)); gap: 2px; align-items: center; }
 .matrixHead { color: var(--text-2); font-weight: 600; padding-bottom: 4px; border-bottom: 1px solid var(--border); margin-bottom: 4px; }
 .matrixCol { text-align: center; }
-.matrixBody { max-height: calc(40 * 20px); overflow-y: auto; }
+.matrixBody { max-height: calc(33 * 24px); overflow-y: auto; }
 .matrixRow { cursor: pointer; border-radius: 4px; }
 .matrixRow:hover, .matrixRow:focus-within { background: var(--surface-2); }
 .matrixRow[data-pressed], .matrixRow:active { background: color-mix(in srgb, var(--surface-2), var(--text) 9%); }
-.matrixLabel { text-decoration: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 0 6px; line-height: 18px; }
-.cell { height: 18px; display: grid; place-items: center; border-radius: 3px; font-size: 11px; line-height: 1; }
-.cellDone { background: var(--good); color: #ffffff; }
+.matrixLabel { text-decoration: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 0 6px; line-height: 22px; }
+.cell { height: 22px; display: grid; place-items: center; border-radius: 3px; font-size: 13px; line-height: 1; }
+.cellDone { background: var(--state-done-fill); color: #ffffff; }
 .cellProgress { background: var(--neutral-fill); color: var(--text); }
-.cellLeft { background: var(--serious); color: #0b0b0b; }
+.cellLeft { background: var(--state-left-fill); color: #191919; }
 .cellEmpty { border: 1px dashed var(--border); }
 
 /* V21 timeline */
-.gantt text { font-size: 11px; }
+.gantt text { font-size: 12px; }
 .ganttBar { cursor: pointer; }
 .ganttBar:hover rect, .ganttBar:focus rect { filter: brightness(1.08); }
 
@@ -28,6 +29,14 @@
 .answerGrid td, .answerGrid th { padding: 4px 8px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: middle; }
 .answerGrid th { font-size: 12px; color: var(--text-2); font-weight: 600; }
 .answerGrid tr.moduleHead td { font-weight: 650; padding-top: 12px; color: var(--text); }
+.inModuleToggle td { padding: 0; }
+.inModuleToggle button {
+  display: flex; align-items: center; gap: 6px; width: 100%; padding: 6px 8px; border: 0; background: none; font: inherit;
+  font-size: 13px; color: var(--text-2); text-align: left; cursor: pointer;
+}
+.inModuleToggle button:hover { background: var(--surface-2); color: var(--text); }
+.chevron { display: inline-block; width: 1em; transition: transform 150ms ease-out; }
+[aria-expanded='true'] > .chevron { transform: rotate(90deg); }
 .result { width: 28px; text-align: center !important; font-weight: 700; border-radius: 4px; }
 .resultCorrect { background: var(--good); color: #ffffff; }
 .resultWrong { background: var(--critical); color: #ffffff; }
