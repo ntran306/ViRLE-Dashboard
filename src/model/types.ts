@@ -91,6 +91,8 @@ export interface ModulesConfig {
   pairRequiresSameTopic?: boolean;
   /** Which sessions count as study data (studyFilter.ts). Absent = every session is study data. */
   studyFilter?: StudyFilterConfig | null;
+  /** Optional question text by question id, for questions whose answers carry none (modules.json `questionText`). */
+  questionText?: Readonly<Record<string, string>>;
   modules: ModuleDef[];
 }
 

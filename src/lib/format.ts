@@ -27,8 +27,9 @@ export function fmtBytes(b: number): string {
 /** Shortens long labels for axes; the full text stays in the tooltip and table. */
 export const clip = (s: string, max = 48): string => (s.length > max ? `${s.slice(0, max - 1)}…` : s);
 
-/** "pre" → "PRE", "in_module" → "IN-MODULE" (phase tag, §5a.4 V8). */
-export const phaseTag = (p: string): string => p.replace('_', '-').toUpperCase();
+/** "pre" → "Pre-test", "in_module" → "In-module", "post" → "Post-test" (phase tag, options and captions). */
+const PHASE_NAMES: Record<string, string> = { pre: 'Pre-test', in_module: 'In-module', post: 'Post-test' };
+export const phaseTag = (p: string): string => PHASE_NAMES[p] ?? p.replace(/_/g, '-').replace(/^./, (c) => c.toUpperCase());
 
 /** Parses a local "YYYY-MM-DD" to a Date at local midnight. */
 export function dayToDate(day: string): Date {

@@ -37,6 +37,9 @@ export function parseConfig(json: unknown): ModulesConfig {
     questionPairs,
     pairRequiresSameTopic: json.pairRequiresSameTopic === true,
     studyFilter: parseStudyFilter(json.studyFilter),
+    questionText: isObj(json.questionText)
+      ? Object.fromEntries(Object.entries(json.questionText).filter((e): e is [string, string] => typeof e[1] === 'string' && e[1].trim() !== ''))
+      : {},
     modules,
   };
 }
@@ -59,6 +62,12 @@ export const defaultConfig: ModulesConfig = parseConfig(rawConfig);
 
 export function moduleDef(config: ModulesConfig, id: ModuleId): ModuleDef | undefined {
   return config.modules.find((m) => m.id === id);
+}
+
+/** The one display name of a module, everywhere (charts, tables, switchers, PNG and CSV): "M0 Welcome to the Job Site". */
+export function moduleLabel(config: ModulesConfig, id: ModuleId): string {
+  const sub = moduleDef(config, id)?.subtitle;
+  return sub ? `${id} ${sub}` : id;
 }
 
 /** required(M) = scenes − optional − untracked, in config order. */

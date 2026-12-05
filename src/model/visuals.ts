@@ -1,7 +1,7 @@
 // Chart-ready rows for the v1 visuals (PLAN.md §5a) that the aggregates in aggregate.ts don't already give.
 // Pure: no React, no Firebase. Every function takes sessions that are already filtered (§4.3).
 import { dist, isoWeek, localDay, sessionAnswers, type Dist, type QuestionSummary } from './aggregate.ts';
-import { moduleDef, requiredScenes, trackedScenes } from './config.ts';
+import { defaultConfig, moduleDef, requiredScenes, trackedScenes } from './config.ts';
 import type { ModuleId, ModulesConfig, ModuleState, Phase, Session, SessionStatus } from './types.ts';
 import { STUDY_MODULES } from './types.ts';
 
@@ -163,8 +163,27 @@ export interface AccuracyRow {
   correctPct: number; smallN: boolean; hard: boolean;     // hard = < 50 % correct
 }
 
-/** Question label (§4.4): questionText when any answer has it, else the id. */
-export const questionLabel = (q: { questionId: string; questionText?: string }): string => q.questionText ?? q.questionId;
+/**
+ * A readable name for a question id when no text is known: the module prefix goes, the phase token reads as words
+ * and underscores become spaces. "m2_pre1_lower_back_sensor" → "Pre 1 · lower back sensor". The raw id stays in the
+ * tooltip and the CSV.
+ */
+export function readableQuestionId(id: string): string {
+  const parts = id.replace(/^m\d+[_-]/i, '').split(/[_-]+/).filter(Boolean);
+  if (parts.length === 0) return id;
+  const phase = /^(pre|post|in(?:module)?)(\d*)$/i.exec(parts[0]);
+  if (phase) {
+    const word = { pre: 'Pre', post: 'Post' }[phase[1].toLowerCase()] ?? 'In-module';
+    const head = phase[2] ? `${word} ${phase[2]}` : word;
+    return parts.length > 1 ? `${head} · ${parts.slice(1).join(' ')}` : head;
+  }
+  const text = parts.join(' ');
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+/** Question label (§4.4): the answers' questionText, else modules.json `questionText`, else a readable form of the id. */
+export const questionLabel = (q: { questionId: string; questionText?: string }, config: ModulesConfig = defaultConfig): string =>
+  q.questionText ?? config.questionText?.[q.questionId] ?? readableQuestionId(q.questionId);
 
 /**
  * V8 rows: graded questions only. `group`: module order M1…M4 (as given), ascending % correct inside each module;

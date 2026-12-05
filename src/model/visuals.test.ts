@@ -7,8 +7,23 @@ import type { QuestionSummary, Session } from './index.ts';
 import {
   accuracyRows, answerGrid, boxStats, choiceSegments, deltaClass, gainBins, histogram, kpis, meanCi, pairedModuleMeans,
   pairedSessions, sceneFunnel, sceneTimes, sessionMatrix, sessionsPerDayByStatus, t975, taskRows, timelineBars,
-  weeksEnding, weeklyKpis,
+  weeksEnding, weeklyKpis, questionLabel, readableQuestionId,
 } from './visuals.ts';
+
+describe('readableQuestionId / questionLabel', () => {
+  it('reads a raw question key as words', () => {
+    expect(readableQuestionId('m2_pre1_lower_back_sensor')).toBe('Pre 1 · lower back sensor');
+    expect(readableQuestionId('M3_post2_exo_fit')).toBe('Post 2 · exo fit');
+    expect(readableQuestionId('m1_reba_trunk_score')).toBe('Reba trunk score');
+    expect(readableQuestionId('m4_inmodule3')).toBe('In-module 3');
+  });
+  it("prefers the answers' text, then modules.json questionText, then the readable id", () => {
+    const withText = { ...config, questionText: { m2_pre1_x: 'Where does the sensor go?' } };
+    expect(questionLabel({ questionId: 'm2_pre1_x', questionText: 'From the data' }, withText)).toBe('From the data');
+    expect(questionLabel({ questionId: 'm2_pre1_x' }, withText)).toBe('Where does the sensor go?');
+    expect(questionLabel({ questionId: 'm2_pre2_y' }, withText)).toBe('Pre 2 · y');
+  });
+});
 
 const ds = normalize(loadFixture('cases'), config, CASES_NOW);
 const get = (id: string): Session => {

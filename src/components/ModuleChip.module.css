@@ -10,6 +10,7 @@
   white-space: nowrap;
 }
 .chip .icon { width: 1em; text-align: center; }
+.iconOnly { min-width: 26px; justify-content: center; padding: 1px 4px; }
 .completed { border-color: var(--good); color: var(--good); }
 .in_progress { background: var(--neutral-fill); color: var(--text); }
 .left { border-color: var(--serious); color: var(--serious); }

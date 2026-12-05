@@ -62,10 +62,10 @@ export function applySubset(sessions: readonly Session[], sub: SessionSubset): S
   return isEmptySubset(sub) ? [...sessions] : sessions.filter((s) => matchesSubset(s, sub));
 }
 
-/** Short human summary, e.g. "M2 left at “M2 - PreQuestion2”". */
+/** Short human summary, e.g. "M2 quit early · last scene “M2 - PreQuestion2”". The state reads as in every legend. */
 export function describeSubset(sub: SessionSubset): string {
   const parts: string[] = [];
-  if (sub.module) parts.push(sub.state ? `${sub.module} ${sub.state.replace('_', ' ')}` : sub.module);
+  if (sub.module) parts.push(sub.state ? `${sub.module} ${sub.state === 'left' ? 'quit early' : sub.state.replace('_', ' ')}` : sub.module);
   if (sub.lastScene) parts.push(`last scene “${sub.lastScene}”`);
   if (sub.scene) parts.push(`visited “${sub.scene}”`);
   if (sub.task) parts.push(`task ${sub.task}`);
