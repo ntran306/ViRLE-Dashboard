@@ -1,5 +1,6 @@
-// CSV download of a plain table (the rows as shown): a small button above it, right-aligned. Also joins the page's
-// "Export all" while mounted.
+// CSV download of a plain table (the rows as shown): the table's own toolbar, one download icon at its right, the
+// same icon button as a chart's Download menu (the page-wide files are the separate "Raw data" button in the page
+// header). Also joins the page's "Export all" while mounted.
 import { useRef } from 'react';
 import { csvBlob, saveBlob } from '../export/download.ts';
 import { useRegisterExport } from '../export/registry.ts';
@@ -16,11 +17,12 @@ export function CsvButton({ id, title, csv, rows }: { id: string; title: string;
   return (
     <div ref={self} className={dl.tableTools}>
       <button
-        type="button" className={dl.tableButton} disabled={rows === 0}
-        title={rows === 0 ? 'No rows to download for the current filters' : `Download these ${rows.toLocaleString()} rows as CSV`}
+        type="button" className={dl.icon} disabled={rows === 0}
+        title={rows === 0 ? 'No rows to download for the current filters' : saved ? 'Saved' : `Download these ${rows.toLocaleString()} rows as CSV`}
+        aria-label={`Download ${title} as CSV`}
         onClick={() => { saveBlob(meta.fileName(id, 'csv'), csvBlob(csv())); markSaved(); }} data-saved={saved || undefined}
       >
-        {saved ? <SavedIcon /> : <DownloadIcon />} CSV
+        {saved ? <SavedIcon /> : <DownloadIcon />}
         <span className={dl.live} aria-live="polite">{saved ? 'Saved' : ''}</span>
       </button>
     </div>

@@ -99,7 +99,8 @@
 .empty { color: var(--text-2); text-align: center !important; padding: 16px !important; }
 .sortButton { border: 0; background: none; padding: 0; font: inherit; color: inherit; cursor: pointer; white-space: nowrap; }
 .sortButton:hover { color: var(--text); }
-/* One arrow per sortable header: hidden until hover, up = ascending, rotated = descending (150 ms). */
+/* Only the sorted column shows its arrow (▲ ascending, turned for descending, 150 ms); other sortable headers show a
+   faint ↕ on hover or keyboard focus only. */
 .sortArrow { display: inline-block; margin-left: 4px; font-size: 9px; opacity: 0; transition: transform 150ms ease-out, opacity 120ms ease-out; }
 .sortButton:hover .sortArrow, .sortButton:focus-visible .sortArrow { opacity: 0.4; }
 .sortArrow[data-dir='1'], .sortArrow[data-dir='-1'] { opacity: 1 !important; }
@@ -112,7 +113,10 @@
 .smallN .meterFill { background: var(--small-n); }
 
 /* KPI figures (V1): a row of numbers on the page; hover marks the link. */
-.kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 8px 16px; margin-bottom: 24px; }
+/* Six tiles: one row at ≥ 1200 px, 3 × 2 below, 2 × 3 on phones; never 5 + 1. */
+.kpis { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px 16px; margin-bottom: 24px; align-items: start; }
+@media (min-width: 1200px) { .kpis { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
+@media (max-width: 560px) { .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .kpi { display: block; text-decoration: none; color: inherit; border-radius: 8px; padding: 8px 10px 6px; margin: 0 -10px; min-width: 0; }
 a.kpi:hover { background: var(--surface-2); }
 .kpiLabel { font-size: 12px; color: var(--text-2); }
@@ -128,7 +132,7 @@ a.kpi:hover { background: var(--surface-2); }
 .statValue { font-size: 18px; font-weight: 650; }
 
 .tag {
-  display: inline-block; font-size: 10px; font-weight: 650; letter-spacing: 0.04em; padding: 0 5px; border-radius: 3px;
+  display: inline-block; font-size: 11px; font-weight: 600; padding: 0 5px; border-radius: 3px; white-space: nowrap;
   border: 1px solid var(--border); color: var(--text-2); vertical-align: 1px;
 }
 .modDot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; vertical-align: -1px; }

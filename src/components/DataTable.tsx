@@ -20,6 +20,8 @@ export interface Column<T> {
   num?: boolean;
   /** Greyed cell with a "small n" title when true (§4.3). */
   small?: (row: T) => boolean;
+  /** Header tooltip: the exact definition of a plain-language label (lib/terms.ts). */
+  title?: string;
   /** CSV cell when neither the value nor the rendered text fits (see export/tableCsv.ts). */
   csv?: (row: T) => string | number | boolean | null | undefined;
   /** 0–100: a thin bar beside the number (completion, accuracy), so the column can be scanned. */
@@ -100,14 +102,14 @@ export function DataTable<T>({ columns, rows, rowKey, onRowClick, initialSort, m
               const active = sort?.key === c.key;
               const dir = active ? sort.dir : 0;
               return (
-                <th key={c.key} className={c.num ? styles.num : undefined} aria-sort={active ? (sort.dir === 1 ? 'ascending' : 'descending') : undefined}>
+                <th key={c.key} className={c.num ? styles.num : undefined} title={c.title} aria-sort={active ? (sort.dir === 1 ? 'ascending' : 'descending') : undefined}>
                   {c.value && sortable ? (
                     <button
                       type="button"
                       className={styles.sortButton}
                       onClick={() => sortBy(active ? { key: c.key, dir: sort.dir === 1 ? -1 : 1 } : { key: c.key, dir: c.num ? -1 : 1 })}
                     >
-                      {c.label}<span className={styles.sortArrow} data-dir={dir} aria-hidden="true">▲</span>
+                      {c.label}<span className={styles.sortArrow} data-dir={dir} aria-hidden="true">{dir === 0 ? '↕' : '▲'}</span>
                     </button>
                   ) : c.label}
                 </th>
