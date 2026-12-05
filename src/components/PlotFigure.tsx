@@ -2,7 +2,12 @@
 // toggle repaints without re-rendering. `onPick` receives the datum under the pointer on click (Plot's pointer
 // interaction sets `figure.value`), for click-through. A tip closes on any scroll (Plot only closes it on pointerleave,
 // so it used to stay on screen after scrolling away), and goes with the chart on a change of page or module.
+// The chart draws itself when it first scrolls into view, and again (faster) after a change of module or filters;
+// `draw` says how (lib/chartDraw.ts). Live updates and resizes swap the chart in at its final state.
 import { useEffect, useRef, useState } from 'react';
+import { planPlotDraw, type PlotDrawKind } from '../lib/chartDraw.ts';
+import { DRAW } from '../lib/motionTiming.ts';
+import { useDrawIn } from './useDrawIn.ts';
 
 export type PlotElement = (SVGSVGElement | HTMLElement) & { value?: unknown };
 
@@ -17,18 +22,22 @@ function closeTips(el: Element): void {
   }
 }
 
-export function PlotFigure<T>({ render, onPick, label, minWidth = 280 }: {
+export function PlotFigure<T>({ render, onPick, label, minWidth = 280, draw = 'none' }: {
   /** Builds the chart for the given width; must be stable unless the chart should re-render (use useCallback). */
   render: (width: number) => PlotElement;
   onPick?: (datum: T, event: MouseEvent) => void;
   label: string;
   minWidth?: number;
+  /** How the marks draw in: bars growing along x or y, lines drawing, a dumbbell, a box plot; or not at all. */
+  draw?: PlotDrawKind | 'none';
 }) {
   const host = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
   const pick = useRef(onPick);
-  const drawn = useRef(false);
-  useEffect(() => { pick.current = onPick; });
+  const drawIn = useDrawIn(host);
+  const drawnFor = useRef<{ render: unknown; key: string } | null>(null);
+  const latest = useRef({ drawIn, draw });
+  useEffect(() => { pick.current = onPick; latest.current = { drawIn, draw }; });
 
   useEffect(() => {
     const el = host.current;
@@ -51,8 +60,14 @@ export function PlotFigure<T>({ render, onPick, label, minWidth = 280 }: {
     fig.addEventListener('input', onInput);
     window.addEventListener('scroll', onScroll, { capture: true, passive: true });
     el.replaceChildren(fig);
-    // Fade in on the first draw only; resizes and live updates swap the chart without animating (motion.css).
-    if (!drawn.current) { drawn.current = true; el.classList.add('viz-enter'); }
+    // First draw on this page: full speed; data from another module or other filters: a faster replay; a draw still
+    // waiting below the fold moves to the new chart; live data and resizes: none.
+    const { drawIn: d, draw: kind } = latest.current;
+    const before = drawnFor.current;
+    drawnFor.current = { render, key: d.key };
+    const speed = !before ? d.firstSpeed() : before.render !== render && before.key !== d.key ? DRAW.replay : d.pendingSpeed();
+    const svg = fig instanceof SVGSVGElement ? fig : fig.querySelector('svg');
+    if (kind !== 'none' && speed !== null && svg) d.arm((s) => planPlotDraw(svg, kind, s), speed);
     return () => {
       fig.removeEventListener('click', onClick);
       fig.removeEventListener('input', onInput);

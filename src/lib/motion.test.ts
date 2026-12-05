@@ -1,5 +1,32 @@
 import { describe, expect, it } from 'vitest';
-import { cellsToFlash, MOTION, routeSection } from './motionTiming.ts';
+import { barDelay, cellDelay, cellsToFlash, DRAW, drawEnd, drawKey, MOTION, routeSection, sweepDelay, type DrawKind } from './motionTiming.ts';
+
+describe('chart draw-in timings', () => {
+  it('finishes every kind of chart within the 800 ms budget', () => {
+    for (const k of ['barsX', 'barsY', 'lines', 'dumbbell', 'box', 'sweep', 'matrix'] as DrawKind[]) {
+      expect(drawEnd(k), k).toBeLessThanOrEqual(DRAW.budget);
+    }
+  });
+  it('staggers bars 20 ms apart, capped', () => {
+    expect(barDelay(0)).toBe(0);
+    expect(barDelay(3)).toBe(60);
+    expect(barDelay(500)).toBe(DRAW.barStaggerCap);
+  });
+  it('staggers matrix cells by row and column, all in within 500 ms', () => {
+    expect(cellDelay(1, 2)).toBe(45);
+    expect(cellDelay(200, 4) + DRAW.cell).toBe(DRAW.cellCap);
+  });
+  it('sweeps timeline bars in within 600 ms', () => {
+    expect(sweepDelay(0)).toBe(0);
+    expect(sweepDelay(2) + DRAW.sweepBar).toBeLessThanOrEqual(600);
+  });
+  it('replays on another page, module or filter, not on picking a question', () => {
+    expect(drawKey('/questions', 'qm=M1&qid=a')).toBe(drawKey('/questions', 'qm=M1&qid=b'));
+    expect(drawKey('/questions', 'qm=M1')).not.toBe(drawKey('/questions', 'qm=M2'));
+    expect(drawKey('/', 'dev=1&from=2026-01-01')).toBe(drawKey('/', 'from=2026-01-01&dev=1'));
+    expect(drawKey('/modules/M1', '')).not.toBe(drawKey('/modules/M2', ''));
+  });
+});
 
 const m = (o: Record<string, string>) => new Map(Object.entries(o));
 

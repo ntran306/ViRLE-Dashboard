@@ -3,13 +3,11 @@
      route change            150 ms  fade + 4 px rise, ease-out          (.route-enter: only when the page section changes)
      hover / focus           120 ms  colour, background, border, opacity
      disclosures             180 ms  height + opacity (in-flow), opacity + 4 px drop (popover menus)
-     chart, first draw       200 ms  fade, once per mount (.viz-enter); live updates redraw without it        */
+     charts draw in          ≤ 800 ms, Web Animations from lib/chartDraw.ts (axes fade, then marks draw); not CSS  */
 
 @keyframes route-in { from { opacity: 0; transform: translateY(4px); } }
-@keyframes viz-in { from { opacity: 0; } }
 
 .route-enter { animation: route-in 150ms ease-out; }
-.viz-enter { animation: viz-in 200ms ease-out; }
 
 a, button, summary, select, input, tr, [role='row'] {
   transition: background-color 120ms ease-out, color 120ms ease-out, border-color 120ms ease-out,

@@ -266,6 +266,8 @@ export function snapshotSvg({ title, lines, parts }: SnapshotInput): Snapshot {
   // their end values while measuring.
   const root = document.documentElement;
   root.dataset.exporting = '';
+  // A chart still drawing in (lib/chartDraw.ts), or waiting below the fold to draw: jump every mark to its end.
+  for (const n of nodes) for (const a of n.getAnimations?.({ subtree: true }) ?? []) a.finish();
   const restore = expandScrollBoxes(nodes);
   try {
     const page = getComputedStyle(document.documentElement);
