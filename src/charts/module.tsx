@@ -11,6 +11,7 @@ import {
   gainBins, histogram, metricNumbers, pairedSessions, sceneFunnel, sceneTimes, taskRows, type Bin, type PairedSessionRow,
   type SceneFunnelRow, type SceneTimeRow, type TaskRow,
 } from '../model/visuals.ts';
+import { TERMS } from '../lib/terms.ts';
 import { useGo } from '../state/url.ts';
 import { bandPadding, fifty, modColor, PCT_DOMAIN, pctFormat, pctTicks, Plot, plot, SMALL_N, TIP } from './plot.ts';
 import styles from './charts.module.css';
@@ -45,7 +46,7 @@ export function PairedPrePost({ sessions, module, subtitle, smallN }: { sessions
         Plot.text(mean, { x: 'side', y: 'pct', text: (d: { pct: number }) => `mean ${fmtPct(d.pct)}`, dx: 10, textAnchor: 'start', fill: 'var(--text)', fontWeight: 600, filter: (d: { side: string }) => d.side === 'Post' }),
         Plot.tip(pts, Plot.pointer({
           x: 'side', y: 'pct', ...TIP,
-          title: (d: SlopePt) => `${d.participantId}\npre ${fmtPct(d.row.prePct)} → post ${fmtPct(d.row.postPct)}\ngain g ${fmtGain(d.row.gain)}\nclick: open session`,
+          title: (d: SlopePt) => `${d.participantId}\npre ${fmtPct(d.row.prePct)} → post ${fmtPct(d.row.postPct)}\nlearning gain ${fmtGain(d.row.gain)}\nclick: open session`,
         })),
       ],
     });
@@ -53,8 +54,9 @@ export function PairedPrePost({ sessions, module, subtitle, smallN }: { sessions
 
   const hist = useCallback((width: number) => plot({
     width, height: 300, marginLeft: 40, marginTop: 16,
-    x: { domain: [-1, 1], label: 'normalized gain g', ticks: [-1, -0.5, 0, 0.5, 1] },
-    y: { label: 'sessions', grid: true, nice: true, tickFormat: (d: number) => (Number.isInteger(d) ? String(d) : '') },
+    x: { domain: [-1, 1], label: 'learning gain', ticks: [-1, -0.5, 0, 0.5, 1] },
+    // Explicit domain: with no gains (every pre at 100 %) all bins are 0 and an automatic [0, 0] domain drew full-height bars.
+    y: { domain: [0, Math.max(1, ...bins.map((b) => b.n))], ticks: Math.min(5, Math.max(1, ...bins.map((b) => b.n))), label: 'sessions', grid: true, nice: true, tickFormat: (d: number) => (Number.isInteger(d) ? String(d) : '') },
     marks: [
       Plot.rectY(bins, {
         x1: 'x0', x2: 'x1', y: 'n', insetLeft: 1, insetRight: 1, ry2: 2,
@@ -63,7 +65,7 @@ export function PairedPrePost({ sessions, module, subtitle, smallN }: { sessions
       }),
       Plot.ruleY([0], { stroke: 'var(--axis)' }),
       Plot.ruleX([0], { stroke: 'var(--text-2)' }),
-      Plot.tip(bins, Plot.pointerX({ x: (d: Bin) => (d.x0 + d.x1) / 2, y: 'n', ...TIP, title: (d: Bin) => `g ${d.label}${d.x0 === -1 ? ' (incl. g < −1)' : ''}\n${d.n} session${d.n === 1 ? '' : 's'}` })),
+      Plot.tip(bins, Plot.pointerX({ x: (d: Bin) => (d.x0 + d.x1) / 2, y: 'n', ...TIP, title: (d: Bin) => `learning gain ${d.label}${d.x0 === -1 ? ' (incl. below −1)' : ''}\n${d.n} session${d.n === 1 ? '' : 's'}` })),
     ],
   }), [bins]);
 
@@ -71,7 +73,7 @@ export function PairedPrePost({ sessions, module, subtitle, smallN }: { sessions
     { key: 'p', label: 'Participant', value: (r) => r.participantId },
     { key: 'pre', label: 'Pre', value: (r) => r.prePct, render: (r) => fmtPct(r.prePct), num: true },
     { key: 'post', label: 'Post', value: (r) => r.postPct, render: (r) => fmtPct(r.postPct), num: true },
-    { key: 'g', label: 'Gain g', value: (r) => r.gain, render: (r) => fmtGain(r.gain), num: true },
+    { key: 'g', label: TERMS.gain.label, title: TERMS.gain.def, value: (r) => r.gain, render: (r) => fmtGain(r.gain), num: true },
   ];
   return (
     <ChartCard
@@ -84,7 +86,7 @@ export function PairedPrePost({ sessions, module, subtitle, smallN }: { sessions
     >
       <div className={styles.twoUp}>
         <PlotFigure<SlopePt> render={slope} label="Pre and post score per session" onPick={(d) => go(`/sessions/${d.runId}`)} />
-        <PlotFigure<Bin> render={hist} label="Histogram of normalized gain" />
+        <PlotFigure<Bin> render={hist} label="Histogram of learning gain" />
       </div>
     </ChartCard>
   );
@@ -168,7 +170,7 @@ export function SceneTimes({ sessions, module, config, subtitle, smallN }: { ses
   return (
     <ChartCard id="V16" title="Which scenes take longest, or vary most?" subtitle={subtitle} n={rows.reduce((s, r) => s + (r.box?.n ?? 0), 0)}
       table={{ columns, rows, rowKey: (r) => r.scene }}
-      legend={<span>box = middle half (p25–p75), thick tick = median, whiskers to 1.5 × IQR; dots = visits (only outliers when n &gt; 50)</span>}>
+      legend={<span title="Box: the middle half of visits (25th to 75th percentile). Thick tick: the median. Lines: out to 1.5 × the box's width. Dots: single visits (only the unusual ones when there are more than 50).">box = middle half of visits · tick = median</span>}>
       <PlotFigure<Dot> render={render} label="Minutes per scene visit" onPick={(d) => { if ('runId' in d) go(`/sessions/${d.runId}`); }} />
     </ChartCard>
   );
@@ -283,13 +285,13 @@ export function DropOff({ summary, module, subtitle, smallN }: { summary: Module
   const rows = summary.dropOff;
   const render = useCallback((width: number) => plot({
     width, height: rows.length * 32 + 34, marginLeft: 200, marginRight: 60,
-    x: { label: 'sessions that left the module here', grid: true, nice: true, tickFormat: (d: number) => (Number.isInteger(d) ? String(d) : '') },
+    x: { label: 'sessions that quit early here', grid: true, nice: true, tickFormat: (d: number) => (Number.isInteger(d) ? String(d) : '') },
     y: { domain: rows.map((r) => r.lastScene), label: null, padding: bandPadding(32) },
     marks: [
       Plot.barX(rows, { y: 'lastScene', x: 'n', fill: (d: DropRow) => (d.n < smallN ? SMALL_N : 'var(--serious)'), rx2: 4 }),
       Plot.ruleX([0], { stroke: 'var(--axis)' }),
       Plot.text(rows, { y: 'lastScene', x: 'n', text: (d: DropRow) => `⏏ ${d.n}`, dx: 6, textAnchor: 'start', fill: 'var(--text)' }),
-      Plot.tip(rows, Plot.pointerY({ y: 'lastScene', x: 'n', ...TIP, title: (d: DropRow) => `⏏ left at ${d.lastScene}\n${d.n} session${d.n === 1 ? '' : 's'}${d.n < smallN ? ' (small n)' : ''}\nclick: those sessions` })),
+      Plot.tip(rows, Plot.pointerY({ y: 'lastScene', x: 'n', ...TIP, title: (d: DropRow) => `⏏ quit early at ${d.lastScene}\n${d.n} session${d.n === 1 ? '' : 's'}${d.n < smallN ? ' (small n)' : ''}\nclick: those sessions` })),
     ],
   }), [rows, smallN]);
   const columns: Column<DropRow>[] = [
@@ -297,9 +299,9 @@ export function DropOff({ summary, module, subtitle, smallN }: { summary: Module
     { key: 'n', label: 'Sessions', value: (r) => r.n, num: true, small: (r) => r.n < smallN },
   ];
   return (
-    <ChartCard id="V20" title="When people leave this module, where are they?" subtitle={`${subtitle} · module state “left”`} n={rows.reduce((s, r) => s + r.n, 0)}
-      table={{ columns, rows, rowKey: (r) => r.lastScene }} legend={<Swatch color="var(--serious)" icon="⏏" label="left the module" />}>
-      <PlotFigure<DropRow> render={render} label="Last scene of sessions that left the module" onPick={(d) => go('/sessions', { module, state: 'left', lastScene: d.lastScene })} />
+    <ChartCard id="V20" title="When people quit this module early, where are they?" subtitle={`${subtitle} · module state “quit early”`} n={rows.reduce((s, r) => s + r.n, 0)}
+      table={{ columns, rows, rowKey: (r) => r.lastScene }} legend={<Swatch color="var(--serious)" icon="⏏" label="quit early" />}>
+      <PlotFigure<DropRow> render={render} label="Last scene of sessions that quit the module early" onPick={(d) => go('/sessions', { module, state: 'left', lastScene: d.lastScene })} />
     </ChartCard>
   );
 }

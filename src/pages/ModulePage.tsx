@@ -16,6 +16,7 @@ import { tableCsv, type CsvColumn } from '../export/tableCsv.ts';
 import { moduleDef, STUDY_MODULES, type ModuleId, type QuestionSummary, type SceneSummary } from '../model/index.ts';
 import { questionLabel } from '../model/visuals.ts';
 import { useAnalysis } from '../state/AnalysisContext.ts';
+import { TERMS } from '../lib/terms.ts';
 import { describeFilters, useLinkTo } from '../state/url.ts';
 import styles from './ModulePage.module.css';
 
@@ -56,8 +57,8 @@ export function ModulePage() {
   const def = moduleDef(a.config, module);
   const smallN = a.config.smallN;
   const sub = `${module} · ${describeFilters(a.filters)}`;
-  const stat = (label: string, value: string, n?: number) => (
-    <div className={ui.stat} title={n !== undefined && n < smallN ? `small n (${n})` : undefined}>
+  const stat = (label: string, value: string, n?: number, def?: string) => (
+    <div className={ui.stat} title={[def, n !== undefined && n < smallN ? `small n (${n})` : null].filter(Boolean).join('\n') || undefined}>
       <div className={ui.statLabel}>{label}{n !== undefined ? ` · n ${n}` : ''}</div>
       <div className={`${ui.statValue} ${n !== undefined && n < smallN ? ui.smallN : ''}`}>{value}</div>
     </div>
@@ -71,7 +72,8 @@ export function ModulePage() {
     { key: 'completion', label: 'Completed', value: (r) => r.completionPct, bar: (r) => r.completionPct, render: (r) => `${fmtPct(r.completionPct)} (${r.completedSessions})`, num: true, small: (r) => r.sessions < smallN },
     { key: 'median', label: 'Median time', value: (r) => r.durationSec?.median, render: (r) => fmtSecAsMin(r.durationSec?.median), num: true },
     { key: 'replay', label: 'Replayed', value: (r) => r.replaySessionsPct, render: (r) => fmtPct(r.replaySessionsPct), num: true },
-    { key: 'entry', label: 'Entry types', csv: (r) => Object.entries(r.entryCounts).map(([k, n]) => `${k} ${n}`).join('; '), render: (r) => Object.entries(r.entryCounts).map(([k, n]) => `${k.replace(/_/g, ' ')} ${n}`).join(' · ') || '–' },
+    // How a scene was entered (next scene, menu, debug jump) is developer information: only with Show dev trials on.
+    ...(!a.filters.dev ? [] : [{ key: 'entry', label: 'Entry types', csv: (r) => Object.entries(r.entryCounts).map(([k, n]) => `${k} ${n}`).join('; '), render: (r) => Object.entries(r.entryCounts).map(([k, n]) => `${k.replace(/_/g, ' ')} ${n}`).join(' · ') || '–' } satisfies Column<SceneSummary>]),
   ];
 
   return (
@@ -91,10 +93,10 @@ export function ModulePage() {
         {stat('Median active time', fmtSecAsMin(s.activeSec?.median), s.activeSec?.n ?? 0)}
         {stat('Mean pre', fmtPct(s.prePct?.mean), s.prePct?.n ?? 0)}
         {stat('Mean post', fmtPct(s.postPct?.mean), s.postPct?.n ?? 0)}
-        {stat('Mean Δ (paired)', fmtPts(s.meanDeltaPct), s.pairedN)}
-        {stat('Mean gain g', fmtGain(s.meanGain), s.pairedN)}
+        {stat(TERMS.improvement.label, fmtPts(s.meanDeltaPct), s.pairedN, TERMS.improvement.def)}
+        {stat(TERMS.gain.label, fmtGain(s.meanGain), s.pairedN, TERMS.gain.def)}
         {stat('Sessions with a replay', fmtPct(s.replaySessionsPct), s.started)}
-        {stat('Left the module', String(s.dropOff.reduce((t, d) => t + d.n, 0)))}
+        {stat('Quit early', String(s.dropOff.reduce((t, d) => t + d.n, 0)))}
       </div>
 
       <div className={ui.grid}>
