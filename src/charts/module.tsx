@@ -81,7 +81,9 @@ export function PairedPrePost({ sessions, module, subtitle, smallN }: { sessions
       table={{ columns, rows, rowKey: (r) => r.runId }}
       legend={<>
         <Swatch line color="var(--neutral-ink)" label="one session" /><Swatch line color="var(--phase-post)" label="mean" />
-        <Swatch color="var(--div-neg)" label="g < 0" /><Swatch color="var(--div-mid)" label="g ≈ 0" /><Swatch color="var(--div-pos)" label="g > 0" />
+        <span title={TERMS.gain.def} className={ui.legendGroup}>
+          <Swatch color="var(--div-neg)" label="Got worse" /><Swatch color="var(--div-mid)" label="No change" /><Swatch color="var(--div-pos)" label="Improved" />
+        </span>
       </>}
     >
       <div className={styles.twoUp}>

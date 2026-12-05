@@ -55,6 +55,8 @@
 .segmentedSwitch .switchMark { background: var(--surface-2); z-index: 0; border-radius: 0; }
 
 .legend { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 12px; color: var(--text-2); margin: 0 0 8px; }
+/* Legend items that share one definition (hover the group for it). */
+.legendGroup { display: inline-flex; flex-wrap: wrap; gap: 6px 16px; cursor: help; }
 .swatchItem { display: inline-flex; align-items: center; gap: 6px; }
 .swatch { width: 12px; height: 12px; border-radius: 3px; display: inline-block; }
 .swatchLine { width: 14px; height: 2px; border-radius: 1px; display: inline-block; }
