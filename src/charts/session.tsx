@@ -6,6 +6,7 @@ import type { Column } from '../components/DataTable.tsx';
 import { useHoverTip } from '../components/HoverTip.tsx';
 import { useFilterKey, useRowsIn } from '../components/useTableMotion.ts';
 import { clip, fmtClock, fmtMin, fmtPct, phaseTag } from '../lib/format.ts';
+import { rowsIn } from '../lib/motion.ts';
 import type { QuestionSummary, Session } from '../model/index.ts';
 import { answerGrid, timelineBars, type AnswerGridRow, type TimelineBar } from '../model/visuals.ts';
 import styles from './charts.module.css';
@@ -138,10 +139,19 @@ export function AnswerGrid({ session, cohort, smallN }: { session: Session; coho
   const body = useRef<HTMLTableSectionElement>(null);
   // Rows fade in and the "everyone" bars grow on first show (lib/motion.ts); filter changes re-run the rows only.
   useRowsIn(body, 'tr[data-row]', useFilterKey(), { bars: true });
+  // In-module values (REBA scores and the like, mostly ungraded) sit behind one closed row per module, so the graded
+  // pre- and post-test questions stay in view. Opening it fades its rows in.
+  const [open, setOpen] = useState<ReadonlySet<string>>(() => new Set());
+  const toggle = (m: string) => {
+    const opening = !open.has(m);
+    setOpen((s) => { const n = new Set(s); if (opening) n.add(m); else n.delete(m); return n; });
+    if (opening) requestAnimationFrame(() => rowsIn([...(body.current?.querySelectorAll(`tr[data-inmodule="${m}"]`) ?? [])], { bars: true }));
+  };
   const columns: Column<AnswerGridRow>[] = [
     { key: 'module', label: 'Module', value: (r) => r.module },
     { key: 'phase', label: 'Phase', value: (r) => phaseTag(r.phase) },
     { key: 'q', label: 'Question', value: (r) => r.label },
+    { key: 'id', label: 'Question id', value: (r) => r.questionId },
     { key: 'result', label: 'Result', value: (r) => RESULT[r.result].label },
     { key: 'choice', label: 'Their choice', value: (r) => r.choiceLabel },
     { key: 'correct', label: 'Correct choice', value: (r) => r.correctLabel },
@@ -165,13 +175,28 @@ export function AnswerGrid({ session, cohort, smallN }: { session: Session; coho
           {rows.map((r, i) => {
             const res = RESULT[r.result];
             const head = i === 0 || rows[i - 1].module !== r.module ? <tr className={styles.moduleHead}><td colSpan={5}>{r.module}</td></tr> : null;
+            const inModule = r.phase === 'in_module';
+            const firstInModule = inModule && (i === 0 || rows[i - 1].module !== r.module || rows[i - 1].phase !== 'in_module');
+            const count = firstInModule ? rows.filter((x) => x.module === r.module && x.phase === 'in_module').length : 0;
+            const isOpen = open.has(r.module);
+            const disclosure = firstInModule ? (
+              <tr className={styles.inModuleToggle}>
+                <td colSpan={5}>
+                  <button type="button" aria-expanded={isOpen} onClick={() => toggle(r.module)}>
+                    <span className={styles.chevron} aria-hidden="true">▸</span> In-module scores ({count})
+                  </button>
+                </td>
+              </tr>
+            ) : null;
+            if (inModule && !isOpen) return <Fragment key={r.questionId}>{head}{disclosure}</Fragment>;
             const text = `${r.label}\n${res.icon} ${res.label}${r.choiceLabel ? ` · picked “${r.choiceLabel}”` : ''}`
               + `${r.correctLabel ? `\ncorrect: “${r.correctLabel}”` : ''}\neveryone: ${fmtPct(r.cohortPct)} correct (n ${r.cohortN})${r.cohortN < smallN ? ' · small n' : ''}`;
             const small = r.cohortN < smallN;
             return (
               <Fragment key={r.questionId}>
                 {head}
-                <tr data-row={r.questionId} tabIndex={0} aria-label={text} {...bind(text)}>
+                {disclosure}
+                <tr data-row={r.questionId} data-inmodule={inModule ? r.module : undefined} tabIndex={0} aria-label={text} {...bind(text)}>
                   <td className={`${styles.result} ${res.cls}`}><span aria-hidden="true">{res.icon}</span></td>
                   <td><span className={ui.tag}>{phaseTag(r.phase)}</span> {clip(r.label, 80)}</td>
                   <td>{r.choiceLabel ? clip(r.choiceLabel, 40) : '–'}</td>
@@ -184,7 +209,7 @@ export function AnswerGrid({ session, cohort, smallN }: { session: Session; coho
                       </div>
                     ) : <span className="tabular" style={{ color: 'var(--text-2)' }}>ungraded</span>}
                   </td>
-                  <td className={styles.pct} style={{ color: small ? 'var(--small-n)' : undefined }}>{fmtPct(r.cohortPct)} <span style={{ color: 'var(--text-2)' }}>n {r.cohortN}</span></td>
+                  <td className={styles.pct} style={{ color: small ? 'var(--small-n)' : undefined }}>{r.cohortPct !== null ? `${fmtPct(r.cohortPct)} · ` : ''}<span style={{ color: 'var(--text-2)' }}>n = {r.cohortN}</span></td>
                 </tr>
               </Fragment>
             );

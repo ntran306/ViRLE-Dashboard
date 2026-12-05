@@ -73,7 +73,6 @@ export function SessionDetailPage() {
         <Stat label="Pauses" value={`${s.pauseCount} · ${fmtSecAsMin(s.pausedTotalSec)}`} />
         <Stat label="Scene visits" value={String(s.sceneVisits.length)} />
         <Stat label="Replays" value={String(s.sceneVisits.filter((v) => v.sceneAttempt > 1).length)} />
-        <Stat label="Run row" value={s.orphan ? 'missing (orphan)' : 'present'} />
       </div>
       {warnings.length ? (
         <div className={`${ui.notice} ${styles.warnings}`}>

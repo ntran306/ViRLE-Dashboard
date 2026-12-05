@@ -32,12 +32,14 @@ export function SessionsPage() {
     { key: 'status', label: 'Status', value: (s) => s.status, render: (s) => <StatusBadge status={s.status} endReason={s.endReason} /> },
     ...STUDY_MODULES.map((m): Column<Session> => ({
       key: m, label: m, value: (s) => STATE_RANK[s.modules[m]?.state ?? 'not_started'],
-      render: (s) => <ModuleChip module={m} state={s.modules[m]?.state ?? 'not_started'} />,
+      render: (s) => <ModuleChip module={m} state={s.modules[m]?.state ?? 'not_started'} iconOnly />,
     })),
     { key: 'visits', label: 'Scene visits', value: (s) => s.sceneVisits.length, num: true },
     { key: 'replays', label: 'Replays', value: replays, num: true },
-    { key: 'env', label: 'Env', value: (s) => s.environment },
-    { key: 'run', label: 'Run', value: (s) => s.runId, render: (s) => <span className={ui.mono}>{s.runId}{s.orphan ? ' (orphan)' : ''}</span> },
+    // Env only when the shown rows differ (in the study view every session is a headset session).
+    ...(new Set(rows.map((s) => s.environment)).size > 1 ? [{ key: 'env', label: 'Env', value: (s: Session) => s.environment }] : []),
+    // Run id: muted, monospace, last: for looking a session up, not for reading.
+    { key: 'run', label: 'Run id', value: (s) => s.runId, render: (s) => <span className={ui.mono}>{s.runId}{s.orphan ? ' (orphan)' : ''}</span> },
   ];
   if (a.filters.dev) {
     columns.splice(4, 0, {

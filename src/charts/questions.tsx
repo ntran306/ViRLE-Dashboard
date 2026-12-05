@@ -16,6 +16,8 @@ import styles from './charts.module.css';
 // ---- V8 ------------------------------------------------------------------------------------------------------------
 
 const ROW = 30;
+/** Bar colour by phase: the validated pre/post pair (as on "Did people learn"), in-module between them; grey = small n. */
+const PHASE_FILL: Record<string, string> = { pre: 'var(--phase-pre)', in_module: 'var(--seq-400)', post: 'var(--phase-post)' };
 
 function AccuracyPlot({ rows, selected, onSelect, smallN }: { rows: AccuracyRow[]; selected: string | null; onSelect: (id: string) => void; smallN: number }) {
   const render = useCallback((width: number) => {
@@ -28,7 +30,9 @@ function AccuracyPlot({ rows, selected, onSelect, smallN }: { rows: AccuracyRow[
         fifty('x'),
         Plot.barX(rows, {
           y: 'questionId', x: 'correctPct', rx2: 4,
-          fill: (d: AccuracyRow) => (d.smallN ? SMALL_N : d.questionId === selected ? 'var(--seq-650)' : 'var(--seq-450)'),
+          fill: (d: AccuracyRow) => (d.smallN ? SMALL_N : PHASE_FILL[d.phase] ?? 'var(--seq-450)'),
+          // The picked question (its choices are shown below) is outlined, not recoloured: colour stays the phase.
+          stroke: (d: AccuracyRow) => (d.questionId === selected ? 'var(--text)' : 'none'), strokeWidth: 2,
         }),
         Plot.ruleX([0], { stroke: 'var(--axis)' }),
         Plot.text(rows, {
@@ -59,6 +63,7 @@ export function QuestionAccuracy({ questions, smallN, subtitle, order, onOrder, 
     { key: 'module', label: 'Module', value: (r) => r.module },
     { key: 'phase', label: 'Phase', value: (r) => phaseTag(r.phase) },
     { key: 'q', label: 'Question', value: (r) => r.label },
+    { key: 'id', label: 'Question id', value: (r) => r.questionId },
     { key: 'pct', label: '% correct', value: (r) => r.correctPct, render: (r) => fmtPct(r.correctPct), num: true, small: (r) => r.smallN },
     { key: 'n', label: 'n', value: (r) => r.n, num: true, small: (r) => r.smallN },
   ];
@@ -66,6 +71,12 @@ export function QuestionAccuracy({ questions, smallN, subtitle, order, onOrder, 
     <ChartCard
       id="V8" wide title="Which questions do people get wrong most?" subtitle={subtitle} n={rows.reduce((s, r) => s + r.n, 0)}
       table={{ columns, rows, rowKey: (r) => r.questionId }}
+      legend={<>
+        <Swatch color="var(--phase-pre)" label="pre-test" />
+        {rows.some((r) => r.phase === 'in_module' && !r.smallN) ? <Swatch color="var(--seq-400)" label="in-module" /> : null}
+        <Swatch color="var(--phase-post)" label="post-test" />
+        {rows.some((r) => r.smallN) ? <Swatch color={SMALL_N} label={`small n (< ${smallN})`} /> : null}
+      </>}
       controls={(
         <Switcher
           variant="segmented" label="Order" active={order} onPick={(k) => onOrder(k === 'all' ? 'all' : 'group')}
@@ -207,8 +218,8 @@ export function PairSlope({ pairs, questions, unpaired, differentTopic = [], sma
         Plot.tip(points, Plot.pointer({
           x: 'side', y: 'pct', ...TIP,
           title: (d: SlopePoint) => `${pairName(d.pair)} · Δ ${fmtPts(d.pair.deltaPts)}\n`
-            + `PRE ${fmtPct(d.pair.prePct)} (n ${d.pair.nPre}): ${clip(text.get(d.pair.preId) ?? d.pair.preId, 70)}\n`
-            + `POST ${fmtPct(d.pair.postPct)} (n ${d.pair.nPost}): ${clip(text.get(d.pair.postId) ?? d.pair.postId, 70)}${d.small ? '\nsmall n' : ''}`,
+            + `Pre-test ${fmtPct(d.pair.prePct)} (n ${d.pair.nPre}): ${clip(text.get(d.pair.preId) ?? d.pair.preId, 70)}\n`
+            + `Post-test ${fmtPct(d.pair.postPct)} (n ${d.pair.nPost}): ${clip(text.get(d.pair.postId) ?? d.pair.postId, 70)}${d.small ? '\nsmall n' : ''}`,
         })),
       ],
     });
