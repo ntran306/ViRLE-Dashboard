@@ -127,7 +127,7 @@ const ALL: Step[] = [...M0, ...M1, ...M2, ...M3, ...M4_OLD];
 describe('B4: session status from modules', () => {
   it('rule 2: every module M0–M4 complete → completed, even when the headset says quit_early (+ W_STATUS_MISMATCH)', () => {
     const { get, warnings } = sessions(run('full', ALL, { status: 'quit_early', extra: { endReason: 'app_closed' } }));
-    expect(get('full')).toMatchObject({ status: 'completed', recordedStatus: 'quit_early', activityStatus: 'quit_early' });
+    expect(get('full')).toMatchObject({ status: 'completed', recordedStatus: 'quit_early' });
     expect(warnings.filter((w) => w.code === 'W_STATUS_MISMATCH').map((w) => w.path)).toEqual(['runs/full']);
   });
   it('User13 shape: recorded completed, only M0, M3 post and M4 → quit_early + W_STATUS_MISMATCH', () => {
@@ -160,7 +160,7 @@ describe('B4: session status from modules', () => {
   it('rule 5: no activity, headset not in_progress → quit_early; an orphan stays unknown', () => {
     const { get } = sessions(run('q', M0, { status: 'quit_early' }), run('o', [['M1 - Start', 'M1']], { noRunRow: true }));
     expect(get('q').status).toBe('quit_early');
-    expect(get('o')).toMatchObject({ status: 'unknown', activityStatus: 'unknown' });
+    expect(get('o')).toMatchObject({ status: 'unknown' });
     expect(get('o').recordedStatus).toBeUndefined();
   });
   it('rule 1: a status override wins; module states stay as computed', () => {

@@ -505,7 +505,6 @@ function buildSession(runId: string, run: RunRow | undefined, rows: SceneVisit[]
     ...(run?.endReason ? { endReason: run.endReason } : {}),
     orphan: !run,
     ...(run ? { recordedStatus: run.rawStatus } : {}),
-    activityStatus: activity,
     ...(lastActivityMs !== undefined ? { lastActivityMs } : {}),
     ...(m4Visits && modules.M4?.version ? { m4Version: modules.M4.version } : {}),
     ...(m4Visits ? { m4Branch: m4Branch(m4Visits) } : {}),

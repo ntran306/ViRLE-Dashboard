@@ -69,8 +69,6 @@ export interface Session {
   status: SessionStatus; endReason?: string; orphan: boolean;   // orphan = no runs/<runId> row
   /** The headset's own run `status` ("recorded"); absent for an orphan. */
   recordedStatus?: RawStatus;
-  /** B4 rules 3–5 alone (the status when not every module is complete); kept so an override of module states can redo rule 2. */
-  activityStatus: SessionStatus;
   /** max(run lastHeartbeatAtMs, run lastActivityAtMs, newest scene activity), epoch ms. */
   lastActivityMs?: number;
   /** M4 layout and branch (B3); absent when the session never reached M4. */
