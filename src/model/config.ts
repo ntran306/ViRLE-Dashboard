@@ -35,7 +35,6 @@ export function parseConfig(json: unknown): ModulesConfig {
     itemAnalysisMinN: numOr(json.itemAnalysisMinN, 10),
     studyTargetSessions: typeof json.studyTargetSessions === 'number' ? json.studyTargetSessions : null,
     questionPairs,
-    pairRequiresSameTopic: json.pairRequiresSameTopic === true,
     studyFilter: parseStudyFilter(json.studyFilter),
     questionText: isObj(json.questionText)
       ? Object.fromEntries(Object.entries(json.questionText).filter((e): e is [string, string] => typeof e[1] === 'string' && e[1].trim() !== ''))

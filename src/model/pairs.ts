@@ -24,12 +24,11 @@ const natural = new Intl.Collator('en', { numeric: true }).compare;
 
 /**
  * Pairs pre and post questions. Explicit `config.questionPairs` win (when both ids occur); the rest are
- * auto-paired inside one module by id pattern, only when exactly one pre and one post share a pairKey.
- * With `config.pairRequiresSameTopic`, an auto pair whose topics differ (`m2_pre1_a` vs `m2_post1_b`) goes to
- * `differentTopic` instead: not compared, and not reported as unpaired either.
+ * auto-paired inside one module by number (pre #N ↔ post #N), when exactly one pre and one post share a pairKey.
+ * The questions are parallel by design, so the topic after the number (`m2_pre1_a` vs `m2_post1_b`) may differ.
  * `unpaired` = every pre/post question left without a partner.
  */
-export function pairQuestions(questions: QuestionMeta[], config: ModulesConfig): { pairs: QuestionPair[]; unpaired: QuestionMeta[]; differentTopic: QuestionPair[] } {
+export function pairQuestions(questions: QuestionMeta[], config: ModulesConfig): { pairs: QuestionPair[]; unpaired: QuestionMeta[] } {
   const byId = new Map<string, QuestionMeta>();
   for (const q of questions) if ((q.phase === 'pre' || q.phase === 'post') && !byId.has(q.questionId)) byId.set(q.questionId, q);
 
@@ -55,21 +54,17 @@ export function pairQuestions(questions: QuestionMeta[], config: ModulesConfig):
     if (!g) groups.set(gk, (g = { module: q.module, pairKey: k.pairKey, pre: [], post: [] }));
     g[k.side].push(q.questionId);
   }
-  const differentTopic: QuestionPair[] = [];
   for (const g of groups.values()) {
     if (g.pre.length !== 1 || g.post.length !== 1) continue;
-    const pair = { module: g.module, pairKey: g.pairKey, preId: g.pre[0], postId: g.post[0] };
-    const sameTopic = autoPairTopic(pair.preId) === autoPairTopic(pair.postId);
-    (config.pairRequiresSameTopic && !sameTopic ? differentTopic : pairs).push(pair);
+    pairs.push({ module: g.module, pairKey: g.pairKey, preId: g.pre[0], postId: g.post[0] });
     used.add(g.pre[0]);
     used.add(g.post[0]);
   }
 
   const byKey = (a: QuestionPair, b: QuestionPair) => moduleRank(a.module) - moduleRank(b.module) || natural(a.pairKey, b.pairKey);
   pairs.sort(byKey);
-  differentTopic.sort(byKey);
   const unpaired = [...byId.values()]
     .filter((q) => !used.has(q.questionId))
     .sort((a, b) => moduleRank(a.module) - moduleRank(b.module) || natural(a.questionId, b.questionId));
-  return { pairs, unpaired, differentTopic };
+  return { pairs, unpaired };
 }

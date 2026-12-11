@@ -12,29 +12,32 @@ const QS: QuestionMeta[] = [
   q('pre2_mandatory_use', 'M4', 'pre'),
 ];
 
-describe('pairRequiresSameTopic', () => {
+describe('pairing by number', () => {
   it('autoPairTopic is the id after pre<n>_ / post<n>_', () => {
     expect(autoPairTopic('m2_pre1_lower_back_sensor')).toBe('lower_back_sensor');
     expect(autoPairTopic('post1_legal_compliance')).toBe('legal_compliance');
     expect(autoPairTopic('m1_reba_trunk')).toBeNull();
   });
-  it('on: only same-topic pairs are compared; the rest are listed, not reported as unpaired', () => {
+  it('pre #N pairs with post #N in the same module whatever the topics; a question without a partner is unpaired', () => {
     const r = pairQuestions(QS, defaultConfig);
-    expect(r.pairs.map((p) => p.preId)).toEqual(['m2_pre3_multi_sensor_suite']);
-    expect(r.differentTopic.map((p) => `${p.module}:${p.preId}→${p.postId}`)).toEqual([
-      'M2:m2_pre1_lower_back_sensor→m2_post1_emg_sensor_placement', 'M4:pre1_data_privacy→post1_legal_compliance',
+    expect(r.pairs.map((p) => `${p.module}:${p.preId}→${p.postId}`)).toEqual([
+      'M2:m2_pre1_lower_back_sensor→m2_post1_emg_sensor_placement', 'M2:m2_pre3_multi_sensor_suite→m2_post3_multi_sensor_suite',
+      'M4:pre1_data_privacy→post1_legal_compliance',
     ]);
     expect(r.unpaired.map((x) => x.questionId)).toEqual(['pre2_mandatory_use']);
   });
-  it('off: the old behaviour pairs by number alone', () => {
-    const r = pairQuestions(QS, { ...defaultConfig, pairRequiresSameTopic: false });
-    expect(r.pairs).toHaveLength(3);
-    expect(r.differentTopic).toEqual([]);
+  it('the same number in another module is not a pair', () => {
+    const r = pairQuestions([q('m1_pre1_a', 'M1', 'pre'), q('m2_post1_a', 'M2', 'post')], defaultConfig);
+    expect(r.pairs).toEqual([]);
+    expect(r.unpaired).toHaveLength(2);
   });
-  it('an explicit config pair is compared even when the topics differ', () => {
-    const cfg: ModulesConfig = { ...defaultConfig, questionPairs: [{ module: 'M2', pre: 'm2_pre1_lower_back_sensor', post: 'm2_post1_emg_sensor_placement' }] };
+  it('an explicit config pair overrides the pairing by number', () => {
+    const cfg: ModulesConfig = { ...defaultConfig, questionPairs: [{ module: 'M2', pre: 'm2_pre1_lower_back_sensor', post: 'm2_post3_multi_sensor_suite' }] };
     const r = pairQuestions(QS, cfg);
-    expect(r.pairs.map((p) => p.preId)).toEqual(['m2_pre1_lower_back_sensor', 'm2_pre3_multi_sensor_suite']);
-    expect(r.differentTopic.map((p) => p.preId)).toEqual(['pre1_data_privacy']);
+    expect(r.pairs.map((p) => `${p.preId}→${p.postId}`)).toEqual(['m2_pre1_lower_back_sensor→m2_post3_multi_sensor_suite', 'pre1_data_privacy→post1_legal_compliance']);
+    expect(r.unpaired.map((x) => x.questionId)).toEqual(['m2_post1_emg_sensor_placement', 'm2_pre3_multi_sensor_suite', 'pre2_mandatory_use']);
+  });
+  it('modules.json has no topic rule', () => {
+    expect('pairRequiresSameTopic' in defaultConfig).toBe(false);
   });
 });

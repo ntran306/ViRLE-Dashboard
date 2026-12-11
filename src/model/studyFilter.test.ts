@@ -66,7 +66,6 @@ describe('classifySession', () => {
 describe('studyFilter config', () => {
   it('modules.json carries the rule', () => {
     expect(defaultConfig.studyFilter).toEqual(RULE);
-    expect(defaultConfig.pairRequiresSameTopic).toBe(true);
   });
   it('absent or malformed → no rule / safe defaults', () => {
     expect(parseStudyFilter(undefined)).toBeNull();
@@ -74,7 +73,6 @@ describe('studyFilter config', () => {
       .toEqual({ environments: [], startedOnOrAfter: null, minParticipantNumber: null, excludeRunIds: [], includeRunIds: [] });
     const cfg = parseConfig({ modules: [] });
     expect(cfg.studyFilter).toBeNull();
-    expect(cfg.pairRequiresSameTopic).toBe(false);
   });
 });
 

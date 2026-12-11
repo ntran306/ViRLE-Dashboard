@@ -105,7 +105,7 @@ the dev server (`import.meta.env.DEV`), never by `vite build`. Don't commit, cop
 | Path | What |
 |---|---|
 | `src/model/` | Pure TypeScript (no React, no Firebase, no `any`): `types.ts`, `normalize.ts` (raw `virle` → sessions, effective status, module states, scores, warnings), `aggregate.ts` (overview, module/scene/question/task/metric summaries, question pairs, item stats, weekly accuracy, percentiles, normalized gain), `filters.ts`, `csv.ts`, `pairs.ts`, `config.ts`, `visuals.ts` (chart-ready rows), `subset.ts` (click-through session subsets). Shared by the app, the tests and a later Node job. |
-| `src/config/modules.json` | Scene lists per module (required / optional / untracked) and tunables (`staleAfterHours`, `smallN`, `itemAnalysisMinN`, `questionPairs`, `pairRequiresSameTopic`, `studyFilter`). Update by hand when ModuleMenuConfig changes in Unity. |
+| `src/config/modules.json` | Scene lists per module (required / optional / untracked) and tunables (`staleAfterHours`, `smallN`, `itemAnalysisMinN`, `questionPairs`, `studyFilter`). Update by hand when ModuleMenuConfig changes in Unity. |
 | `src/data/` | Data sources (`firebase`, `fixture`) and the React provider that normalizes each snapshot; `useData()` also reports the live connection and error kind. |
 | `src/export/` | Chart and table downloads: `snapshot.ts` (chart DOM → standalone SVG → 2× PNG, in the browser), `tableCsv.ts`, the Export all registry. File names and captions are pure helpers in `src/model/exportMeta.ts`. |
 | `src/flags/` | Study / dev-trial flags: `FlagsProvider` (live flags, writes through `src/data/flags.ts`), `FlagControl` (badge + Change label dialog), `FlagHistory`. |
@@ -186,9 +186,10 @@ that module's numbers; an override can't add a module the session never reached.
 `statusOriginal`, `statusOverride`, `statusSetBy`, `statusSetAtUtc`; `module_visits.csv` gains `stateOriginal`,
 `stateOverride`. Like Change label, Set status stays hidden while signed out and until the rules are published.
 
-With `pairRequiresSameTopic`, per-question pre→post pairs (V10) are compared only when the id after `pre<n>_` /
-`post<n>_` matches; the others are listed under the chart as "different topics, not compared" (an explicit
-`questionPairs` entry still compares them). Module-level pre % vs post % (V4, V14) use every graded pre/post question.
+Per-question pre→post pairs (V10) go by number in every module: pre #N ↔ post #N, whatever the topic after the
+number in the id (the questions are parallel by design; V10 labels a pair with both topics, e.g. "M2 Q1 · lower
+back sensor → emg sensor placement"). An explicit `questionPairs` entry overrides the pairing. Module-level pre %
+vs post % (V4, V14) use every graded pre/post question.
 
 ## Data warnings
 

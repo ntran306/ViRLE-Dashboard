@@ -9,7 +9,7 @@ import { PlotFigure } from '../components/PlotFigure.tsx';
 import { Switcher } from '../components/Switcher.tsx';
 import ui from '../components/ui.module.css';
 import { clip, fmtPct, fmtPts, phaseTag } from '../lib/format.ts';
-import { STUDY_MODULES, type ModuleId, type QuestionPair, type QuestionPairSummary, type QuestionSummary } from '../model/index.ts';
+import { autoPairTopic, STUDY_MODULES, type ModuleId, type QuestionPairSummary, type QuestionSummary } from '../model/index.ts';
 import { accuracyRows, choiceSegments, deltaClass, questionLabel, type AccuracyRow, type ChoiceSegment } from '../model/visuals.ts';
 import { useGo, useLinkTo } from '../state/url.ts';
 import { bandPadding, fifty, PCT_DOMAIN, pctFormat, pctTicks, Plot, plot, SMALL_N, TIP } from './plot.ts';
@@ -171,15 +171,20 @@ export function ChoiceBreakdown({ question, smallN, subtitle, compact }: { quest
 
 interface SlopePoint { pairKey: string; side: 'Pre' | 'Post'; pct: number; pair: QuestionPairSummary; small: boolean }
 
-/** "M2 pair 1": module + the pair's number (pairKey ends in the question number). */
-const pairName = (p: QuestionPairSummary): string => `${p.module} pair ${/\d+$/.exec(p.pairKey)?.[0] ?? p.pairKey}`;
+/** "M2 Q1": module + the pair's number (pairKey ends in the question number); short, for the end labels. */
+const pairName = (p: QuestionPairSummary): string => `${p.module} Q${/\d+$/.exec(p.pairKey)?.[0] ?? p.pairKey}`;
+const topic = (id: string): string => (autoPairTopic(id) ?? id).replace(/_/g, ' ');
+/** "M2 Q1 · lower back sensor → emg sensor placement": pairs go by number, so the two topics can differ; one topic
+ *  when they match. */
+const pairTitle = (p: QuestionPairSummary): string => {
+  const pre = topic(p.preId), post = topic(p.postId);
+  return `${pairName(p)} · ${pre === post ? pre : `${pre} → ${post}`}`;
+};
 
 const DELTA_STROKE = { up: 'var(--div-pos)', down: 'var(--div-neg)', flat: 'var(--neutral-ink)' } as const;
 
-export function PairSlope({ pairs, questions, unpaired, differentTopic = [], smallN, subtitle }: {
-  pairs: readonly QuestionPairSummary[]; questions: readonly QuestionSummary[]; unpaired: string[];
-  /** Same-number pre/post questions on different topics (pairRequiresSameTopic): listed, not compared. */
-  differentTopic?: readonly QuestionPair[]; smallN: number; subtitle: string;
+export function PairSlope({ pairs, questions, unpaired, smallN, subtitle }: {
+  pairs: readonly QuestionPairSummary[]; questions: readonly QuestionSummary[]; unpaired: string[]; smallN: number; subtitle: string;
 }) {
   const go = useGo();
   const text = useMemo(() => new Map(questions.map((q) => [q.questionId, questionLabel(q)])), [questions]);
@@ -219,7 +224,7 @@ export function PairSlope({ pairs, questions, unpaired, differentTopic = [], sma
         Plot.text(spaced('Post'), { x: 'side', y: 'pct', text: label, dx: 10, textAnchor: 'start', fill: 'var(--text)' }),
         Plot.tip(points, Plot.pointer({
           x: 'side', y: 'pct', ...TIP,
-          title: (d: SlopePoint) => `${pairName(d.pair)} · Δ ${fmtPts(d.pair.deltaPts)}\n`
+          title: (d: SlopePoint) => `${pairTitle(d.pair)} · Δ ${fmtPts(d.pair.deltaPts)}\n`
             + `Pre-test ${fmtPct(d.pair.prePct)} (n ${d.pair.nPre}): ${clip(text.get(d.pair.preId) ?? d.pair.preId, 70)}\n`
             + `Post-test ${fmtPct(d.pair.postPct)} (n ${d.pair.nPost}): ${clip(text.get(d.pair.postId) ?? d.pair.postId, 70)}${d.small ? '\nsmall n' : ''}`,
         })),
@@ -228,7 +233,7 @@ export function PairSlope({ pairs, questions, unpaired, differentTopic = [], sma
   }, [points, text]);
   const columns: Column<QuestionPairSummary>[] = [
     { key: 'module', label: 'Module', value: (r) => r.module },
-    { key: 'pair', label: 'Pair', value: (r) => pairName(r) },
+    { key: 'pair', label: 'Pair', value: (r) => pairTitle(r) },
     { key: 'ids', label: 'Questions', value: (r) => `${r.preId} → ${r.postId}` },
     { key: 'pre', label: 'Pre %', value: (r) => r.prePct, render: (r) => fmtPct(r.prePct), num: true, small: (r) => r.nPre < smallN },
     { key: 'post', label: 'Post %', value: (r) => r.postPct, render: (r) => fmtPct(r.postPct), num: true, small: (r) => r.nPost < smallN },
@@ -247,14 +252,6 @@ export function PairSlope({ pairs, questions, unpaired, differentTopic = [], sma
     >
       <PlotFigure<SlopePoint> draw="lines" render={render} label="Pre vs post percent correct per question pair" onPick={(d) => go(`/modules/${d.pair.module}`)} />
       <p className={ui.note}>Where end labels would overlap, only the top one is printed; hover a dot or use Table for every pair.</p>
-      {differentTopic.length ? (
-        <div className={ui.note}>
-          Different topics, not compared ({differentTopic.length}):
-          <ul style={{ margin: '4px 0 0', paddingLeft: 18 }}>
-            {differentTopic.map((p) => <li key={`${p.module}|${p.pairKey}`}><span className={ui.mono}>{p.module} {p.preId} ↔ {p.postId}</span></li>)}
-          </ul>
-        </div>
-      ) : null}
       {unpaired.length ? <p className={ui.note}>No partner: {unpaired.join(', ')}</p> : null}
     </ChartCard>
   );

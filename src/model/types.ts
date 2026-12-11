@@ -94,8 +94,6 @@ export interface ModulesConfig {
   itemAnalysisMinN: number;
   studyTargetSessions: number | null;
   questionPairs: QuestionPairConfig[];
-  /** Auto pairs only when the topic after `pre<n>_` / `post<n>_` matches; others are reported as `differentTopic`. Default false. */
-  pairRequiresSameTopic?: boolean;
   /** Which sessions count as study data (studyFilter.ts). Absent = every session is study data. */
   studyFilter?: StudyFilterConfig | null;
   /** Optional question text by question id, for questions whose answers carry none (modules.json `questionText`). */
