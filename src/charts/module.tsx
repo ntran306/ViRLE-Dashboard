@@ -112,14 +112,13 @@ export function SceneFunnel({ sessions, module, config, subtitle, smallN }: { se
       Plot.text(rows, { y: 'label', x: 'completedSessions', dx: 6, textAnchor: 'start', fill: 'var(--text)', text: (d: SceneFunnelRow) => `${d.completedSessions} / ${d.started}` }),
       Plot.tip(rows, Plot.pointerY({
         y: 'label', x: 'completedSessions', ...TIP,
-        title: (d: SceneFunnelRow) => `${d.label}${d.scenes.length > 1 ? ` (${d.scenes.join(', ')})` : ''}\n${d.completedSessions} of ${d.started} sessions completed it (${fmtPct(d.started ? (100 * d.completedSessions) / d.started : null)})${d.byHand ? `\n${d.byHand} of them: module set completed by hand` : ''}${d.started < smallN ? '\nsmall n' : ''}\nclick: those sessions`,
+        title: (d: SceneFunnelRow) => `${d.label}${d.scenes.length > 1 ? ` (${d.scenes.join(', ')})` : ''}\n${d.completedSessions} of ${d.started} sessions completed it (${fmtPct(d.started ? (100 * d.completedSessions) / d.started : null)})${d.started < smallN ? '\nsmall n' : ''}\nclick: those sessions`,
       })),
     ],
   }), [rows, module, smallN]);
   const columns: Column<SceneFunnelRow>[] = [
     { key: 'scene', label: 'Scene', value: (r) => r.label },
     { key: 'done', label: 'Completed', value: (r) => r.completedSessions, num: true },
-    ...(rows.some((r) => r.byHand) ? [{ key: 'hand', label: 'Of which set by hand', value: (r: SceneFunnelRow) => r.byHand, num: true }] : []),
     { key: 'started', label: 'Started module', value: (r) => r.started, num: true, small: (r) => r.started < smallN },
   ];
   return (

@@ -2,7 +2,6 @@
 // They narrow the already-filtered sessions further and live in the URL next to the global filters (§4.3).
 // Pure: no React, no Firebase.
 import { sessionAnswers } from './aggregate.ts';
-import { moduleReached } from './statusOverride.ts';
 import type { ModuleId, ModuleState, Session } from './types.ts';
 import { MODULE_IDS } from './types.ts';
 
@@ -46,7 +45,7 @@ export const isEmptySubset = (s: SessionSubset): boolean => SUBSET_KEYS.every((k
 export function matchesSubset(s: Session, sub: SessionSubset): boolean {
   const mv = sub.module ? s.modules[sub.module] : undefined;
   // module alone = started it; module + state = that state (not_started included).
-  if (sub.module && (sub.state ? (mv?.state ?? 'not_started') !== sub.state : !moduleReached(mv))) return false;
+  if (sub.module && (sub.state ? (mv?.state ?? 'not_started') !== sub.state : !mv)) return false;
   if (sub.lastScene && mv?.lastScene !== sub.lastScene) return false;
   const visits = sub.module ? mv?.scenes ?? [] : s.sceneVisits;
   if (sub.scene && !visits.some((v) => v.scene === sub.scene)) return false;

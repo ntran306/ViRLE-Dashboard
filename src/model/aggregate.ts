@@ -2,7 +2,6 @@
 import { moduleDef, trackedScenes } from './config.ts';
 import { ANSWER_PICK, pickAnswers, type AnswerPick } from './normalize.ts';
 import { pairQuestions, type QuestionMeta } from './pairs.ts';
-import { moduleReached } from './statusOverride.ts';
 import type { AnswerRec, ModuleId, ModulesConfig, ModuleVisit, Phase, Session } from './types.ts';
 import { MODULE_IDS, STUDY_MODULES } from './types.ts';
 
@@ -172,7 +171,7 @@ export function overviewStats(sessions: readonly Session[]): OverviewStats {
     sessionsPerDay: [...perDay].map(([day, n]) => ({ day, n })).sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0)),
     funnel: STUDY_MODULES.map((m) => ({
       module: m,
-      started: sessions.filter((s) => moduleReached(s.modules[m])).length,
+      started: sessions.filter((s) => s.modules[m]).length,
       completed: sessions.filter((s) => s.modules[m]?.completed).length,
     })),
   };
@@ -321,8 +320,7 @@ export function weeklyAccuracy(sessions: readonly Session[], pick: AnswerPick = 
 // ---- Module summary ----------------------------------------------------------------------------------------------
 
 export function moduleSummary(sessions: readonly Session[], module: ModuleId, config: ModulesConfig, pick: AnswerPick = ANSWER_PICK): ModuleSummary {
-  // A module set to "not started" by hand (status override) is left out, like one never reached.
-  const mvs: ModuleVisit[] = sessions.flatMap((s) => { const mv = s.modules[module]; return moduleReached(mv) ? [mv] : []; });
+  const mvs: ModuleVisit[] = sessions.flatMap((s) => { const mv = s.modules[module]; return mv ? [mv] : []; });
   const completed = mvs.filter((m) => m.completed);
   const paired = mvs.filter((m) => m.deltaPct !== null);
   const visits = mvs.flatMap((m) => m.scenes);

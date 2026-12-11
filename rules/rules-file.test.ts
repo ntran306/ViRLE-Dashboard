@@ -66,12 +66,16 @@ describe('database.rules.json', () => {
     const { '.write': _w, ...statusValidate } = status.$runId;
     const { '.write': _h, ...histValidate } = hist.$runId.$entryId;
     expect(histValidate).toEqual(statusValidate);
-    expect(Object.keys(statusValidate)).toEqual(['.validate', 'status', 'modules', 'by', 'atMs', 'note', 'cleared', '$other']);
+    // Overall session status only: there is no modules child, so $other denies any modules key.
+    expect(Object.keys(statusValidate)).toEqual(['.validate', 'status', 'by', 'atMs', 'note', 'cleared', '$other']);
     expect(statusValidate.$other).toEqual({ '.validate': false });
     // Same author / time / note checks as the flag record.
     const flag = (pub.rules.dashboardFlags as Record<string, Node>).$runId;
     for (const k of ['by', 'atMs', 'note', '$other']) expect(statusValidate[k]).toEqual(flag[k]);
-    expect(statusValidate.modules).toMatchObject({ '.validate': 'newData.hasChildren()' });
-    expect(Object.keys(statusValidate.modules as Node)).toEqual(['.validate', '$m']);
+    expect(statusValidate['.validate']).toContain(
+      "((newData.child('cleared').val() == true && !newData.hasChild('status')) || (newData.child('cleared').val() != true && newData.hasChild('status')))",
+    );
+    expect(JSON.stringify(status)).not.toContain('modules');
+    expect(JSON.stringify(hist)).not.toContain('modules');
   });
 });
