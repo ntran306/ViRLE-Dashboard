@@ -2,7 +2,8 @@
 // Pure: no React, no Firebase. Every function takes sessions that are already filtered (§4.3).
 import { dist, isoWeek, localDay, sessionAnswers, type Dist, type QuestionSummary } from './aggregate.ts';
 import { defaultConfig, moduleDef, requiredScenes, trackedScenes } from './config.ts';
-import type { ModuleId, ModulesConfig, ModuleState, Phase, Session, SessionStatus } from './types.ts';
+import { moduleReached } from './statusOverride.ts';
+import type { ModuleId, ModulesConfig, ModuleState, OverrideMark, Phase, Session, SessionStatus } from './types.ts';
 import { STUDY_MODULES } from './types.ts';
 
 const DAY_MS = 86_400_000;
@@ -69,16 +70,19 @@ export function weeklyKpis(sessions: readonly Session[], count = 8): { week: str
 /** Stack order bottom → top. Chosen so no two adjacent status colours fail the CVD / normal-vision checks. */
 export const DAY_STATUS_ORDER: readonly SessionStatus[] = ['completed', 'stale', 'in_progress', 'quit_early', 'unknown'];
 
-export interface DayStatusRow { day: string; status: SessionStatus; n: number; dayTotal: number }
+/** `byHand`: how many of the n have their status set by hand (status override). */
+export interface DayStatusRow { day: string; status: SessionStatus; n: number; dayTotal: number; byHand: number }
 
 /** One row per (local start day, status) with n > 0, days ascending, statuses in DAY_STATUS_ORDER. */
 export function sessionsPerDayByStatus(sessions: readonly Session[]): DayStatusRow[] {
   const days = new Map<string, Map<SessionStatus, number>>();
+  const byHand = new Map<string, number>();
   for (const s of sessions) {
     const d = localDay(s.startedMs);
     let m = days.get(d);
     if (!m) days.set(d, (m = new Map()));
     m.set(s.status, (m.get(s.status) ?? 0) + 1);
+    if (s.override?.statusOriginal !== undefined) byHand.set(`${d}|${s.status}`, (byHand.get(`${d}|${s.status}`) ?? 0) + 1);
   }
   const out: DayStatusRow[] = [];
   for (const day of [...days.keys()].sort()) {
@@ -86,7 +90,7 @@ export function sessionsPerDayByStatus(sessions: readonly Session[]): DayStatusR
     const dayTotal = [...m.values()].reduce((a, b) => a + b, 0);
     for (const status of DAY_STATUS_ORDER) {
       const n = m.get(status) ?? 0;
-      if (n > 0) out.push({ day, status, n, dayTotal });
+      if (n > 0) out.push({ day, status, n, dayTotal, byHand: byHand.get(`${day}|${status}`) ?? 0 });
     }
   }
   return out;
@@ -139,6 +143,8 @@ export function pairedModuleMeans(sessions: readonly Session[]): PairedModuleRow
 export interface MatrixCell {
   runId: string; participantId: string; startedMs: number; module: ModuleId; state: ModuleState;
   activeMin: number | null; prePct: number | null; postPct: number | null;
+  /** Set when the state was set by hand (status override); `stateOriginal` is what the data says. */
+  override?: OverrideMark & { stateOriginal: ModuleState };
 }
 
 /** One cell per (session, study module), sessions newest first. */
@@ -152,6 +158,7 @@ export function sessionMatrix(sessions: readonly Session[]): MatrixCell[] {
         state: mv?.state ?? 'not_started',
         activeMin: mv ? mv.activeSec / 60 : null,
         prePct: mv?.pre?.pct ?? null, postPct: mv?.post?.pct ?? null,
+        ...(mv?.override ? { override: { by: mv.override.by, atMs: mv.override.atMs, ...(mv.override.note ? { note: mv.override.note } : {}), stateOriginal: mv.override.stateOriginal } } : {}),
       };
     }));
 }
@@ -282,15 +289,20 @@ const fmtNum = (x: number): string => (Number.isInteger(x) ? String(x) : x.toFix
 export interface SceneFunnelRow {
   label: string;               // scene name, or "any trade" for M1's merged optional scenes
   scenes: string[];            // the config scenes behind the row
-  completedSessions: number;   // sessions with ≥ 1 completed visit to any of `scenes`
+  completedSessions: number;   // sessions with ≥ 1 completed visit to any of `scenes`, or the module set completed by hand
   started: number;             // sessions that started the module
+  byHand: number;              // of completedSessions, counted only because the module was set completed by hand
 }
 
-/** Required scenes in config order; optional scenes merged into one "any trade" row where the first optional one sits. */
+/**
+ * Required scenes in config order; optional scenes merged into one "any trade" row where the first optional one sits.
+ * A module set completed by hand (status override, e.g. M4 cut short on purpose) counts as having passed every row;
+ * one set to "not started" is left out.
+ */
 export function sceneFunnel(sessions: readonly Session[], module: ModuleId, config: ModulesConfig): SceneFunnelRow[] {
   const def = moduleDef(config, module);
   if (!def) return [];
-  const mvs = sessions.flatMap((s) => (s.modules[module] ? [s.modules[module]] : []));
+  const mvs = sessions.flatMap((s) => { const mv = s.modules[module]; return moduleReached(mv) ? [mv] : []; });
   const required = requiredScenes(def);
   const groups: { label: string; scenes: string[] }[] = [];
   let optionalAdded = false;
@@ -301,11 +313,11 @@ export function sceneFunnel(sessions: readonly Session[], module: ModuleId, conf
       optionalAdded = true;
     }
   }
-  return groups.map((g) => ({
-    ...g,
-    started: mvs.length,
-    completedSessions: mvs.filter((mv) => mv?.scenes.some((v) => g.scenes.includes(v.scene) && v.status === 'completed')).length,
-  }));
+  return groups.map((g) => {
+    const done = mvs.filter((mv) => mv.scenes.some((v) => g.scenes.includes(v.scene) && v.status === 'completed'));
+    const byHand = mvs.filter((mv) => mv.override && mv.state === 'completed' && !done.includes(mv)).length;
+    return { ...g, started: mvs.length, completedSessions: done.length + byHand, byHand };
+  });
 }
 
 // ---- V16 time per scene ------------------------------------------------------------------------------------------

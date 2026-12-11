@@ -42,7 +42,8 @@ describe('csv', () => {
       expect(lines.length, name).toBe(rows[name as keyof typeof rows].length + 1);
     }
     expect(files['sessions.csv'].split('\r\n')[0]).toBe(
-      'runId,participantId,environment,status,endReason,orphan,startedUtc,endedUtc,startedMs,endedMs,durationSec,pauseCount,pausedTotalSec,sceneVisits,lastScene,M0_state,M1_state,M2_state,M3_state,M4_state,devTrial,flaggedBy,flaggedAtUtc');
+      'runId,participantId,environment,status,endReason,orphan,startedUtc,endedUtc,startedMs,endedMs,durationSec,pauseCount,pausedTotalSec,sceneVisits,lastScene,M0_state,M1_state,M2_state,M3_state,M4_state,devTrial,flaggedBy,flaggedAtUtc,statusOriginal,statusOverride,statusSetBy,statusSetAtUtc');
+    expect(files['module_visits.csv'].split('\r\n')[0]).toMatch(/,lastScene,stateOriginal,stateOverride$/);
   });
   it('sessions.csv carries the label: devTrial in effect, flaggedBy / flaggedAtUtc only for manual flags', () => {
     const [s1, s2, s3] = cases;
