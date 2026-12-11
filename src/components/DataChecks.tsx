@@ -1,5 +1,6 @@
 // "Data checks" strip on the Overview (was the /health page, PLAN.md §5, §5a.7 V25): dev trials grouped by reason,
-// warnings by code, the warning list, stale and orphan sessions, data size and last update. All data, before filters.
+// warnings by code, the warning list, stale and orphan sessions, statuses set by hand (status overrides), data size
+// and last update. All data, before filters; statuses are the ones in effect (overrides applied).
 // Collapsed by default; `?checks=1` opens it (the old /health route redirects there). The body (tables, V25, data
 // size) is built only while open, so the strip costs the Overview's first paint nothing but four counts.
 import { ShieldCheck, TriangleAlert } from 'lucide-react';
@@ -9,7 +10,9 @@ import { bandPadding, Plot, plot, TIP } from '../charts/plot.ts';
 import { useData } from '../data/useData.ts';
 import { fmtBytes, fmtDateTime, fmtSecAsMin } from '../lib/format.ts';
 import type { DataWarning, Session } from '../model/index.ts';
+import { overriddenSessions, stateWord, statusWord } from '../model/statusOverride.ts';
 import { decisionLabel, reasonsText } from '../model/studyFilter.ts';
+import { STUDY_MODULES } from '../model/index.ts';
 import { useAnalysis } from '../state/AnalysisContext.ts';
 import { useLinkTo, useParam } from '../state/url.ts';
 import { ChartCard, Swatch } from './ChartCard.tsx';
@@ -41,11 +44,16 @@ export function DataChecks() {
   const a = useAnalysis();
   const [checks, setChecks] = useParam('checks');
   const open = checks === '1';
-  const { warnings, sessions } = a.dataset;
+  const { warnings } = a.dataset;
+  const sessions = a.allSessions;
   const stale = sessions.filter((s) => s.status === 'stale').length;
   const orphans = sessions.filter((s) => s.orphan).length;
   const clean = warnings.length + stale + orphans === 0;
-  const summary = [plural(warnings.length, 'warning'), plural(stale, 'stale session'), plural(orphans, 'orphan'), plural(a.devCount, 'dev trial')].join(' · ');
+  const overridden = overriddenSessions(sessions).length;
+  const summary = [
+    plural(warnings.length, 'warning'), plural(stale, 'stale session'), plural(orphans, 'orphan'), plural(a.devCount, 'dev trial'),
+    ...(overridden ? [`Overridden statuses: ${overridden.toLocaleString()}`] : []),
+  ].join(' · ');
   return (
     // Open state lives in the URL and React renders the body in the same commit, so the height transition has content.
     <details className={ui.strip} open={open}>
@@ -68,7 +76,9 @@ function ChecksBody() {
   const devRow = (s: Session) => dev.rowClass(s.runId);
   const data = useData();
   const to = useLinkTo();
-  const { warnings, sessions } = a.dataset;
+  const { warnings } = a.dataset;
+  const sessions = a.allSessions;
+  const overridden = useMemo(() => overriddenSessions(sessions), [sessions]);
   const counts: CodeRow[] = useMemo(() => {
     const m = new Map<string, number>();
     for (const w of warnings) m.set(w.code, (m.get(w.code) ?? 0) + 1);
@@ -113,9 +123,21 @@ function ChecksBody() {
     { key: 'run', label: 'Run', value: (s) => s.runId, render: (s) => <span className={ui.mono}>{s.runId}</span> },
     { key: 'start', label: 'Start', value: (s) => s.startedMs, render: (s) => fmtDateTime(s.startedMs) },
     { key: 'dur', label: 'Duration', value: (s) => s.durationSec, render: (s) => fmtSecAsMin(s.durationSec), num: true },
-    { key: 'status', label: 'Status', value: (s) => s.status, render: (s) => <StatusBadge status={s.status} endReason={s.endReason} /> },
+    { key: 'status', label: 'Status', value: (s) => s.status, render: (s) => <StatusBadge status={s.status} endReason={s.endReason} override={s.override} /> },
     { key: 'env', label: 'Env', value: (s) => s.environment },
     { key: 'last', label: 'Last scene', value: (s) => s.lastScene },
+  ];
+  const oCols: Column<Session>[] = [
+    sCols[0], sCols[1],
+    { key: 'status', label: 'Status in effect', value: (s) => s.status, render: (s) => <StatusBadge status={s.status} override={s.override} /> },
+    { key: 'recorded', label: 'Recorded as', value: (s) => statusWord(s.override?.statusOriginal ?? s.status) },
+    {
+      key: 'modules', label: 'Modules set by hand',
+      value: (s) => STUDY_MODULES.flatMap((m) => { const mv = s.modules[m]; return mv?.override ? [`${m} ${stateWord(mv.state)} (recorded ${stateWord(mv.override.stateOriginal)})`] : []; }).join(', '),
+    },
+    { key: 'by', label: 'Set by', value: (s) => s.override?.by ?? '' },
+    { key: 'at', label: 'On', value: (s) => s.override?.atMs, render: (s) => fmtDateTime(s.override?.atMs) },
+    { key: 'note', label: 'Note', value: (s) => s.override?.note ?? '' },
   ];
   const rule = a.config.studyFilter;
 
@@ -158,6 +180,9 @@ function ChecksBody() {
         ) : null}
         <h3 className={ui.subTitle}>Stale sessions (in progress, no activity for {a.config.staleAfterHours} h)</h3>
         <DataTable columns={sCols} rows={stale} rowKey={(s) => s.runId} rowClassName={devRow} caption="Stale sessions" download={{ id: 'stale', title: 'Stale sessions' }} empty="No stale sessions in the data." />
+        <h3 className={ui.subTitle}>Overridden statuses: {overridden.length}</h3>
+        <p className={ui.note}>Sessions whose status or module states were set by hand (Set status on the session page). Every count and export uses the value set by hand; the CSVs keep the recorded one too.</p>
+        <DataTable columns={oCols} rows={overridden} rowKey={(s) => s.runId} rowClassName={devRow} caption="Overridden statuses" download={{ id: 'overridden-statuses', title: 'Overridden statuses' }} empty="No status was set by hand." />
         <h3 className={ui.subTitle}>Orphan sessions (scene rows without a run row)</h3>
         <DataTable columns={sCols} rows={orphans} rowKey={(s) => s.runId} rowClassName={devRow} caption="Orphan sessions" download={{ id: 'orphans', title: 'Orphan sessions' }} empty="No orphan sessions in the data." />
         <p className={ui.note}>Plan §6.3: consider the incremental cache when the data passes 5 MB.</p>

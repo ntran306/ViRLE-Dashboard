@@ -6,9 +6,10 @@ import type { FlagRecord } from '../data/flagRecord.ts';
  * Flags to show: the server's, except runs with a write in flight keep their value from before the write. The SDK
  * applies a write locally at once and rolls it back if the server refuses, so without this a denied write would
  * flash the new label; with it, the label changes only once the server confirmed (PLAN.md §12: "don't change the
- * label" on errors). `pending` maps runId → flag before the write (null = there was none).
+ * label" on errors). `pending` maps runId → flag before the write (null = there was none). Status overrides
+ * (src/status/) use it the same way.
  */
-export function visibleFlags(server: ReadonlyMap<string, FlagRecord>, pending: ReadonlyMap<string, FlagRecord | null>): ReadonlyMap<string, FlagRecord> {
+export function visibleFlags<T = FlagRecord>(server: ReadonlyMap<string, T>, pending: ReadonlyMap<string, T | null>): ReadonlyMap<string, T> {
   if (!pending.size) return server;
   const out = new Map(server);
   for (const [runId, before] of pending) {
@@ -40,13 +41,22 @@ export interface EditContext {
  * | flags still loading                     | loading                              |
  * | firebase mode, connection not 'online'  | offline                              |
  */
-export function editBlocker(c: EditContext): string | null {
-  if (c.mode === 'firebase' && !c.email) return 'Sign in to change labels.';
-  if (c.status === 'error') return 'Flags could not be loaded, so labels can’t be changed.';
-  if (c.status !== 'ready') return 'Loading flags…';
-  if (c.mode === 'firebase' && c.connection !== 'online') return 'Offline: labels can be changed once the connection is back.';
+export function editBlocker(c: EditContext, words: BlockerWords = FLAG_WORDS): string | null {
+  if (c.mode === 'firebase' && !c.email) return words.signIn;
+  if (c.status === 'error') return words.failed;
+  if (c.status !== 'ready') return words.loading;
+  if (c.mode === 'firebase' && c.connection !== 'online') return words.offline;
   return null;
 }
+
+/** The text of each editBlocker reason, so the status control can reuse the same conditions. */
+export interface BlockerWords { signIn: string; failed: string; loading: string; offline: string }
+export const FLAG_WORDS: BlockerWords = {
+  signIn: 'Sign in to change labels.',
+  failed: 'Flags could not be loaded, so labels can’t be changed.',
+  loading: 'Loading flags…',
+  offline: 'Offline: labels can be changed once the connection is back.',
+};
 
 /** True when the database refused the read or write (RTDB errors carry code PERMISSION_DENIED). */
 export function isPermissionDenied(err: unknown): boolean {

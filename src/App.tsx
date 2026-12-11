@@ -4,6 +4,7 @@ import { Layout } from './components/Layout.tsx';
 import { DataProvider } from './data/DataProvider.tsx';
 import { KeepFiltersRedirect } from './components/KeepFiltersRedirect.tsx';
 import { FlagsProvider } from './flags/FlagsProvider.tsx';
+import { StatusProvider } from './status/StatusProvider.tsx';
 import { ModulePage } from './pages/ModulePage.tsx';
 import { OverviewPage } from './pages/OverviewPage.tsx';
 import { QuestionsPage } from './pages/QuestionsPage.tsx';
@@ -37,7 +38,9 @@ export default function App() {
   return (
     <DataProvider>
       <FlagsProvider>
-        <RouterProvider router={router} />
+        <StatusProvider>
+          <RouterProvider router={router} />
+        </StatusProvider>
       </FlagsProvider>
     </DataProvider>
   );

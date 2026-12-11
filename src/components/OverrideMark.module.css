@@ -1,0 +1,2 @@
+/* Status-override marker: quiet, inline with the text it marks. */
+.mark { display: inline-flex; align-items: center; color: var(--text-2); vertical-align: -2px; margin-left: 4px; cursor: help; }

@@ -6,6 +6,7 @@ import { Link, Outlet, useLocation, useNavigationType } from 'react-router';
 import { useData } from '../data/useData.ts';
 import { useFlags } from '../flags/FlagsContext.ts';
 import { routeSection } from '../lib/motionTiming.ts';
+import { useStatusOverrides } from '../status/StatusContext.ts';
 import { getAnalysis } from '../state/analysis.ts';
 import { AnalysisContext } from '../state/AnalysisContext.ts';
 import { useTheme } from '../state/theme.ts';
@@ -40,8 +41,9 @@ export function Layout() {
   const [filters] = useFilters();
   const [theme, cycleTheme] = useTheme();
   const { flags } = useFlags();
+  const { overrides } = useStatusOverrides();
   const dataset = data.phase === 'ready' ? data.dataset : null;
-  const analysis = useMemo(() => (dataset ? getAnalysis(dataset, filters, undefined, flags) : null), [dataset, filters, flags]);
+  const analysis = useMemo(() => (dataset ? getAnalysis(dataset, filters, undefined, flags, overrides) : null), [dataset, filters, flags, overrides]);
 
   return (
     <div className={styles.app}>

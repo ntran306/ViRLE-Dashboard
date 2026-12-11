@@ -19,6 +19,7 @@
 .cellProgress { background: var(--neutral-fill); color: var(--text); }
 .cellLeft { background: var(--state-left-fill); color: #191919; }
 .cellEmpty { border: 1px dashed var(--border); }
+.cellMarked { display: flex; justify-content: center; gap: 3px; }   /* state set by hand: icon + pen */
 
 /* V21 timeline */
 .gantt text { font-size: 12px; }

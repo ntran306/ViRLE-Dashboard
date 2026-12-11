@@ -12,11 +12,15 @@ import ui from '../components/ui.module.css';
 import { FlagControl } from '../flags/FlagControl.tsx';
 import { FlagHistory } from '../flags/FlagHistory.tsx';
 import { fmtDateTime, fmtPct, fmtPts, fmtSecAsMin, phaseTag } from '../lib/format.ts';
+import { StatusControl } from '../status/StatusControl.tsx';
+import { StatusHistory } from '../status/StatusHistory.tsx';
 import { MODULE_IDS, moduleDef, type AnswerRec, type MetricRec, type ModuleVisit, type SceneVisit, type TaskRec } from '../model/index.ts';
+import { stateWord } from '../model/statusOverride.ts';
 import { useAnalysis } from '../state/AnalysisContext.ts';
 import { useLinkTo } from '../state/url.ts';
 import styles from './SessionDetailPage.module.css';
 
+const COMPLETED_BY = { headset: 'marked complete by the headset', computed: 'all required scenes done', override: 'set completed by hand' } as const;
 const json = (v: unknown): string => (typeof v === 'string' ? v : JSON.stringify(v));
 const bool = (b: boolean | null): string => (b === null ? '–' : b ? '✓ yes' : '✗ no');
 /** The same yes / no in a table cell, with CircleCheck / CircleX in place of the text glyph. */
@@ -56,13 +60,19 @@ export function SessionDetailPage() {
       <div className={ui.pageHead}>
         <h1>What did {s.participantId} do in this session?</h1>
         <span className={ui.mono}>{s.runId}</span>
-        <StatusBadge status={s.status} endReason={s.endReason} />
+        {/* Status badge and the status-override control (src/status/). */}
+        <span className={styles.studyGroup}>
+          <StatusControl session={s} />
+        </span>
         {/* Study / dev-trial group: the badge and the flag control (src/flags/). */}
         <span className={styles.studyGroup}>
           <FlagControl runId={s.runId} participantId={s.participantId} decision={decision} config={a.config.studyFilter} />
         </span>
       </div>
-      <FlagHistory runId={s.runId} />
+      <div className={styles.histories}>
+        <StatusHistory runId={s.runId} />
+        <FlagHistory runId={s.runId} />
+      </div>
       {hidden ? (
         <p className={ui.note}>
           {!decision.included && !a.filters.dev ? 'This is a dev trial, hidden unless “Show dev trials” is on' : 'This session is hidden by the current filters'};
@@ -111,8 +121,9 @@ function ModuleSection({ mv }: { mv: ModuleVisit }) {
           <span className={ui.modDot} style={{ background: `var(--mod-${mv.module})` }} />
           <Link to={to(`/modules/${mv.module}`)} className={ui.textLink}>{mv.module}</Link> {def?.subtitle ?? ''}
         </h3>
-        <ModuleChip module={mv.module} state={mv.state} />
-        {mv.completedSource ? <span className={ui.meta}>({mv.completedSource === 'headset' ? 'marked complete by the headset' : 'all required scenes done'})</span> : null}
+        <ModuleChip module={mv.module} state={mv.state} override={mv.override} />
+        {mv.override ? <span className={ui.meta}>(set by hand; recorded as {stateWord(mv.override.stateOriginal)})</span>
+          : mv.completedSource ? <span className={ui.meta}>({COMPLETED_BY[mv.completedSource]})</span> : null}
       </header>
       <div className={styles.moduleFacts}>
         <span>Active <strong>{fmtSecAsMin(mv.activeSec)}</strong></span>
