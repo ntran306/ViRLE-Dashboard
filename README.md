@@ -46,44 +46,100 @@ be started by hand from the Actions tab (Run workflow).
 - `firebase.json` / `.firebaserc` (Firebase Hosting, project `virle-vr-database`) are kept but unused: GitHub Pages
   is the host.
 
-## Read-only, except labels and status overrides
+## Read-only, except the dashboard's own records
 
-The dashboard reads study data only: `onValue(ref(db, 'virle'))` and `.info/connected`. It writes only two things,
-each from one file, each as one multi-path `update()` of a current record plus a write-once history entry, never
-`virle/` and never a delete:
+The dashboard reads study data only: `onValue(ref(db, 'virle'))` and `.info/connected`. It writes only its own
+records, each feature from one file, each write one root `update()`, never `virle/` and never a delete:
 
-- a session label (below): `src/data/flags.ts` → `dashboardFlags/<runId>` + `dashboardFlagHistory/<runId>/<entryId>`;
-- a status override (below): `src/data/statusOverrides.ts` → `dashboardStatus/<runId>` +
-  `dashboardStatusHistory/<runId>/<entryId>`.
- The rules can't stop a buggy
-client from writing `virle/` (anyone may create rows there, which is how the headsets upload), so
-`src/data/readOnly.test.ts` scans `src/` and fails on:
+| Writer | Writes | Record |
+|---|---|---|
+| `src/data/flags.ts` | `dashboardFlags/<runId>` + write-once `dashboardFlagHistory/<runId>/<entryId>` | session label (below), optional exclusion `reason` |
+| `src/data/statusOverrides.ts` | `dashboardStatus/<runId>` + write-once `dashboardStatusHistory/<runId>/<entryId>` | status override (below) |
+| `src/data/notes.ts` | write-once `dashboard/notes/<runId>/<noteId>` | researcher note `{ text ≤ 1000, by, atMs }` (D2) |
+| `src/data/frozen.ts` | write-once `dashboard/frozen/<YYYY-MM-DD>_<pushId>` | frozen dataset `{ by, atMs, dashboardVersion, rulesVersion, rawSha256, analysisCsv }` (C5) |
+| `src/data/surveys.ts` | write-once `dashboard/surveys/<datasetId>`; `dashboard/surveyActive/<instrument>` + write-once `dashboard/surveyActiveHistory/<instrument>/<entryId>` | survey dataset and the one in use per instrument (D4) |
+
+The rules can't stop a buggy client from writing `virle/` (anyone may create rows there, which is how the headsets
+upload), so `src/data/readOnly.test.ts` scans `src/` and fails on:
 
 - any `firebase/database` write API (`set`, `update`, `push`, `remove`, `runTransaction`, `setWithPriority`,
-  `setPriority`, `onDisconnect`, `serverTimestamp`, `increment`) outside those two files; each may import only
-  `update`, `serverTimestamp` and `push`, call `push(ref)` only without a value, and call `update()` exactly once, on
-  the root, with the two paths from its own `flagPaths()` / `statusPaths()` (allowed prefixes: `dashboardFlags/`,
-  `dashboardFlagHistory/`, `dashboardStatus/`, `dashboardStatusHistory/`, each file only its own two);
+  `setPriority`, `onDisconnect`, `serverTimestamp`, `increment`) outside those five files; each may import only
+  `update`, `serverTimestamp` and `push`, call `push(ref)` only without a value, and call `update()` only on the root,
+  only in the listed shapes (flags, status, notes, frozen: one each; surveys: upload = dataset + pointer + history,
+  switch = pointer + history), with the paths from its own paths function (`flagPaths()`, `statusPaths()`,
+  `notePaths()`, `frozenPaths()`, `uploadPaths()` / `activePaths()`); allowed prefixes: `dashboardFlags/`,
+  `dashboardFlagHistory/`, `dashboardStatus/`, `dashboardStatusHistory/`, `dashboard/notes/`, `dashboard/frozen/`,
+  `dashboard/surveys/`, `dashboard/surveyActive/`, `dashboard/surveyActiveHistory/`, each file only its own;
 - a namespace or dynamic import of `firebase/database`, any other Firebase module (Firestore, Storage, compat, …),
   raw HTTP (`fetch`, XHR, `sendBeacon`, PUT/POST/PATCH/DELETE) or a database URL outside `src/firebaseConfig.ts`.
 
-`src/data/flags.test.ts` and `src/data/statusOverrides.test.ts` check the same writes at runtime with a mocked SDK.
+`src/data/flags.test.ts`, `statusOverrides.test.ts`, `notes.test.ts`, `frozen.test.ts` and `surveys.test.ts` check the
+same writes at runtime with a mocked SDK. The record shapes, limits and parsers of `dashboard/` are in
+`src/data/dashboardRecords.ts` (no Firebase import). Notes, freezing and surveys have no page yet: the writers, rules
+and model are in place for the UI to call.
+
+### Surveys (D4)
+
+`src/model/survey.ts` (pure) turns a survey export into what is stored. `parseSurveyCsv` (Papaparse 5.7.1, pinned)
+reads comma / semicolon / tab files; `profileColumns` types each column (number; category = ≤ 40 characters, ≤ 20
+distinct values, ≤ 4 words; text; empty; "n/a", "-", "missing" … count as blank) and marks personal data: a header
+that names a name, email, phone, address / location, IP address or birth date, or values that are emails or IP
+addresses. Personal-data columns are never stored, not even as the ID column, whatever is picked; only number columns
+are ticked by default (free text and categories are off). `buildSurveyDataset` stores only the picked columns, under
+keys `c00`–`c59` (≤ 60), with the header as the label, one row per **normalized participant ID** (trimmed, NFKC,
+lower case, leading zeros kept: ` User12 ` → `user12`, `0013` stays `0013`); IDs that can't be keys (anything but
+a–z, 0–9, `_`, `-`; > 64 characters), blank or repeated IDs, non-numbers in a number column and categories over 40
+characters are left out and listed in its report. ≤ 2,000 rows. `joinSurvey` joins the rows to sessions on the
+normalized ID and returns both unmatched lists. Each upload is a new dataset and becomes the active one for its
+instrument (dataset + pointer + history in one update); an older dataset can be made active again; nothing is
+overwritten or deleted.
 
 ## Database rules
 
 `database.rules.json` is the full rules file to paste in the Firebase console (Realtime Database → Rules). It is the
 rules published on 2026-12-10 (`rules/published-2026-12-10.rules.json`: the 2026-12-04 rules plus `dashboardFlags`
-and `dashboardFlagHistory`) plus two nodes, `dashboardStatus` and `dashboardStatusHistory`; `rules/rules-file.test.ts`
-fails unless root, `dashboardReaders`, `dashboardFlags`, `dashboardFlagHistory`, `modules` and `virle` are
-byte-identical to the published file. Status writes follow the flag rules, and also check `status` ∈ completed /
-quit_early / in_progress, and require `status` unless `cleared == true` (a clear carries no status). There are no
-module-level overrides: any `modules` key is denied. Flag writes need a reader on `dashboardReaders/`, a run that exists in
-`virle/runs`, and non-null data (no deletes); `by` must be the signer's email, `atMs` the server time, `note` ≤ 200
-characters, no other keys; history entries are write-once. `npm run test:rules` runs
-`rules/database.rules.emulator.test.ts` (the 12-case flag matrix of PLAN §12.6 and the status matrix S1–S11, headset writes replayed as unauthenticated
-REST PATCH / PUT) on the Realtime Database emulator under the demo project `demo-virle`, so it never reaches the real
-database. Nothing here publishes rules: that is done by hand in the console. `firebase.json` has no `database`
-target, so `firebase deploy` can't publish them either.
+and `dashboardFlagHistory`) plus three nodes, `dashboardStatus`, `dashboardStatusHistory` and `dashboard`, and one
+optional `reason` line in each of the two flag nodes. `rules/rules-file.test.ts` fails unless (a) the file is
+byte-identical to `rules/base-2026-12-11.rules.json` (main's rules after the status rework: the 2026-12-10 rules plus
+the two status nodes) once `dashboard` and the two `reason` lines are cut out, and (b) that base is byte-identical to
+the published file once the two status nodes are cut out. So root, `dashboardReaders`, the rest of the flag rules,
+the status nodes, `modules` and `virle` are unchanged.
+
+- Flags: a reader on `dashboardReaders/`, a run that exists in `virle/runs`, non-null data (no deletes); `by` must be
+  the signer's email, `atMs` the server time, `note` ≤ 200 characters, `reason` ∈ dev_trial / pilot / withdrew /
+  duplicate and only with `devTrial: true`, no other keys; history entries are write-once.
+- Status overrides: as flags, plus `status` ∈ completed / quit_early / in_progress, required unless `cleared == true`
+  (a clear carries no status). There are no module-level overrides: any `modules` key is denied.
+- `dashboard/`: read by readers only (the same expression as `virle/.read`); writes are granted only on a record
+  (never on `dashboard/` or a whole feature node), always to a reader, always with non-null data; `by` = the signer's
+  email, `atMs` = server time, no other keys. Notes: write-once, the run must exist, text 1–1000, key a push id.
+  Frozen: write-once, id `YYYY-MM-DD_<pushId>`, versions 1–100 characters, `rawSha256` 64 lower-case hex,
+  `analysisCsv` 1–2,000,000 characters. Surveys: write-once, key a push id, `name` 1–80, `instrument`
+  `[A-Za-z0-9_-]{1,32}`, `columns/c00…c59` = `{ label 1–80, type number | category }`, `rows/<id>` with `<id>`
+  `[a-z0-9_-]{1,64}` and only defined columns: a number in a number column or a 1–40-character string in a category
+  column. `surveyActive/<instrument>` = `{ datasetId, by, atMs, note? ≤ 200 }` must point at a dataset (existing or
+  written in the same update) whose instrument is that key; it can be replaced, never deleted; its history is
+  write-once. The 2,000-row limit is checked by the client (rules can't count children).
+
+`npm run test:rules` runs `rules/database.rules.emulator.test.ts` on the Realtime Database emulator under the demo
+project `demo-virle`, so it never reaches the real database: the 12-case flag matrix of PLAN §12.6, the status matrix
+S1–S11, and the `dashboard/` matrices R1–R2 (flag reason), D1–D2 (read access, closed elsewhere), N1–N3 (notes), F1–F3
+(frozen), V1–V5 (surveys) and U1 (headsets, flags and status unaffected), with headset writes replayed as
+unauthenticated REST PATCH / PUT. Nothing here publishes rules: that is done by hand in the console. `firebase.json`
+has no `database` target, so `firebase deploy` can't publish them either.
+
+### Publishing (by hand, once, after review)
+
+1. `npm test` and `npm run test:rules` pass on the commit to publish.
+2. In the console (Realtime Database → Rules), check the live text equals `rules/published-2026-12-10.rules.json`.
+   If it doesn't, stop: someone changed the rules since.
+3. Paste the whole `database.rules.json`, **Publish**.
+4. Rules Playground spot checks (authenticated, provider Google, with `email` and `email_verified: true` in the
+   token): read `dashboard` as a reader → allowed, as a non-reader → denied; write `null` to
+   `dashboardFlags/<a flagged runId>` and to `dashboard/surveyActive/SUS` → denied.
+5. Play one scene in the editor and one on a headset, and confirm both rows arrive (headset writes unchanged).
+6. Copy the published text to `rules/published-<date>.rules.json`, point `rules/rules-file.test.ts` at it as the new
+   baseline (it replaces both `published-2026-12-10` and `base-2026-12-11`), and commit. Roll back, if needed, from the console's rules history.
 
 ## Fixtures
 
@@ -111,6 +167,8 @@ the dev server (`import.meta.env.DEV`), never by `vite build`. Don't commit, cop
 | `src/flags/` | Study / dev-trial flags: `FlagsProvider` (live flags, writes through `src/data/flags.ts`), `FlagControl` (badge + Change label dialog), `FlagHistory`. |
 | `src/status/` | Status overrides: `StatusProvider` (live overrides, writes through `src/data/statusOverrides.ts`), `StatusControl` (status badge + Set status dialog), `StatusHistory`. |
 | `database.rules.json`, `rules/` | The database rules to paste in the console, the published baseline, and their tests. |
+| `src/data/notes.ts`, `frozen.ts`, `surveys.ts`, `dashboardRecords.ts` | Writers and record shapes for `dashboard/` (notes, frozen datasets, surveys); no page uses them yet. |
+| `src/model/survey.ts` | Survey CSV parsing, personal-data columns, ID normalization, the stored dataset, the survey ↔ session join. |
 | `src/auth/` | Google sign-in (`AuthProvider`, `useAuth()`), and the sign-in / not-on-list screens (`AccessGate`). |
 | `src/pages/`, `src/components/` | UI: one page per route (`/`, `/sessions`, `/sessions/:runId`, `/modules/:moduleId`, `/questions`) under `Layout` (four tabs, a Filters menu, Show dev trials, live indicator). Each page's title is the question it answers. The Overview's collapsible **Data checks** strip (`DataChecks.tsx`, `?checks=1`) replaces the old Health page; the **Raw data** menu on Sessions and Modules (`ExportMenu.tsx`, `?export=1`, the six CSV files) replaces the old Export page. `/health` redirects to `/?checks=1` and `/export` to `/sessions?export=1`, both keeping the filters. |
 | `src/styles/motion.css` | Short CSS-only motion: 150 ms page fade (only when the tab or session changes by a click; another module, other filters or `?checks=1` swap only the content below the switcher, 120 ms; the switchers' active outline slides in 150 ms), 120 ms hover/focus, 180 ms disclosures. All off under `prefers-reduced-motion: reduce`. |
