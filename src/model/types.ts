@@ -87,7 +87,8 @@ export interface ModuleDef {
   id: Exclude<ModuleId, 'unlisted'>; title: string; subtitle: string;
   scenes: string[]; optional: string[]; untracked: string[];
 }
-export interface QuestionPairConfig { module: ModuleId; pre: string; post: string }
+/** An explicit pre/post pair (wins over pairing by number); `topic` names what both questions ask, for labels. */
+export interface QuestionPairConfig { module: ModuleId; pre: string; post: string; topic?: string }
 export interface ModulesConfig {
   staleAfterHours: number;
   smallN: number;

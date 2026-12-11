@@ -3,7 +3,11 @@
   "smallN": 3,
   "itemAnalysisMinN": 10,
   "studyTargetSessions": null,
-  "questionPairs": [],
+  "questionPairs": [
+    { "module": "M4", "pre": "pre1_data_privacy", "post": "post2_incident_data", "topic": "worker data privacy" },
+    { "module": "M4", "pre": "pre2_mandatory_use", "post": "post3_worker_trust", "topic": "worker trust / buy-in" },
+    { "module": "M4", "pre": "pre3_modification_liability", "post": "post1_legal_compliance", "topic": "liability for modifying gear" }
+  ],
   "questionText": {},
   "studyFilter": { "environments": ["device"], "startedOnOrAfter": "2026-11-30", "minParticipantNumber": 11, "excludeRunIds": [], "includeRunIds": [] },
   "modules": [

@@ -186,9 +186,11 @@ that module's numbers; an override can't add a module the session never reached.
 `statusOriginal`, `statusOverride`, `statusSetBy`, `statusSetAtUtc`; `module_visits.csv` gains `stateOriginal`,
 `stateOverride`. Like Change label, Set status stays hidden while signed out and until the rules are published.
 
-Per-question pre→post pairs (V10) go by number in every module: pre #N ↔ post #N, whatever the topic after the
-number in the id (the questions are parallel by design; V10 labels a pair with both topics, e.g. "M2 Q1 · lower
-back sensor → emg sensor placement"). An explicit `questionPairs` entry overrides the pairing. Module-level pre %
+Per-question pre→post pairs (V10): in M1–M3, pre #N ↔ post #N, whatever the topic after the number in the id (the
+questions are parallel by design). Explicit `questionPairs` entries in `modules.json` win over the numbers: M4's three
+are explicit (pre 1 ↔ post 2, pre 2 ↔ post 3, pre 3 ↔ post 1), each with a `topic`. V10 labels a pair with both numbers
+and the topic in brackets: "M4 · Pre 1 → Post 2 (worker data privacy)"; a number pair shows the topics from its ids,
+e.g. "M2 · Pre 1 → Post 1 (lower back sensor → emg sensor placement)". Module-level pre %
 vs post % (V4, V14) use every graded pre/post question.
 
 ## Data warnings

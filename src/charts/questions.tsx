@@ -11,6 +11,7 @@ import ui from '../components/ui.module.css';
 import { clip, fmtPct, fmtPts, phaseTag } from '../lib/format.ts';
 import { autoPairTopic, STUDY_MODULES, type ModuleId, type QuestionPairSummary, type QuestionSummary } from '../model/index.ts';
 import { accuracyRows, choiceSegments, deltaClass, questionLabel, type AccuracyRow, type ChoiceSegment } from '../model/visuals.ts';
+import { useAnalysis } from '../state/AnalysisContext.ts';
 import { useGo, useLinkTo } from '../state/url.ts';
 import { bandPadding, fifty, PCT_DOMAIN, pctFormat, pctTicks, Plot, plot, SMALL_N, TIP } from './plot.ts';
 import styles from './charts.module.css';
@@ -171,14 +172,15 @@ export function ChoiceBreakdown({ question, smallN, subtitle, compact }: { quest
 
 interface SlopePoint { pairKey: string; side: 'Pre' | 'Post'; pct: number; pair: QuestionPairSummary; small: boolean }
 
-/** "M2 Q1": module + the pair's number (pairKey ends in the question number); short, for the end labels. */
-const pairName = (p: QuestionPairSummary): string => `${p.module} Q${/\d+$/.exec(p.pairKey)?.[0] ?? p.pairKey}`;
-const topic = (id: string): string => (autoPairTopic(id) ?? id).replace(/_/g, ' ');
-/** "M2 Q1 · lower back sensor → emg sensor placement": pairs go by number, so the two topics can differ; one topic
- *  when they match. */
-const pairTitle = (p: QuestionPairSummary): string => {
-  const pre = topic(p.preId), post = topic(p.postId);
-  return `${pairName(p)} · ${pre === post ? pre : `${pre} → ${post}`}`;
+const qNum = (id: string, side: 'pre' | 'post'): string => new RegExp(`${side}(\\d+)`).exec(id)?.[1] ?? '?';
+/** "M4 · Pre 1 → Post 2": module and both question numbers (M1–M3 pair by number; M4's pairs are explicit). */
+const pairName = (p: QuestionPairSummary): string => `${p.module} · Pre ${qNum(p.preId, 'pre')} → Post ${qNum(p.postId, 'post')}`;
+const idTopic = (id: string): string => (autoPairTopic(id) ?? id).replace(/_/g, ' ');
+/** "M4 · Pre 1 → Post 2 (worker data privacy)": the shared topic from modules.json questionPairs, else the topics in
+ *  the two ids (one when they match). */
+const pairTitle = (p: QuestionPairSummary, topics: ReadonlyMap<string, string>): string => {
+  const pre = idTopic(p.preId), post = idTopic(p.postId);
+  return `${pairName(p)} (${topics.get(`${p.preId}|${p.postId}`) ?? (pre === post ? pre : `${pre} → ${post}`)})`;
 };
 
 const DELTA_STROKE = { up: 'var(--div-pos)', down: 'var(--div-neg)', flat: 'var(--neutral-ink)' } as const;
@@ -187,6 +189,8 @@ export function PairSlope({ pairs, questions, unpaired, smallN, subtitle }: {
   pairs: readonly QuestionPairSummary[]; questions: readonly QuestionSummary[]; unpaired: string[]; smallN: number; subtitle: string;
 }) {
   const go = useGo();
+  const { config } = useAnalysis();
+  const topics = useMemo(() => new Map(config.questionPairs.flatMap((p) => (p.topic ? [[`${p.pre}|${p.post}`, p.topic] as const] : []))), [config]);
   const text = useMemo(() => new Map(questions.map((q) => [q.questionId, questionLabel(q)])), [questions]);
   const usable = useMemo(() => pairs.filter((p) => p.prePct !== null && p.postPct !== null), [pairs]);
   const points: SlopePoint[] = useMemo(() => usable.flatMap((p) => {
@@ -210,7 +214,7 @@ export function PairSlope({ pairs, questions, unpaired, smallN, subtitle }: {
     };
     const label = (d: SlopePoint) => `${fmtPct(d.pct)} · ${pairName(d.pair)}`;
     return plot({
-      width, height, marginLeft: 130, marginRight: 130, marginTop, marginBottom,
+      width, height, marginLeft: 175, marginRight: 175, marginTop, marginBottom,
       x: { type: 'point', domain: ['Pre', 'Post'], label: null, padding: 0.05 },
       // The end labels fill both margins, so the scale is read from the gridlines, labelled mid-chart.
       y: { domain: PCT_DOMAIN, axis: null },
@@ -224,16 +228,16 @@ export function PairSlope({ pairs, questions, unpaired, smallN, subtitle }: {
         Plot.text(spaced('Post'), { x: 'side', y: 'pct', text: label, dx: 10, textAnchor: 'start', fill: 'var(--text)' }),
         Plot.tip(points, Plot.pointer({
           x: 'side', y: 'pct', ...TIP,
-          title: (d: SlopePoint) => `${pairTitle(d.pair)} · Δ ${fmtPts(d.pair.deltaPts)}\n`
+          title: (d: SlopePoint) => `${pairTitle(d.pair, topics)} · Δ ${fmtPts(d.pair.deltaPts)}\n`
             + `Pre-test ${fmtPct(d.pair.prePct)} (n ${d.pair.nPre}): ${clip(text.get(d.pair.preId) ?? d.pair.preId, 70)}\n`
             + `Post-test ${fmtPct(d.pair.postPct)} (n ${d.pair.nPost}): ${clip(text.get(d.pair.postId) ?? d.pair.postId, 70)}${d.small ? '\nsmall n' : ''}`,
         })),
       ],
     });
-  }, [points, text]);
+  }, [points, text, topics]);
   const columns: Column<QuestionPairSummary>[] = [
     { key: 'module', label: 'Module', value: (r) => r.module },
-    { key: 'pair', label: 'Pair', value: (r) => pairTitle(r) },
+    { key: 'pair', label: 'Pair', value: (r) => pairTitle(r, topics) },
     { key: 'ids', label: 'Questions', value: (r) => `${r.preId} → ${r.postId}` },
     { key: 'pre', label: 'Pre %', value: (r) => r.prePct, render: (r) => fmtPct(r.prePct), num: true, small: (r) => r.nPre < smallN },
     { key: 'post', label: 'Post %', value: (r) => r.postPct, render: (r) => fmtPct(r.postPct), num: true, small: (r) => r.nPost < smallN },

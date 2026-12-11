@@ -41,3 +41,30 @@ describe('pairing by number', () => {
     expect('pairRequiresSameTopic' in defaultConfig).toBe(false);
   });
 });
+
+describe('modules.json pairs (the real question set)', () => {
+  const ids = (m: QuestionMeta['module'], pre: string[], post: string[]) => [...pre.map((x) => q(x, m, 'pre')), ...post.map((x) => q(x, m, 'post'))];
+  const REAL: QuestionMeta[] = [
+    ...ids('M1', ['m1_pre1_posture', 'm1_pre2_risk_class', 'm1_pre3_controls'], ['m1_post1_posture', 'm1_post2_risk_class', 'm1_post3_controls']),
+    ...ids('M2', ['m2_pre1_lower_back_sensor', 'm2_pre2_trunk_flexion_risk', 'm2_pre3_multi_sensor_suite'], ['m2_post1_emg_sensor_placement', 'm2_post2_shoulder_flexion_risk', 'm2_post3_multi_sensor_suite']),
+    ...ids('M3', ['m3_pre1_exoskeleton_type', 'm3_pre2_harness_misalignment', 'm3_pre3_deployment_hazard'], ['m3_post1_exoskeleton_type', 'm3_post2_hinge_adjustment', 'm3_post3_deployment_hazard']),
+    ...ids('M4', ['pre1_data_privacy', 'pre2_mandatory_use', 'pre3_modification_liability'], ['post1_legal_compliance', 'post2_incident_data', 'post3_worker_trust']),
+  ];
+  it('M1–M3 pair by number, M4 by its three explicit pairs: 12 pairs, none unpaired', () => {
+    const r = pairQuestions(REAL, defaultConfig);
+    expect(r.pairs).toHaveLength(12);
+    expect(r.unpaired).toEqual([]);
+    const num = (id: string) => /(?:pre|post)(\d+)/.exec(id)?.[1];
+    expect(r.pairs.filter((p) => p.module !== 'M4').every((p) => num(p.preId) === num(p.postId))).toBe(true);
+    expect(r.pairs.filter((p) => p.module === 'M4').map((p) => `${p.preId}→${p.postId}`)).toEqual([
+      'pre1_data_privacy→post2_incident_data', 'pre2_mandatory_use→post3_worker_trust', 'pre3_modification_liability→post1_legal_compliance',
+    ]);
+  });
+  it('the M4 pairs carry their topics', () => {
+    expect(defaultConfig.questionPairs.map((p) => `${p.module} ${p.pre}→${p.post}: ${p.topic}`)).toEqual([
+      'M4 pre1_data_privacy→post2_incident_data: worker data privacy',
+      'M4 pre2_mandatory_use→post3_worker_trust: worker trust / buy-in',
+      'M4 pre3_modification_liability→post1_legal_compliance: liability for modifying gear',
+    ]);
+  });
+});

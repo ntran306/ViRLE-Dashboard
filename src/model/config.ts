@@ -26,7 +26,7 @@ export function parseConfig(json: unknown): ModulesConfig {
   const questionPairs: QuestionPairConfig[] = Array.isArray(json.questionPairs)
     ? json.questionPairs.flatMap((p): QuestionPairConfig[] =>
         isObj(p) && isModuleId(p.module) && typeof p.pre === 'string' && typeof p.post === 'string'
-          ? [{ module: p.module, pre: p.pre, post: p.post }]
+          ? [{ module: p.module, pre: p.pre, post: p.post, ...(typeof p.topic === 'string' && p.topic.trim() ? { topic: p.topic.trim() } : {}) }]
           : [])
     : [];
   return {
