@@ -145,7 +145,15 @@ function drawText(node: Text, parent: Element, ctx: Ctx): void {
     if (!t) return;
     ctx.out.push(`<text x="${num(r.left - ctx.ox)}" y="${num(r.top + r.height / 2 - ctx.oy)}" dominant-baseline="central" style="${style}"${pre ? ' xml:space="preserve"' : ''}>${escapeXml(t)}</text>`);
   };
-  if (rects.length === 1) { emit(raw, rects[0]); return; }
+  if (rects.length === 1) {
+    // Place the text where its first visible character is: a leading space (" · 65 %") is dropped from the
+    // output, so measuring from the node's start would draw the text one space too far left.
+    const start = pre ? 0 : raw.search(/\S/), end = pre ? raw.length : raw.trimEnd().length;
+    if (start > 0 || end < raw.length) { range.setStart(node, start); range.setEnd(node, end); }
+    const r = range.getBoundingClientRect();
+    emit(raw, r.width ? r : rects[0]);
+    return;
+  }
   // Wrapped text: place each word where the browser put it, and join the words of each line.
   const lines: { top: number; left: number; rect: DOMRect; words: string[] }[] = [];
   const re = /\S+/g;
