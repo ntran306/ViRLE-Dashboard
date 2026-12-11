@@ -1,10 +1,11 @@
 // database.rules.json = the rules the user published on 2026-12-10 (rules/published-2026-12-10.rules.json: the
 // 2026-12-04 baseline plus the flag nodes, PLAN.md §12) plus
-//   - two new nodes, dashboardStatus and dashboardStatusHistory (the status override);
+//   - two new nodes, dashboardStatus and dashboardStatusHistory (the status override, overall status only);
+//     rules/base-2026-12-11.rules.json is main's file with them (published-2026-12-10 + the status nodes, unpublished);
 //   - one new node, dashboard/ (notes, frozen datasets, surveys, the active survey per instrument + its history);
 //   - one new optional child, `reason`, in the flag record (dashboardFlags/$runId and dashboardFlagHistory/$runId/$entryId).
-// Every other rule — root, dashboardReaders, the rest of the flag rules, modules, virle — must stay byte-identical,
-// so headsets and labels behave exactly as before.
+// Every other rule — root, dashboardReaders, the rest of the flag rules, the status nodes, modules, virle — must stay
+// byte-identical, so headsets, labels and status overrides behave exactly as before. All of it is one publish.
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -13,6 +14,7 @@ const read = (name: string) => readFileSync(resolve(import.meta.dirname, name), 
 const CURRENT = read('../database.rules.json');
 const PUBLISHED = read('published-2026-12-10.rules.json');
 const PUBLISHED_1204 = read('published-2026-12-04.rules.json');
+const BASE = read('base-2026-12-11.rules.json');
 const FLAG_NODES = ['dashboardFlags', 'dashboardFlagHistory'];
 const NEW_NODES = ['dashboardStatus', 'dashboardStatusHistory', 'dashboard'];
 const DASHBOARD_CHILDREN = ['.read', 'notes', 'frozen', 'surveys', 'surveyActive', 'surveyActiveHistory'];
@@ -65,6 +67,31 @@ describe('database.rules.json', () => {
 
   it('the 2026-12-10 baseline is the 2026-12-04 file plus the two flag nodes', () => {
     expect(Object.keys(pub.rules).filter((k) => !FLAG_NODES.includes(k))).toEqual(Object.keys(pub1204.rules));
+  });
+
+  it('is byte-identical to main\'s rules (base-2026-12-11) once dashboard/ and the two `reason` lines are cut out', () => {
+    const lines = CURRENT.split('\n');
+    const start = lines.indexOf('    "dashboard": {');
+    const end = lines.indexOf('    "modules": {');
+    expect(start).toBeGreaterThan(0);
+    expect(end).toBeGreaterThan(start);
+    expect(Object.keys(JSON.parse(`{${lines.slice(start, end).join('\n').replace(/,\s*$/, '')}}`))).toEqual(['dashboard']);
+    const kept = [...lines.slice(0, start), ...lines.slice(end)].filter((l) => !l.trimStart().startsWith('"reason":'));
+    expect(kept.length).toBe(lines.length - (end - start) - 2);
+    expect(kept.join('\n')).toBe(BASE);
+  });
+
+  it('the base is byte-identical to the 2026-12-10 file once the two status nodes are cut out', () => {
+    const lines = BASE.split('\n');
+    const start = lines.indexOf('    "dashboardStatus": {');
+    const end = lines.indexOf('    "modules": {');
+    expect(Object.keys(JSON.parse(`{${lines.slice(start, end).join('\n').replace(/,\s*$/, '')}}`))).toEqual(['dashboardStatus', 'dashboardStatusHistory']);
+    expect([...lines.slice(0, start), ...lines.slice(end)].join('\n')).toBe(PUBLISHED);
+  });
+
+  it('the status nodes are identical to the base (owned by the status override work)', () => {
+    const base = JSON.parse(BASE) as Rules;
+    for (const k of ['dashboardStatus', 'dashboardStatusHistory']) expect(JSON.stringify(cur.rules[k])).toBe(JSON.stringify(base.rules[k]));
   });
 
   it('is byte-identical to the 2026-12-10 file once the new nodes and the two `reason` lines are cut out', () => {

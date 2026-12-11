@@ -485,6 +485,35 @@ describe('S11. the flag feature is unchanged next to the status nodes', () => {
 
 // ---- Flag reason (dashboardFlags/<runId>/reason, C3) ---------------------------------------------------------------
 
+describe('R0. reason is optional: the published flag shape and existing records stay valid', () => {
+  it.each<[string, Record<string, unknown>]>([
+    ['Dev trial with a note', { devTrial: true, by: READER.email, atMs: TS, note: 'headset test' }],
+    ['Dev trial without a note', { devTrial: true, by: READER.email, atMs: TS }],
+    ['Study with a note', { devTrial: false, by: READER.email, atMs: TS, note: 'confirmed' }],
+    ['Study without a note', { devTrial: false, by: READER.email, atMs: TS }],
+  ])('the old shape (no reason), exactly as the current writer sends it, is still writable: %s', async (_, value) => {
+    await assertSucceeds(db(as(READER)).ref().update(flagUpdate(RUN, value)));
+    await assertSucceeds(db(as(READER)).ref().update(flagUpdate(RUN_DONE, value)));
+    const flag = (await serverValue(`dashboardFlags/${RUN}`)) as Record<string, unknown>;
+    expect(flag.reason).toBeUndefined();
+  });
+  it('an existing record without a reason is read back unchanged, and history grows next to it', async () => {
+    const seeded = { devTrial: true, by: READER.email, atMs: 1764500000000, note: 'headset test' };
+    let read: unknown;
+    await assertSucceeds(db(as(READER2)).ref(`dashboardFlags/${RUN}`).once('value').then((snap) => { read = snap.val(); }));
+    expect(read).toEqual(seeded);
+    await assertSucceeds(db(as(READER2)).ref().update(flagUpdate(RUN, valid(READER2.email, { devTrial: true, reason: 'pilot' }), '-Onew00000000000002')));
+    // The old reasonless history entry is untouched; the new one has the reason.
+    expect(await serverValue(`dashboardFlagHistory/${RUN}/${HIST_KEY}`)).toEqual(seeded);
+    expect(await serverValue(`dashboardFlagHistory/${RUN}/-Onew00000000000002`)).toMatchObject({ reason: 'pilot' });
+  });
+  it('a flag with a reason can be replaced by one without (reason is never required)', async () => {
+    await assertSucceeds(db(as(READER)).ref().update(flagUpdate(RUN, valid(READER.email, { devTrial: true, reason: 'duplicate' }))));
+    await assertSucceeds(db(as(READER)).ref().update(flagUpdate(RUN, valid(READER.email, { devTrial: true }), '-Onew00000000000002')));
+    expect(await serverValue(`dashboardFlags/${RUN}/reason`)).toBeNull();
+  });
+});
+
 describe('R1. a dev-trial flag may carry a reason from the enum', () => {
   it.each(['dev_trial', 'pilot', 'withdrew', 'duplicate'])('reason %s with devTrial: true, flag + history', async (reason) => {
     await assertSucceeds(db(as(READER)).ref().update(flagUpdate(RUN_DONE, valid(READER.email, { devTrial: true, reason }))));
