@@ -1,16 +1,21 @@
-// The dashboard only READS study data. Its only writes are labels and overrides, each by one file:
+// The dashboard only READS study data. Its only writes are its own records, each feature by one file:
 //   src/data/flags.ts           dashboardFlags/<runId>  + write-once dashboardFlagHistory/<runId>/<entryId>  (PLAN.md §12)
 //   src/data/statusOverrides.ts dashboardStatus/<runId> + write-once dashboardStatusHistory/<runId>/<entryId>
-// each in one multi-path update(). The rules let anyone create rows under virle/ (headsets write without signing in),
+//   src/data/notes.ts           write-once dashboard/notes/<runId>/<noteId>                                   (D2)
+//   src/data/frozen.ts          write-once dashboard/frozen/<YYYY-MM-DD>_<pushId>                             (C5)
+//   src/data/surveys.ts         write-once dashboard/surveys/<datasetId> + dashboard/surveyActive/<instrument>
+//                               + write-once dashboard/surveyActiveHistory/<instrument>/<entryId>              (D4)
+// each write one root update(). The rules let anyone create rows under virle/ (headsets write without signing in),
 // so nothing on the server stops a buggy dashboard from writing there: this test does. It scans every non-test
 // source file under src/ and fails on
-//   - any Firebase write API outside those two files, and in them anything but update + serverTimestamp + push;
-//   - push(ref, value) (push may only generate a key), more than one update() per file, or an update() whose paths
-//     don't come from that file's paths function (which only builds paths under its own two nodes);
+//   - any Firebase write API outside those files, and in them anything but update + serverTimestamp + push;
+//   - push(ref, value) (push may only generate a key), an update() call other than the ones listed for that file,
+//     or an update() whose paths don't come from that file's paths function (which only builds paths under its own
+//     nodes);
 //   - set / remove / runTransaction / onDisconnect / setWithPriority / setPriority anywhere;
 //   - any raw HTTP call.
-// flags.test.ts and statusOverrides.test.ts check the same at runtime with a mocked SDK; database.rules.json
-// enforces it on the server.
+// flags.test.ts, statusOverrides.test.ts, notes.test.ts, frozen.test.ts and surveys.test.ts check the same at
+// runtime with a mocked SDK; database.rules.json enforces it on the server.
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { ROOT } from '../test/fixtures.ts';
@@ -19,24 +24,40 @@ import { ROOT } from '../test/fixtures.ts';
 const WRITE_APIS = ['set', 'update', 'push', 'remove', 'runTransaction', 'setWithPriority', 'setPriority', 'onDisconnect', 'serverTimestamp', 'increment'];
 
 /** Every path the dashboard may write starts with one of these. */
-const ALLOWED_PREFIXES = ['dashboardFlags/', 'dashboardFlagHistory/', 'dashboardStatus/', 'dashboardStatusHistory/'];
+const ALLOWED_PREFIXES = [
+  'dashboardFlags/', 'dashboardFlagHistory/', 'dashboardStatus/', 'dashboardStatusHistory/',
+  'dashboard/notes/', 'dashboard/frozen/', 'dashboard/surveys/', 'dashboard/surveyActive/', 'dashboard/surveyActiveHistory/',
+];
 
+/** One allowed update(): the function that builds its paths, and [path variable, value variable] per path, in order. */
+interface WriterUpdate { pathsFn: string; entries: [string, string][] }
 /** The files allowed to write, what each writes, and the only write APIs they may import. */
 interface Writer {
   file: string;
-  /** [constant name, node]: the current record and the write-once history. */
-  nodes: [[string, string], [string, string]];
-  /** The function that builds the two update() paths, and the names they are destructured into. */
-  pathsFn: string;
-  pathVars: [string, string];
+  /** [constant name, node]: the nodes the file writes under. */
+  nodes: [string, string][];
+  /** Exactly these update() calls, each once. */
+  updates: WriterUpdate[];
 }
+const recordAndHistory = (pathsFn: string, recordVar: string): WriterUpdate[] => [{ pathsFn, entries: [[recordVar, 'value'], ['historyPath', 'value']] }];
 const WRITERS: Writer[] = [
-  { file: 'src/data/flags.ts', nodes: [['FLAGS_PATH', 'dashboardFlags'], ['FLAG_HISTORY_PATH', 'dashboardFlagHistory']], pathsFn: 'flagPaths', pathVars: ['flagPath', 'historyPath'] },
-  { file: 'src/data/statusOverrides.ts', nodes: [['STATUS_PATH', 'dashboardStatus'], ['STATUS_HISTORY_PATH', 'dashboardStatusHistory']], pathsFn: 'statusPaths', pathVars: ['statusPath', 'historyPath'] },
+  { file: 'src/data/flags.ts', nodes: [['FLAGS_PATH', 'dashboardFlags'], ['FLAG_HISTORY_PATH', 'dashboardFlagHistory']], updates: recordAndHistory('flagPaths', 'flagPath') },
+  { file: 'src/data/statusOverrides.ts', nodes: [['STATUS_PATH', 'dashboardStatus'], ['STATUS_HISTORY_PATH', 'dashboardStatusHistory']], updates: recordAndHistory('statusPaths', 'statusPath') },
+  { file: 'src/data/notes.ts', nodes: [['NOTES_PATH', 'dashboard/notes']], updates: [{ pathsFn: 'notePaths', entries: [['notePath', 'value']] }] },
+  { file: 'src/data/frozen.ts', nodes: [['FROZEN_PATH', 'dashboard/frozen']], updates: [{ pathsFn: 'frozenPaths', entries: [['frozenPath', 'value']] }] },
+  {
+    file: 'src/data/surveys.ts',
+    nodes: [['SURVEYS_PATH', 'dashboard/surveys'], ['SURVEY_ACTIVE_PATH', 'dashboard/surveyActive'], ['SURVEY_ACTIVE_HISTORY_PATH', 'dashboard/surveyActiveHistory']],
+    updates: [
+      { pathsFn: 'uploadPaths', entries: [['datasetPath', 'value'], ['activePath', 'pointer'], ['historyPath', 'pointer']] },
+      { pathsFn: 'activePaths', entries: [['activePath', 'pointer'], ['historyPath', 'pointer']] },
+    ],
+  },
 ];
 const WRITER_FILES = WRITERS.map((w) => w.file);
 const FLAGS_FILE = WRITERS[0].file;
 const STATUS_FILE = WRITERS[1].file;
+const NEW_WRITERS = WRITERS.slice(2);
 const WRITER_WRITE_APIS = new Set(['update', 'serverTimestamp', 'push']);
 
 /** Firebase entry points the app may import. Anything else (firestore, storage, functions, compat, the root package) is refused. */
@@ -154,15 +175,21 @@ function writerFileProblems(code: string, w: Writer): string[] {
   for (const args of calls(code, 'push')) {
     if (args.length !== 1) problems.push(`${file}: push() with ${args.length} arguments (only push(ref) to generate a key)`);
   }
-  const [a, b] = w.pathVars;
   const updates = calls(code, 'update');
-  if (updates.length !== 1) problems.push(`${file}: ${updates.length} update() calls (exactly one: the record + history write)`);
+  const n = w.updates.length;
+  if (updates.length !== n) problems.push(`${file}: ${updates.length} update() calls (exactly ${n}: ${w.updates.map((u) => u.pathsFn).join(', ')})`);
+  const shape = (u: WriterUpdate) => `{ ${u.entries.map(([p, v]) => `[${p}]: ${v}`).join(', ')} }`;
+  const matches = (u: WriterUpdate, obj: string) =>
+    new RegExp(`^\\{\\s*${u.entries.map(([p, v]) => `\\[${p}\\]\\s*:\\s*${v}`).join('\\s*,\\s*')}\\s*\\}$`).test(obj);
+  const used = new Set<WriterUpdate>();
   for (const args of updates) {
-    const ok = args.length === 2 && /^ref\(\s*db\s*\)$/.test(args[0])
-      && new RegExp(`^\\{\\s*\\[${a}\\]\\s*:\\s*value\\s*,\\s*\\[${b}\\]\\s*:\\s*value\\s*\\}$`).test(args[1]);
-    if (!ok) problems.push(`${file}: update(${args.join(', ')}) must be update(ref(db), { [${a}]: value, [${b}]: value })`);
+    const u = args.length === 2 && /^ref\(\s*db\s*\)$/.test(args[0]) ? w.updates.find((x) => !used.has(x) && matches(x, args[1])) : undefined;
+    if (u) used.add(u);
+    else problems.push(`${file}: update(${args.join(', ')}) must be ${w.updates.map((x) => `update(ref(db), ${shape(x)})`).join(' or ')}`);
   }
-  if (updates.length && !code.includes(`const [${a}, ${b}] = ${w.pathsFn}(`)) problems.push(`${file}: the update() paths must come from ${w.pathsFn}()`);
+  for (const u of w.updates) {
+    if (updates.length && !code.includes(`const [${u.entries.map(([p]) => p).join(', ')}] = ${u.pathsFn}(`)) problems.push(`${file}: the update() paths must come from ${u.pathsFn}()`);
+  }
   // Every path built in this file starts with one of its two nodes.
   for (const m of code.matchAll(/`([^`]*)`/g)) {
     if (/\//.test(m[1]) && !prefixes.some((p) => m[1].startsWith(p))) problems.push(`${file}: path \`${m[1]}\` is not under ${under}`);
@@ -201,7 +228,7 @@ describe('read-only guarantee', () => {
       .flatMap((m) => m[1].split(',').map((s) => s.trim()).filter((s) => s && !s.startsWith('type ')));
   };
 
-  it('outside the two writer files the database is read only with ref + onValue (plus getDatabase)', () => {
+  it('outside the writer files the database is read only with ref + onValue (plus getDatabase)', () => {
     expect(new Set(files.filter((f) => !WRITER_FILES.includes(f)).flatMap(dbImports))).toEqual(new Set(['getDatabase', 'onValue', 'ref']));
   });
 
@@ -210,9 +237,12 @@ describe('read-only guarantee', () => {
     expect(new Set(dbImports(file))).toEqual(new Set(['onValue', 'ref', 'update', 'serverTimestamp', 'push']));
   });
 
-  it('exactly two files write, and only under the four allowed prefixes', () => {
-    expect(WRITER_FILES).toEqual(['src/data/flags.ts', 'src/data/statusOverrides.ts']);
+  it('exactly five files write, and only under the nine allowed prefixes', () => {
+    expect(WRITER_FILES).toEqual(['src/data/flags.ts', 'src/data/statusOverrides.ts', 'src/data/notes.ts', 'src/data/frozen.ts', 'src/data/surveys.ts']);
     expect(WRITERS.flatMap((w) => w.nodes.map(([, n]) => `${n}/`))).toEqual(ALLOWED_PREFIXES);
+    // Nothing under virle/, and the new nodes only under dashboard/.
+    for (const p of ALLOWED_PREFIXES) expect(p.startsWith('virle')).toBe(false);
+    for (const w of NEW_WRITERS) for (const [, n] of w.nodes) expect(n.startsWith('dashboard/')).toBe(true);
   });
 });
 
@@ -296,6 +326,40 @@ describe('writeProblems catches writes (self-test)', () => {
     const src = mutate(GOOD_STATUS);
     expect(src).not.toBe(GOOD_STATUS);
     expect(writeProblems(src, STATUS_FILE).join('\n')).toContain(expected);
+  });
+
+  describe.each(NEW_WRITERS)('$file', (w) => {
+    const GOOD = readFileSync(ROOT + w.file, 'utf8');
+    const [firstConst, firstNode] = w.nodes[0];
+    it('the real file passes', () => {
+      expect(writeProblems(GOOD, w.file)).toEqual([]);
+    });
+    it.each<[string, (src: string) => string, string]>([
+      ['imports set', (s) => s.replace('import { onValue,', 'import { set, onValue,'), 'write API `set`'],
+      ['imports remove', (s) => s.replace('import { onValue,', 'import { remove, onValue,'), 'write API `remove`'],
+      ['imports runTransaction', (s) => s.replace('import { onValue,', 'import { runTransaction, onValue,'), 'write API `runTransaction`'],
+      ['re-exports update', (s) => `${s}\nexport { update } from 'firebase/database';`, 'exports write API `update`'],
+      ['push with a value', (s) => s.replace(/push\(ref\(db, ([^)]*)\)\)/, 'push(ref(db, $1), { text: "x" })'), 'push() with 2 arguments'],
+      ['an extra update()', (s) => `${s}\nexport const x = (db: Database, value: unknown) => update(ref(db), { [${w.updates[0].entries[0][0]}]: value });`, 'update() calls'],
+      ['update on a sub-path', (s) => s.replace('update(ref(db), {', `update(ref(db, ${firstConst}), {`), 'must be update(ref(db)'],
+      ['update with an extra key', (s) => s.replace(/(await update\(ref\(db\), \{[^}]*?)( \}\))/, "$1, ['virle/runs/x']: null$2"), 'must be update(ref(db)'],
+      ['update with a delete', (s) => s.replace(/(await update\(ref\(db\), \{ \[\w+\]: )\w+/, '$1null'), 'must be update(ref(db)'],
+      ['update paths not from the paths function', (s) => s.replace(` = ${w.updates[0].pathsFn}(`, ' = flagPaths('), `must come from ${w.updates[0].pathsFn}()`],
+      ['node constant changed', (s) => s.replace(`${firstConst} = '${firstNode}'`, `${firstConst} = 'virle'`), `${firstConst} must be '${firstNode}'`],
+      ['path outside its nodes', (s) => s.replace(`\`\${${firstConst}}/`, '`${DATA}/'), `is not under ${firstNode}/`],
+      ['path under the flag nodes', (s) => s.replace(`\`\${${firstConst}}/`, '`dashboardFlags/'), `is not under ${firstNode}/`],
+      ['ref to another node', (s) => `${s}\nexport const r = (db: Database) => ref(db, 'virle/runs');`, 'mentions a virle path'],
+      ['ref to a computed node', (s) => `${s}\nexport const r = (db: Database, p: string) => ref(db, p);`, 'ref(…, p) is not under'],
+    ])('%s is refused', (_, mutate, expected) => {
+      const src = mutate(GOOD);
+      expect(src).not.toBe(GOOD);
+      expect(writeProblems(src, w.file).join('\n')).toContain(expected);
+    });
+  });
+
+  it('a file that is not listed may not write, even under an allowed prefix', () => {
+    const src = `import { ref, update, type Database } from 'firebase/database';\nexport const w = (db: Database) => update(ref(db), { 'dashboard/notes/x/y': 1 });`;
+    expect(writeProblems(src, 'src/data/notes2.ts').join('\n')).toContain('write API `update`');
   });
 
   it('a third file may not write, even under an allowed prefix', () => {

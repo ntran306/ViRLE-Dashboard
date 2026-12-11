@@ -1,11 +1,12 @@
-// Study / dev-trial flags (PLAN.md §12). The ONLY file that writes to the database, and it writes ONLY labels:
-//   dashboardFlags/<runId>                 the current label, overwritten on change, never deleted
+// Study / dev-trial flags (PLAN.md §12). One of the writing files listed in src/data/readOnly.test.ts; it writes ONLY labels:
+//   dashboardFlags/<runId>                 the current label (+ optional exclusion reason), overwritten on change,
+//                                          never deleted
 //   dashboardFlagHistory/<runId>/<entryId> a write-once audit entry with the same fields
 // both in one atomic multi-path update(). push() is called without a value, only to generate the entry id.
 // No set / remove / transactions / onDisconnect. src/data/readOnly.test.ts enforces all of this, and the database
 // rules (database.rules.json) refuse anything else from the dashboard.
 import { onValue, push, ref, serverTimestamp, update, type Database } from 'firebase/database';
-import { parseFlagRecord, type FlagRecord } from './flagRecord.ts';
+import { isFlagReason, parseFlagRecord, type FlagReason, type FlagRecord } from './flagRecord.ts';
 
 export const FLAGS_PATH = 'dashboardFlags';
 export const FLAG_HISTORY_PATH = 'dashboardFlagHistory';
@@ -13,13 +14,22 @@ export const FLAG_HISTORY_PATH = 'dashboardFlagHistory';
 /** RTDB keys can't contain . # $ [ ] or /; run ids never do, but a bad id must never become a different path. */
 const SAFE_KEY = /^[A-Za-z0-9_-]{1,128}$/;
 
-export interface FlagInput { devTrial: boolean; note?: string }
+/** `reason` (C3) only with `devTrial: true`. */
+export interface FlagInput { devTrial: boolean; note?: string; reason?: FlagReason }
 
-/** The record written for `input` by `email`; atMs is the server's clock (the rules require `atMs == now`). */
+/**
+ * The record written for `input` by `email`; atMs is the server's clock (the rules require `atMs == now`). Throws on
+ * anything the rules would refuse (note over 200, a reason that is not in the enum or is set on a Study label).
+ */
 export function flagValue(input: FlagInput, email: string): Record<string, unknown> {
   const note = input.note?.trim();
   if (note && note.length > 200) throw new Error('The note is longer than 200 characters.');
-  return { devTrial: input.devTrial, by: email, atMs: serverTimestamp(), ...(note ? { note } : {}) };
+  const { reason } = input;
+  if (reason !== undefined) {
+    if (!isFlagReason(reason)) throw new Error(`Not an exclusion reason: ${String(reason)}`);
+    if (!input.devTrial) throw new Error('A reason can only be given for a dev trial.');
+  }
+  return { devTrial: input.devTrial, by: email, atMs: serverTimestamp(), ...(note ? { note } : {}), ...(reason ? { reason } : {}) };
 }
 
 /** The two paths of one flag write, flag first. Throws on an unsafe key. */
