@@ -123,7 +123,7 @@ the status nodes, `modules` and `virle` are unchanged.
 
 `npm run test:rules` runs `rules/database.rules.emulator.test.ts` on the Realtime Database emulator under the demo
 project `demo-virle`, so it never reaches the real database: the 12-case flag matrix of PLAN §12.6, the status matrix
-S1–S11, and the `dashboard/` matrices R1–R2 (flag reason), D1–D2 (read access, closed elsewhere), N1–N3 (notes), F1–F3
+S1–S11, and the `dashboard/` matrices R0–R2 (flag reason; R0: the published shape without a reason still works), D1–D2 (read access, closed elsewhere), N1–N3 (notes), F1–F3
 (frozen), V1–V5 (surveys) and U1 (headsets, flags and status unaffected), with headset writes replayed as
 unauthenticated REST PATCH / PUT. Nothing here publishes rules: that is done by hand in the console. `firebase.json`
 has no `database` target, so `firebase deploy` can't publish them either.
