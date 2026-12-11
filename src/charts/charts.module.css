@@ -10,6 +10,7 @@
 .matrixCol { text-align: center; }
 .matrixBody { max-height: calc(33 * 24px); overflow-y: auto; }
 .matrixRow { cursor: pointer; border-radius: 4px; }
+.matrixDev .matrixLabel { color: var(--text-2); }
 .matrixRow:hover, .matrixRow:focus-within { background: var(--surface-2); }
 .matrixRow[data-pressed], .matrixRow:active { background: color-mix(in srgb, var(--surface-2), var(--text) 9%); }
 .matrixLabel { text-decoration: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 0 6px; line-height: 22px; }

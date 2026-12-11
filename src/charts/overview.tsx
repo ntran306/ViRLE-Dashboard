@@ -4,6 +4,8 @@ import { Link } from 'react-router';
 import { ChartCard, Swatch } from '../components/ChartCard.tsx';
 import type { Column } from '../components/DataTable.tsx';
 import { useHoverTip } from '../components/HoverTip.tsx';
+import { DevTrialMark } from '../components/DevTrialMark.tsx';
+import { useDevTrials } from '../components/devTrials.ts';
 import type { LucideIcon } from '../components/Icon.tsx';
 import { PlotFigure } from '../components/PlotFigure.tsx';
 import { STATUS_ICON } from '../components/stateIcons.ts';
@@ -294,6 +296,7 @@ export function SessionMatrix({ sessions, subtitle }: { sessions: readonly Sessi
   const { bind, node } = useHoverTip();
   const body = useRef<HTMLDivElement>(null);
   const filterKey = useFilterKey();
+  const dev = useDevTrials();
   const rows: MatrixRow[] = useMemo(() => {
     const cells = sessionMatrix(sessions);
     const out: MatrixRow[] = [];
@@ -308,7 +311,7 @@ export function SessionMatrix({ sessions, subtitle }: { sessions: readonly Sessi
   useKeyedDraw(body, planMatrix);
   useCellFlash(body, () => new Map(rows.flatMap((r) => r.cells.map((c) => [`${r.runId}|${c.module}`, c.state] as [string, string]))), filterKey);
   const columns: Column<MatrixRow>[] = [
-    { key: 'p', label: 'Participant', value: (r) => r.participantId },
+    { key: 'p', label: 'Participant', value: (r) => r.participantId, render: (r) => <><DevTrialMark reason={dev.reason(r.runId)} />{r.participantId}</> },
     { key: 'start', label: 'Start', value: (r) => r.startedMs, render: (r) => fmtDateTime(r.startedMs) },
     ...STUDY_MODULES.map((m, i): Column<MatrixRow> => ({
       key: m, label: m, value: (r) => r.cells[i].state, render: (r) => `${STATE_STYLE[r.cells[i].state].icon} ${STATE_STYLE[r.cells[i].state].label}`,
@@ -317,7 +320,7 @@ export function SessionMatrix({ sessions, subtitle }: { sessions: readonly Sessi
   return (
     <ChartCard
       id="V6" wide title="Who got where?" subtitle={`${subtitle} · newest first`} n={rows.length}
-      table={{ columns, rows, rowKey: (r) => r.runId }}
+      table={{ columns, rows, rowKey: (r) => r.runId, rowClassName: (r) => dev.rowClass(r.runId) }}
       legend={<>
         <Swatch color="var(--state-done-fill)" icon="✓" label="completed" /><Swatch color="var(--neutral-fill)" icon="●" label="in progress" />
         <Swatch color="var(--state-left-fill)" icon="⏏" label="quit early" /><span>empty = not started</span>
@@ -331,11 +334,11 @@ export function SessionMatrix({ sessions, subtitle }: { sessions: readonly Sessi
         <div ref={body} className={styles.matrixBody}>
           {rows.map((r) => (
             <div
-              key={r.runId} data-row={r.runId} className={styles.matrixRow} role="row"
+              key={r.runId} data-row={r.runId} className={`${styles.matrixRow} ${dev.reason(r.runId) !== null ? styles.matrixDev : ''}`} role="row"
               onClick={(e) => { if (!(e.target as HTMLElement).closest('a')) pressThen(e.currentTarget, () => go(`/sessions/${r.runId}`)); }}
             >
               <Link role="rowheader" to={to(`/sessions/${r.runId}`)} className={styles.matrixLabel} title={`${r.participantId} · ${fmtDateTime(r.startedMs)}`}>
-                {clip(r.participantId, 18)} <span className={ui.meta}>{fmtDate(r.startedMs)}</span>
+                <DevTrialMark reason={dev.reason(r.runId)} />{clip(r.participantId, 18)} <span className={ui.meta}>{fmtDate(r.startedMs)}</span>
               </Link>
               {r.cells.map((c) => {
                 const st = STATE_STYLE[c.state];

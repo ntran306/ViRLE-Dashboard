@@ -14,6 +14,8 @@ import { useAnalysis } from '../state/AnalysisContext.ts';
 import { useLinkTo, useParam } from '../state/url.ts';
 import { ChartCard, Swatch } from './ChartCard.tsx';
 import { DataTable, type Column } from './DataTable.tsx';
+import { DevTrialMark } from './DevTrialMark.tsx';
+import { useDevTrials } from './devTrials.ts';
 import { Icon } from './Icon.tsx';
 import { PlotFigure } from './PlotFigure.tsx';
 import { StatusBadge } from './StatusBadge.tsx';
@@ -62,6 +64,8 @@ export function DataChecks() {
 
 function ChecksBody() {
   const a = useAnalysis();
+  const dev = useDevTrials();
+  const devRow = (s: Session) => dev.rowClass(s.runId);
   const data = useData();
   const to = useLinkTo();
   const { warnings, sessions } = a.dataset;
@@ -105,7 +109,7 @@ function ChecksBody() {
     { key: 'detail', label: 'Detail', value: (w) => w.detail },
   ];
   const sCols: Column<Session>[] = [
-    { key: 'p', label: 'Participant', value: (s) => s.participantId, render: (s) => <Link to={to(`/sessions/${s.runId}`)} className={ui.textLink}>{s.participantId}</Link> },
+    { key: 'p', label: 'Participant', value: (s) => s.participantId, render: (s) => <><DevTrialMark reason={dev.reason(s.runId)} /><Link to={to(`/sessions/${s.runId}`)} className={ui.textLink}>{s.participantId}</Link></> },
     { key: 'run', label: 'Run', value: (s) => s.runId, render: (s) => <span className={ui.mono}>{s.runId}</span> },
     { key: 'start', label: 'Start', value: (s) => s.startedMs, render: (s) => fmtDateTime(s.startedMs) },
     { key: 'dur', label: 'Duration', value: (s) => s.durationSec, render: (s) => fmtSecAsMin(s.durationSec), num: true },
@@ -135,7 +139,7 @@ function ChecksBody() {
         {devGroups.map(([why, list]) => (
           <div key={why} className={ui.group}>
             <h4 className={ui.groupTitle}>{decisionLabel(a.study(list[0].runId), false)}: {why} <span className={ui.meta}>· {plural(list.length, 'session')}</span></h4>
-            <DataTable columns={sCols} rows={list} rowKey={(s) => s.runId} caption={`Dev trials: ${why}`} maxHeight={320} download={{ id: `dev-trials-${why}`, title: `Dev trials: ${why}` }} />
+            <DataTable columns={sCols} rows={list} rowKey={(s) => s.runId} rowClassName={devRow} caption={`Dev trials: ${why}`} maxHeight={320} download={{ id: `dev-trials-${why}`, title: `Dev trials: ${why}` }} />
           </div>
         ))}
 
@@ -153,9 +157,9 @@ function ChecksBody() {
           </>
         ) : null}
         <h3 className={ui.subTitle}>Stale sessions (in progress, no activity for {a.config.staleAfterHours} h)</h3>
-        <DataTable columns={sCols} rows={stale} rowKey={(s) => s.runId} caption="Stale sessions" download={{ id: 'stale', title: 'Stale sessions' }} empty="No stale sessions in the data." />
+        <DataTable columns={sCols} rows={stale} rowKey={(s) => s.runId} rowClassName={devRow} caption="Stale sessions" download={{ id: 'stale', title: 'Stale sessions' }} empty="No stale sessions in the data." />
         <h3 className={ui.subTitle}>Orphan sessions (scene rows without a run row)</h3>
-        <DataTable columns={sCols} rows={orphans} rowKey={(s) => s.runId} caption="Orphan sessions" download={{ id: 'orphans', title: 'Orphan sessions' }} empty="No orphan sessions in the data." />
+        <DataTable columns={sCols} rows={orphans} rowKey={(s) => s.runId} rowClassName={devRow} caption="Orphan sessions" download={{ id: 'orphans', title: 'Orphan sessions' }} empty="No orphan sessions in the data." />
         <p className={ui.note}>Plan §6.3: consider the incremental cache when the data passes 5 MB.</p>
       </div>
   );

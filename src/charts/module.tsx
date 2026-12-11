@@ -3,6 +3,8 @@
 import { useCallback, useMemo } from 'react';
 import { ChartCard, Swatch } from '../components/ChartCard.tsx';
 import type { Column } from '../components/DataTable.tsx';
+import { DevTrialMark } from '../components/DevTrialMark.tsx';
+import { useDevTrials } from '../components/devTrials.ts';
 import { PlotFigure } from '../components/PlotFigure.tsx';
 import ui from '../components/ui.module.css';
 import { clip, fmtGain, fmtMin, fmtPct } from '../lib/format.ts';
@@ -22,6 +24,7 @@ interface SlopePt { runId: string; participantId: string; side: 'Pre' | 'Post'; 
 
 export function PairedPrePost({ sessions, module, subtitle, smallN }: { sessions: readonly Session[]; module: ModuleId; subtitle: string; smallN: number }) {
   const go = useGo();
+  const dev = useDevTrials();
   const rows = useMemo(() => pairedSessions(sessions, module), [sessions, module]);
   const bins = useMemo(() => gainBins(rows.flatMap((r) => (r.gain !== null ? [r.gain] : []))), [rows]);
   const meanPre = rows.length ? rows.reduce((s, r) => s + r.prePct, 0) / rows.length : 0;
@@ -70,7 +73,7 @@ export function PairedPrePost({ sessions, module, subtitle, smallN }: { sessions
   }), [bins]);
 
   const columns: Column<PairedSessionRow>[] = [
-    { key: 'p', label: 'Participant', value: (r) => r.participantId },
+    { key: 'p', label: 'Participant', value: (r) => r.participantId, render: (r) => <><DevTrialMark reason={dev.reason(r.runId)} />{r.participantId}</> },
     { key: 'pre', label: 'Pre', value: (r) => r.prePct, render: (r) => fmtPct(r.prePct), num: true },
     { key: 'post', label: 'Post', value: (r) => r.postPct, render: (r) => fmtPct(r.postPct), num: true },
     { key: 'g', label: TERMS.gain.label, title: TERMS.gain.def, value: (r) => r.gain, render: (r) => fmtGain(r.gain), num: true },
@@ -78,7 +81,7 @@ export function PairedPrePost({ sessions, module, subtitle, smallN }: { sessions
   return (
     <ChartCard
       id="V14" wide title="Did each person improve, and by how much?" subtitle={`${subtitle} · sessions with both pre and post`} n={rows.length}
-      table={{ columns, rows, rowKey: (r) => r.runId }}
+      table={{ columns, rows, rowKey: (r) => r.runId, rowClassName: (r) => dev.rowClass(r.runId) }}
       legend={<>
         <Swatch line color="var(--neutral-ink)" label="one session" /><Swatch line color="var(--phase-post)" label="mean" />
         <span title={TERMS.gain.def} className={ui.legendGroup}>

@@ -3,6 +3,8 @@ import { X } from 'lucide-react';
 import { useMemo } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { DataTable, type Column } from '../components/DataTable.tsx';
+import { DevTrialMark } from '../components/DevTrialMark.tsx';
+import { useDevTrials } from '../components/devTrials.ts';
 import { ExportMenu } from '../components/ExportMenu.tsx';
 import { Icon } from '../components/Icon.tsx';
 import { ModuleChip } from '../components/ModuleChip.tsx';
@@ -26,9 +28,10 @@ export function SessionsPage() {
   const [params, setParams] = useSearchParams();
   const subset = useMemo(() => parseSubset(params), [params]);
   const rows = useMemo(() => applySubset(a.sessions, subset), [a.sessions, subset]);
+  const dev = useDevTrials();
 
   const columns: Column<Session>[] = [
-    { key: 'participant', label: 'Participant', value: (s) => s.participantId, render: (s) => <Link to={to(`/sessions/${s.runId}`)} className={ui.textLink}>{s.participantId}</Link> },
+    { key: 'participant', label: 'Participant', value: (s) => s.participantId, render: (s) => <><DevTrialMark reason={dev.reason(s.runId)} /><Link to={to(`/sessions/${s.runId}`)} className={ui.textLink}>{s.participantId}</Link></> },
     { key: 'start', label: 'Start (local)', value: (s) => s.startedMs, render: (s) => <span className="tabular" style={{ whiteSpace: 'nowrap' }}>{fmtDateTime(s.startedMs)}</span> },
     { key: 'duration', label: 'Duration', value: (s) => s.durationSec, render: (s) => fmtSecAsMin(s.durationSec), num: true },
     { key: 'status', label: 'Status', value: (s) => s.status, render: (s) => <StatusBadge status={s.status} endReason={s.endReason} /> },
@@ -73,7 +76,7 @@ export function SessionsPage() {
       ) : null}
       <DataTable
         columns={columns} rows={rows} rowKey={(s) => s.runId} initialSort={{ key: 'start', dir: -1 }}
-        onRowClick={(s) => go(`/sessions/${s.runId}`)} caption="Sessions"
+        onRowClick={(s) => go(`/sessions/${s.runId}`)} rowClassName={(s) => dev.rowClass(s.runId)} caption="Sessions"
         download={{ id: 'sessions', title: 'Sessions' }}
       />
     </main>

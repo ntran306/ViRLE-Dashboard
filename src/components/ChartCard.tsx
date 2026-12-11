@@ -12,7 +12,7 @@ import { DownloadMenu } from './DownloadMenu.tsx';
 import { Icon, type LucideIcon } from './Icon.tsx';
 import styles from './ui.module.css';
 
-export interface TableSpec<T> { columns: Column<T>[]; rows: readonly T[]; rowKey: (row: T, i: number) => string }
+export interface TableSpec<T> { columns: Column<T>[]; rows: readonly T[]; rowKey: (row: T, i: number) => string; rowClassName?: (row: T) => string | undefined }
 
 export function ChartCard<T>({ id, title, subtitle, n, table, legend, controls, children, wide }: {
   id: string;
@@ -76,7 +76,7 @@ export function ChartCard<T>({ id, title, subtitle, n, table, legend, controls, 
       </div>
       {away ? (
         <div ref={tableBox}>
-          <DataTable columns={table.columns} rows={table.rows} rowKey={table.rowKey} maxHeight={480} caption={title} animate={false} />
+          <DataTable columns={table.columns} rows={table.rows} rowKey={table.rowKey} rowClassName={table.rowClassName} maxHeight={480} caption={title} animate={false} />
         </div>
       ) : null}
     </section>
