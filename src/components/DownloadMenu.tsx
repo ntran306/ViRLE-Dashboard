@@ -1,7 +1,9 @@
 // Download menu of a chart: one 28 px icon button opening PNG / SVG / CSV (and the CSV button of plain tables).
 // A disabled item stays focusable and says why in its tooltip. Keyboard: Enter/Space opens, Tab moves, Escape closes.
+import { Check, Download } from 'lucide-react';
 import { useRef, useState } from 'react';
 import styles from './Download.module.css';
+import { Icon } from './Icon.tsx';
 import { usePopoverClose } from './usePopoverClose.ts';
 import { useSavedFlag } from './useTableMotion.ts';
 
@@ -15,20 +17,12 @@ export interface DownloadItem {
 }
 
 export function DownloadIcon() {
-  return (
-    <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M8 2.5v7.5M4.75 6.75 8 10l3.25-3.25M2.75 11v1.25c0 .69.56 1.25 1.25 1.25h8c.69 0 1.25-.56 1.25-1.25V11" />
-    </svg>
-  );
+  return <Icon icon={Download} />;
 }
 
-/** Shown for 1.2 s in place of the download icon once a file is saved. */
+/** Shown for 1.2 s in place of the control's icon once a file is saved. */
 export function SavedIcon() {
-  return (
-    <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M3.5 8.5 6.5 11.5 12.5 4.5" />
-    </svg>
-  );
+  return <Icon icon={Check} />;
 }
 
 export function DownloadMenu({ what, items }: { what: string; items: DownloadItem[] }) {

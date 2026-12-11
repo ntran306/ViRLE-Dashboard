@@ -4,7 +4,6 @@
   border: 1px solid var(--border); border-radius: 6px; background: var(--surface); color: var(--text-2); font-size: 13px;
 }
 .trigger::-webkit-details-marker { display: none; }
-.trigger::after { content: '▾'; color: var(--text-2); font-weight: 400; }
 .trigger:hover, details[open] > .trigger { background: var(--surface-2); color: var(--text); }
 .panel {
   position: absolute; right: 0; top: calc(100% + 6px); z-index: 25; width: min(560px, calc(100vw - 32px));

@@ -1,9 +1,11 @@
 // `/sessions/:runId` (PLAN.md §5, §5a.6): header, V21 timeline, V22 answer grid, then each module's scene visits as
 // rows, each expandable to answers / tasks / metrics / results / JSON (visit row → table: two layers at most).
+import { ArrowLeft, CircleCheck, CircleX, TriangleAlert } from 'lucide-react';
 import { useCallback } from 'react';
 import { Link, useParams } from 'react-router';
 import { AnswerGrid, Timeline } from '../charts/session.tsx';
 import { DataTable } from '../components/DataTable.tsx';
+import { Icon } from '../components/Icon.tsx';
 import { ModuleChip } from '../components/ModuleChip.tsx';
 import { StatusBadge } from '../components/StatusBadge.tsx';
 import ui from '../components/ui.module.css';
@@ -17,6 +19,8 @@ import styles from './SessionDetailPage.module.css';
 
 const json = (v: unknown): string => (typeof v === 'string' ? v : JSON.stringify(v));
 const bool = (b: boolean | null): string => (b === null ? '–' : b ? '✓ yes' : '✗ no');
+/** The same yes / no in a table cell, with CircleCheck / CircleX in place of the text glyph. */
+const boolCell = (b: boolean | null) => (b === null ? '–' : <span style={{ whiteSpace: 'nowrap' }}><Icon icon={b ? CircleCheck : CircleX} size={14} /> {b ? 'yes' : 'no'}</span>);
 
 export function SessionDetailPage() {
   const { runId = '' } = useParams();
@@ -48,7 +52,7 @@ export function SessionDetailPage() {
 
   return (
     <main className={ui.page}>
-      <Link to={to('/sessions')} className={`${ui.textLink} ${ui.back}`}>← All sessions</Link>
+      <Link to={to('/sessions')} className={`${ui.textLink} ${ui.back}`}><Icon icon={ArrowLeft} size={14} /> All sessions</Link>
       <div className={ui.pageHead}>
         <h1>What did {s.participantId} do in this session?</h1>
         <span className={ui.mono}>{s.runId}</span>
@@ -76,7 +80,7 @@ export function SessionDetailPage() {
       </div>
       {warnings.length ? (
         <div className={`${ui.notice} ${styles.warnings}`}>
-          <strong><span aria-hidden="true">⏱</span> {warnings.length} data warning{warnings.length === 1 ? '' : 's'} for this run</strong>
+          <strong className={ui.withIcon}><span style={{ display: 'inline-flex', color: 'var(--warning)' }}><Icon icon={TriangleAlert} /></span> {warnings.length} data warning{warnings.length === 1 ? '' : 's'} for this run</strong>
           <ul>{warnings.map((w, i) => <li key={i}><span className={ui.mono}>{w.code}</span> {w.path} — {w.detail}</li>)}</ul>
         </div>
       ) : null}
@@ -158,7 +162,7 @@ function VisitRow({ v }: { v: SceneVisit }) {
                 { key: 'q', label: 'Question', value: (r) => r.questionText ?? r.questionId },
                 { key: 'phase', label: 'Phase', value: (r) => phaseTag(r.phase) },
                 { key: 'choice', label: 'Choice', value: (r) => r.choiceText ?? r.choice },
-                { key: 'correct', label: 'Correct', value: (r) => (r.graded ? bool(r.correct) : 'ungraded') },
+                { key: 'correct', label: 'Correct', value: (r) => (r.graded ? bool(r.correct) : 'ungraded'), render: (r) => (r.graded ? boolCell(r.correct) : 'ungraded') },
                 { key: 'attempts', label: 'Attempts', value: (r) => r.attempts, num: true },
                 { key: 'final', label: 'Final choice', value: (r) => r.finalChoice },
                 { key: 't', label: 't (s)', value: (r) => r.tSec, num: true },
@@ -176,7 +180,7 @@ function VisitRow({ v }: { v: SceneVisit }) {
                 { key: 'order', label: '#', value: (r) => r.order, num: true },
                 { key: 'task', label: 'Task', value: (r) => r.taskId },
                 { key: 'dur', label: 'Duration', value: (r) => r.durationSec, render: (r) => fmtSecAsMin(r.durationSec), num: true },
-                { key: 'success', label: 'Success', value: (r) => bool(r.success) },
+                { key: 'success', label: 'Success', value: (r) => bool(r.success), render: (r) => boolCell(r.success) },
                 { key: 'attempts', label: 'Attempts', value: (r) => r.attempts, num: true },
                 { key: 'extra', label: 'Extra', value: (r) => (r.extra ? json(r.extra) : '') },
               ]}

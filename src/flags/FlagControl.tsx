@@ -1,7 +1,9 @@
 // Study / dev-trial label of one session plus a "Change label" button (PLAN.md §12). The dialog says exactly what
 // is written; the label changes only once the server accepted the write. Errors (signed out, permission denied)
 // are shown in the dialog and the label stays as it was.
+import { Tag } from 'lucide-react';
 import { useId, useRef, useState, type FormEvent } from 'react';
+import { Icon } from '../components/Icon.tsx';
 import { StudyBadge } from '../components/StudyBadge.tsx';
 import { NOTE_MAX } from '../data/flagRecord.ts';
 import { useData } from '../data/useData.ts';
@@ -58,7 +60,7 @@ export function FlagControl({ runId, participantId, decision, config }: {
     <span className={styles.control}>
       <StudyBadge decision={decision} config={config} showStudy withReasons={decision.source !== 'flag'} />
       <button type="button" className={styles.change} onClick={open} disabled={blocker !== null} title={blocker ?? 'Mark this session as study data or a dev trial'}>
-        Change label
+        <Icon icon={Tag} size={14} />Change label
       </button>
       {blocker && flags.status !== 'loading' ? <span className={styles.blocked} role="status">{flags.status === 'error' && flags.error ? flags.error : blocker}</span> : null}
       <dialog ref={dialog} className={styles.dialog} aria-labelledby={titleId} onCancel={(e) => { if (saving) e.preventDefault(); }}>

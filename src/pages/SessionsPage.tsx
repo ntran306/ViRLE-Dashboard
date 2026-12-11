@@ -1,8 +1,10 @@
 // `/sessions` (PLAN.md §5): newest first, sortable, global filters + an optional click-through subset.
+import { X } from 'lucide-react';
 import { useMemo } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { DataTable, type Column } from '../components/DataTable.tsx';
 import { ExportMenu } from '../components/ExportMenu.tsx';
+import { Icon } from '../components/Icon.tsx';
 import { ModuleChip } from '../components/ModuleChip.tsx';
 import { StatusBadge } from '../components/StatusBadge.tsx';
 import { StudyBadge } from '../components/StudyBadge.tsx';
@@ -65,7 +67,7 @@ export function SessionsPage() {
         <div className={ui.chipRow}>
           <span className={ui.filterChip}>
             Only sessions: {describeSubset(subset)}
-            <button type="button" onClick={clearSubset} aria-label="Show all sessions">✕</button>
+            <button type="button" onClick={clearSubset} aria-label="Show all sessions" title="Show all sessions"><Icon icon={X} size={14} /></button>
           </span>
         </div>
       ) : null}

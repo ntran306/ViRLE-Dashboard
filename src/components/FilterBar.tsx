@@ -1,16 +1,19 @@
 // Global filters (PLAN.md §4.3), one row above every page; they live in the URL so links are shareable.
+import { FlaskConical, SlidersHorizontal } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { localDay, type SessionStatus } from '../model/index.ts';
 import { useFilters } from '../state/url.ts';
+import { Icon } from './Icon.tsx';
+import { STATUS_ICON } from './stateIcons.ts';
 import { usePopoverClose } from './usePopoverClose.ts';
 import styles from './Layout.module.css';
 
-const STATUSES: { id: SessionStatus; label: string; icon: string }[] = [
-  { id: 'completed', label: 'completed', icon: '✓' },
-  { id: 'quit_early', label: 'quit early', icon: '⏏' },
-  { id: 'in_progress', label: 'in progress', icon: '●' },
-  { id: 'stale', label: 'stale', icon: '⏱' },
-  { id: 'unknown', label: 'unknown', icon: '?' },
+const STATUSES: { id: SessionStatus; label: string }[] = [
+  { id: 'completed', label: 'completed' },
+  { id: 'quit_early', label: 'quit early' },
+  { id: 'in_progress', label: 'in progress' },
+  { id: 'stale', label: 'stale' },
+  { id: 'unknown', label: 'unknown' },
 ];
 
 const PRESETS: { id: string; label: string; days: number | null }[] = [
@@ -49,7 +52,7 @@ export function FilterBar({ counts }: { counts: FilterCounts | null }) {
   return (
     <div className={styles.filters} role="search" aria-label="Filters">
       <details ref={menu} className={styles.filterMenu} data-popover>
-        <summary>Filters{active.length ? <span className={styles.badge}>{active.length}</span> : null}</summary>
+        <summary><Icon icon={SlidersHorizontal} />Filters{active.length ? <span className={styles.badge}>{active.length}</span> : null}</summary>
         <div className={styles.filterPanel}>
           <label className={styles.field}>
             <span>Dates</span>
@@ -87,7 +90,7 @@ export function FilterBar({ counts }: { counts: FilterCounts | null }) {
             {STATUSES.map((s) => (
               <label key={s.id} className={styles.check}>
                 <input type="checkbox" checked={statuses.has(s.id)} onChange={() => toggleStatus(s.id)} />
-                <span aria-hidden="true">{s.icon}</span> {s.label}
+                <Icon icon={STATUS_ICON[s.id]} size={14} />{s.label}
               </label>
             ))}
           </fieldset>
@@ -101,7 +104,7 @@ export function FilterBar({ counts }: { counts: FilterCounts | null }) {
           type="checkbox" checked={f.dev} onChange={(e) => set({ dev: e.target.checked })}
           title="Dev trials: editor runs, runs before the study start, and participants below the study's first number (modules.json studyFilter)"
         />
-        Show dev trials
+        <Icon icon={FlaskConical} size={14} />Show dev trials
       </label>
       {counts ? <span className={styles.count}>{countText(counts, f.dev)}</span> : null}
     </div>

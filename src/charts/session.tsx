@@ -1,8 +1,11 @@
 // Session detail charts (plain SVG / HTML, PLAN.md §5a.1): V21 timeline, V22 answer grid vs cohort.
+import { ChevronRight } from 'lucide-react';
 import { Fragment, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import ui from '../components/ui.module.css';
 import { ChartCard, Swatch } from '../components/ChartCard.tsx';
 import type { Column } from '../components/DataTable.tsx';
+import { Icon } from '../components/Icon.tsx';
+import { RESULT_ICON } from '../components/stateIcons.ts';
 import { useHoverTip } from '../components/HoverTip.tsx';
 import { useKeyedDraw } from '../components/useDrawIn.ts';
 import { planSweep } from '../lib/chartDraw.ts';
@@ -135,10 +138,10 @@ export function Timeline({ session, onPick }: { session: Session; onPick: (seq: 
 // ---- V22 -----------------------------------------------------------------------------------------------------------
 
 const RESULT = {
-  correct: { icon: '✓', label: 'correct', cls: styles.resultCorrect, tick: 'var(--good)' },
-  wrong: { icon: '✗', label: 'wrong', cls: styles.resultWrong, tick: 'var(--critical)' },
-  ungraded: { icon: '·', label: 'ungraded', cls: styles.resultNone, tick: 'var(--neutral-ink)' },
-  unanswered: { icon: '–', label: 'not answered', cls: styles.resultNone, tick: 'var(--neutral-ink)' },
+  correct: { icon: RESULT_ICON.correct, text: '✓', label: 'correct', cls: styles.resultCorrect, tick: 'var(--good)' },
+  wrong: { icon: RESULT_ICON.wrong, text: '✗', label: 'wrong', cls: styles.resultWrong, tick: 'var(--critical)' },
+  ungraded: { icon: null, text: '·', label: 'ungraded', cls: styles.resultNone, tick: 'var(--neutral-ink)' },
+  unanswered: { icon: null, text: '–', label: 'not answered', cls: styles.resultNone, tick: 'var(--neutral-ink)' },
 } as const;
 
 export function AnswerGrid({ session, cohort, smallN }: { session: Session; cohort: readonly QuestionSummary[]; smallN: number }) {
@@ -171,7 +174,7 @@ export function AnswerGrid({ session, cohort, smallN }: { session: Session; coho
       id="V22" wide title="How did this person answer, compared with everyone?" subtitle="cohort = sessions passing the filters"
       n={rows.length} table={{ columns, rows, rowKey: (r) => r.questionId }}
       legend={<>
-        <Swatch color="var(--good)" icon="✓" label="correct" /><Swatch color="var(--critical)" icon="✗" label="wrong" />
+        <Swatch color="var(--good)" icon={RESULT_ICON.correct} label="correct" /><Swatch color="var(--critical)" icon={RESULT_ICON.wrong} label="wrong" />
         <span>– not answered · bar = everyone's % correct, tick = this person</span>
       </>}
     >
@@ -191,13 +194,13 @@ export function AnswerGrid({ session, cohort, smallN }: { session: Session; coho
               <tr className={styles.inModuleToggle}>
                 <td colSpan={5}>
                   <button type="button" aria-expanded={isOpen} onClick={() => toggle(r.module)}>
-                    <span className={styles.chevron} aria-hidden="true">▸</span> In-module scores ({count})
+                    <Icon icon={ChevronRight} size={14} className={styles.chevron} />In-module scores ({count})
                   </button>
                 </td>
               </tr>
             ) : null;
             if (inModule && !isOpen) return <Fragment key={r.questionId}>{head}{disclosure}</Fragment>;
-            const text = `${r.label}\n${res.icon} ${res.label}${r.choiceLabel ? ` · picked “${r.choiceLabel}”` : ''}`
+            const text = `${r.label}\n${res.text} ${res.label}${r.choiceLabel ? ` · picked “${r.choiceLabel}”` : ''}`
               + `${r.correctLabel ? `\ncorrect: “${r.correctLabel}”` : ''}\neveryone: ${fmtPct(r.cohortPct)} correct (n ${r.cohortN})${r.cohortN < smallN ? ' · small n' : ''}`;
             const small = r.cohortN < smallN;
             return (
@@ -205,7 +208,7 @@ export function AnswerGrid({ session, cohort, smallN }: { session: Session; coho
                 {head}
                 {disclosure}
                 <tr data-row={r.questionId} data-inmodule={inModule ? r.module : undefined} tabIndex={0} aria-label={text} {...bind(text)}>
-                  <td className={`${styles.result} ${res.cls}`}><span aria-hidden="true">{res.icon}</span></td>
+                  <td className={`${styles.result} ${res.cls}`}>{res.icon ? <Icon icon={res.icon} size={14} /> : <span aria-hidden="true">{res.text}</span>}</td>
                   <td><span className={ui.tag}>{phaseTag(r.phase)}</span> {clip(r.label, 80)}</td>
                   <td>{r.choiceLabel ? clip(r.choiceLabel, 40) : '–'}</td>
                   <td>

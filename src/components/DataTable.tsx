@@ -3,10 +3,12 @@
 // Motion (src/lib/motion.ts): rows fade in on first render and on filter changes; a sort slides rows to their new
 // places (≤ 100 rows); a clickable row shows its pressed state for 80 ms; cells flash when live data changes them;
 // a column's `bar` fill grows on first show. Sort state is always in aria-sort, never in the motion alone.
+import { ArrowUp, ArrowUpDown, Inbox } from 'lucide-react';
 import { useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { tableCsv } from '../export/tableCsv.ts';
 import { flipRows, MOTION, pressThen, reducedMotion, rowTops } from '../lib/motion.ts';
 import { CsvButton } from './CsvButton.tsx';
+import { Icon } from './Icon.tsx';
 import styles from './ui.module.css';
 import { useCellFlash, useFilterKey, useRowsIn } from './useTableMotion.ts';
 
@@ -109,7 +111,7 @@ export function DataTable<T>({ columns, rows, rowKey, onRowClick, initialSort, m
                       className={styles.sortButton}
                       onClick={() => sortBy(active ? { key: c.key, dir: sort.dir === 1 ? -1 : 1 } : { key: c.key, dir: c.num ? -1 : 1 })}
                     >
-                      {c.label}<span className={styles.sortArrow} data-dir={dir} aria-hidden="true">{dir === 0 ? '↕' : '▲'}</span>
+                      {c.label}<span className={styles.sortArrow} data-dir={dir}><Icon icon={dir === 0 ? ArrowUpDown : ArrowUp} size={14} /></span>
                     </button>
                   ) : c.label}
                 </th>
@@ -153,7 +155,7 @@ export function DataTable<T>({ columns, rows, rowKey, onRowClick, initialSort, m
             </tr>
           ))}
           {sorted.length === 0 ? (
-            <tr><td colSpan={columns.length} className={styles.empty}>{empty ?? 'No rows match the current filters.'}</td></tr>
+            <tr><td colSpan={columns.length} className={styles.empty}><span className={styles.withIcon}><Icon icon={Inbox} />{empty ?? 'No rows match the current filters.'}</span></td></tr>
           ) : null}
         </tbody>
       </table>

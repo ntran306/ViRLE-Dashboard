@@ -3,7 +3,7 @@
    Charts and stat rows sit on the page itself, separated by space and their titles. */
 
 .page { padding: 24px 28px 56px; max-width: 1440px; margin: 0 auto; }
-.back { display: inline-block; font-size: 13px; margin-bottom: 6px; }
+.back { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; margin-bottom: 6px; }
 .pageHead { display: flex; align-items: baseline; gap: 6px 20px; flex-wrap: wrap; margin-bottom: 20px; }
 .pageHead h1 { font-size: 26px; line-height: 1.2; margin: 0; font-weight: 650; letter-spacing: -0.01em; flex: 1 0 100%; text-wrap: balance; }
 .meta { color: var(--text-2); }
@@ -30,10 +30,10 @@
 /* Collapsible strip (Data checks): one shaded band; its tables are the second layer. */
 .strip { background: var(--surface-2); border-radius: 8px; margin: 0 0 32px; }
 .strip > summary {
-  display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; padding: 10px 16px; cursor: pointer; list-style: none;
+  display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; padding: 10px 16px; cursor: pointer; list-style: none;
 }
 .strip > summary::-webkit-details-marker { display: none; }
-.strip > summary::before { content: '▸'; color: var(--text-2); width: 10px; display: inline-block; transition: transform 150ms ease-out; }
+.strip > summary::before { content: ''; width: 14px; height: 14px; flex: none; background: currentColor; mask: var(--icon-chevron-right) center / 14px no-repeat; color: var(--text-2); transition: transform 150ms ease-out; }
 .strip[open] > summary::before { transform: rotate(90deg); }
 .stripTitle { font-weight: 650; }
 .stripBody { padding: 0 16px 16px 40px; }
@@ -42,11 +42,12 @@
 .groupTitle { font-size: 13px; font-weight: 600; margin: 0 0 6px; }
 
 .viewToggle {
-  border: 1px solid transparent; background: none; padding: 2px 8px; border-radius: 6px; font-size: 12px; color: var(--text-2); cursor: pointer;
+  display: inline-grid; place-items: center; width: 28px; height: 28px; padding: 0;
+  border: 1px solid transparent; background: none; border-radius: 6px; color: var(--text-2); cursor: pointer;
 }
 .viewToggle:hover { border-color: var(--border); color: var(--text); }
 .viewToggle[aria-pressed='true'] { border-color: var(--border); color: var(--text); }
-.segmentedSwitch { position: relative; display: inline-flex; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; }
+.segmentedSwitch { position: relative; display: inline-flex; min-height: 28px; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; }
 .segmentedSwitch .switchChoice {
   position: relative; z-index: 1; border: 0; background: transparent; padding: 3px 10px; font: inherit; font-size: 12px;
   cursor: pointer; color: var(--text-2);
@@ -60,7 +61,10 @@
 .swatchItem { display: inline-flex; align-items: center; gap: 6px; }
 .swatch { width: 12px; height: 12px; border-radius: 3px; display: inline-block; }
 .swatchLine { width: 14px; height: 2px; border-radius: 1px; display: inline-block; }
-.emptyChart { color: var(--text-2); margin: 24px 0; }
+.emptyChart { color: var(--text-2); margin: 24px 0; display: flex; align-items: center; gap: 8px; }
+/* Lucide icons (components/Icon.tsx): never squeezed by flex; inline, centred on the text's x-height. */
+.icon { flex: none; vertical-align: -0.2em; }
+.withIcon { display: inline-flex; align-items: center; gap: 6px; }
 .note { color: var(--text-2); font-size: 12px; margin: 8px 0 0; }
 
 .notice { padding: 12px 16px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); max-width: 760px; }
@@ -70,7 +74,8 @@
   display: inline-flex; align-items: center; gap: 8px; padding: 3px 4px 3px 10px; border-radius: 999px;
   background: var(--surface); border: 1px solid var(--border); font-size: 13px;
 }
-.filterChip button { border: 0; background: var(--surface-2); border-radius: 999px; padding: 1px 8px; cursor: pointer; }
+.filterChip button { border: 0; background: var(--surface-2); border-radius: 999px; padding: 2px 4px; cursor: pointer; display: inline-grid; place-items: center; color: var(--text-2); }
+.filterChip button:hover { color: var(--text); }
 
 /* Tables */
 .tableWrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); }
@@ -99,11 +104,12 @@
 .num { text-align: right !important; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .smallN { color: var(--small-n) !important; }
 .empty { color: var(--text-2); text-align: center !important; padding: 16px !important; }
+.empty .withIcon { justify-content: center; }
 .sortButton { border: 0; background: none; padding: 0; font: inherit; color: inherit; cursor: pointer; white-space: nowrap; }
 .sortButton:hover { color: var(--text); }
-/* Only the sorted column shows its arrow (▲ ascending, turned for descending, 150 ms); other sortable headers show a
-   faint ↕ on hover or keyboard focus only. */
-.sortArrow { display: inline-block; margin-left: 4px; font-size: 9px; opacity: 0; transition: transform 150ms ease-out, opacity 120ms ease-out; }
+/* Only the sorted column shows its arrow (ArrowUp ascending, turned to point down for descending, 150 ms); other
+   sortable headers show a faint ArrowUpDown on hover or keyboard focus only. */
+.sortArrow { display: inline-flex; vertical-align: -0.2em; margin-left: 4px; opacity: 0; transition: transform 150ms ease-out, opacity 120ms ease-out; }
 .sortButton:hover .sortArrow, .sortButton:focus-visible .sortArrow { opacity: 0.4; }
 .sortArrow[data-dir='1'], .sortArrow[data-dir='-1'] { opacity: 1 !important; }
 .sortArrow[data-dir='-1'] { transform: rotate(180deg); }

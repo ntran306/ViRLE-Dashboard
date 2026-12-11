@@ -59,7 +59,7 @@ export function useSwapIn(root: RefObject<Element | null>, key: string): void {
   }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
 }
 
-/** True for 1.2 s after `mark()`: a download button shows ✓ once its file is saved. */
+/** True for 1.2 s after `mark()`: a download button shows Check once its file is saved. */
 export function useSavedFlag(): [boolean, () => void] {
   const [saved, setSaved] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);

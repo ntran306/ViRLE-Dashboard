@@ -16,15 +16,15 @@
 .tab[aria-current='page'] { color: var(--text); border-bottom-color: var(--text); font-weight: 650; }
 
 .right { margin-left: auto; display: flex; align-items: center; gap: 12px; min-width: 0; }
-.live { color: var(--text-2); font-size: 13px; white-space: nowrap; }
-.liveDot { color: var(--good); }
+.live { color: var(--text-2); font-size: 13px; white-space: nowrap; display: inline-flex; align-items: center; gap: 5px; }
+.liveDot { color: var(--good); display: inline-flex; }
 .offline { color: var(--text); }
-.offline span { color: var(--warning); }
+.offline .liveDot { color: var(--warning); }
 .iconButton {
   border: 1px solid var(--border); background: var(--surface); border-radius: 6px; width: 30px; height: 28px;
-  cursor: pointer; font-size: 15px; line-height: 1;
+  cursor: pointer; display: inline-grid; place-items: center; padding: 0; color: var(--text-2);
 }
-.iconButton:hover { background: var(--surface-2); }
+.iconButton:hover { background: var(--surface-2); color: var(--text); }
 
 .filters {
   display: flex; align-items: center; gap: 8px 16px; flex-wrap: wrap; padding: 6px 28px 8px; font-size: 13px;
@@ -35,8 +35,9 @@
   border: 1px solid var(--border); border-radius: 6px; background: var(--surface); font-weight: 600;
 }
 .filterMenu > summary::-webkit-details-marker { display: none; }
-.filterMenu > summary::after { content: '▾'; color: var(--text-2); font-weight: 400; transition: transform 180ms ease-out; }
-.filterMenu[open] > summary::after { transform: rotate(180deg); }
+/* One icon per control: the Filters button carries SlidersHorizontal; open, it keeps the pressed background. */
+.filterMenu > summary svg { color: var(--text-2); }
+.filterMenu[open] > summary { background: var(--surface-2); }
 .filterMenu > summary:hover { background: var(--surface-2); }
 .badge {
   display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px;
@@ -59,6 +60,7 @@
 }
 .search input { width: 220px; }
 .check { display: flex; gap: 6px; align-items: center; white-space: nowrap; cursor: pointer; }
+.check svg { color: var(--text-2); }
 .clear {
   border: 1px solid var(--border); background: var(--surface); border-radius: 6px; padding: 3px 10px; cursor: pointer; font-size: 13px;
 }

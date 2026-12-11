@@ -1,6 +1,7 @@
 // "Export all" on the Overview: one .zip with every chart on the page as PNG + CSV, the tables as CSV, and a
 // README.txt (filters, data time, counts, file list). Charts and tables join through ExportScope while mounted.
 // fflate is loaded only when the button is used, so it costs the first paint nothing.
+import { FileArchive } from 'lucide-react';
 import { useContext, useState, type ReactNode } from 'react';
 import { BOM, saveBlob } from '../export/download.ts';
 import { ExportRegistryContext, orderedEntries, type ExportRegistry } from '../export/registry.ts';
@@ -9,7 +10,8 @@ import { useExportMeta } from '../export/useExportMeta.ts';
 import { exportReadme } from '../model/index.ts';
 import { useAnalysis } from '../state/AnalysisContext.ts';
 import dl from './Download.module.css';
-import { DownloadIcon, SavedIcon } from './DownloadMenu.tsx';
+import { SavedIcon } from './DownloadMenu.tsx';
+import { Icon } from './Icon.tsx';
 import { useSavedFlag } from './useTableMotion.ts';
 
 export function ExportScope({ children }: { children: ReactNode }) {
@@ -66,7 +68,7 @@ export function ExportAllButton({ pageTitle }: { pageTitle: string }) {
     <span className={dl.menu} data-export-skip>
       <button type="button" className={dl.exportAll} onClick={() => void run()} disabled={busy !== null}
         title="Every chart on this page as PNG + CSV, the tables as CSV, and a README, in one .zip">
-        {saved ? <SavedIcon /> : <DownloadIcon />} {busy ?? (saved ? 'Saved' : 'Export all')}
+        {saved ? <SavedIcon /> : <Icon icon={FileArchive} />}{busy ?? (saved ? 'Saved' : 'Export all')}
       </button>
       {error ? <span className={dl.error} role="alert">{error}</span> : null}
     </span>

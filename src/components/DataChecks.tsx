@@ -2,6 +2,7 @@
 // warnings by code, the warning list, stale and orphan sessions, data size and last update. All data, before filters.
 // Collapsed by default; `?checks=1` opens it (the old /health route redirects there). The body (tables, V25, data
 // size) is built only while open, so the strip costs the Overview's first paint nothing but four counts.
+import { ShieldCheck, TriangleAlert } from 'lucide-react';
 import { useCallback, useMemo } from 'react';
 import { Link } from 'react-router';
 import { bandPadding, Plot, plot, TIP } from '../charts/plot.ts';
@@ -13,6 +14,7 @@ import { useAnalysis } from '../state/AnalysisContext.ts';
 import { useLinkTo, useParam } from '../state/url.ts';
 import { ChartCard, Swatch } from './ChartCard.tsx';
 import { DataTable, type Column } from './DataTable.tsx';
+import { Icon } from './Icon.tsx';
 import { PlotFigure } from './PlotFigure.tsx';
 import { StatusBadge } from './StatusBadge.tsx';
 import ui from './ui.module.css';
@@ -40,13 +42,18 @@ export function DataChecks() {
   const { warnings, sessions } = a.dataset;
   const stale = sessions.filter((s) => s.status === 'stale').length;
   const orphans = sessions.filter((s) => s.orphan).length;
+  const clean = warnings.length + stale + orphans === 0;
   const summary = [plural(warnings.length, 'warning'), plural(stale, 'stale session'), plural(orphans, 'orphan'), plural(a.devCount, 'dev trial')].join(' · ');
   return (
     // Open state lives in the URL and React renders the body in the same commit, so the height transition has content.
     <details className={ui.strip} open={open}>
       <summary onClick={(e) => { e.preventDefault(); setChecks(open ? null : '1'); }}>
         <span className={ui.stripTitle}>Is the data clean?</span>
-        <span className={ui.meta}>{summary}</span>
+        {/* The counts' status: TriangleAlert when anything needs a look (warnings, stale or orphan sessions). */}
+        <span className={`${ui.meta} ${ui.withIcon}`}>
+          <span style={{ display: 'inline-flex', color: clean ? 'var(--good)' : 'var(--warning)' }}><Icon icon={clean ? ShieldCheck : TriangleAlert} size={14} /></span>
+          {summary}
+        </span>
       </summary>
       {open ? <ChecksBody /> : null}
     </details>
@@ -145,7 +152,7 @@ function ChecksBody() {
             <DataTable columns={wCols} rows={warnings} rowKey={(w, i) => `${w.code}|${w.path}|${i}`} maxHeight={320} caption="Warnings" download={{ id: 'warnings', title: 'Warnings' }} empty="No warnings in the data." />
           </>
         ) : null}
-        <h3 className={ui.subTitle}><span aria-hidden="true">⏱</span> Stale sessions (in progress, no activity for {a.config.staleAfterHours} h)</h3>
+        <h3 className={ui.subTitle}>Stale sessions (in progress, no activity for {a.config.staleAfterHours} h)</h3>
         <DataTable columns={sCols} rows={stale} rowKey={(s) => s.runId} caption="Stale sessions" download={{ id: 'stale', title: 'Stale sessions' }} empty="No stale sessions in the data." />
         <h3 className={ui.subTitle}>Orphan sessions (scene rows without a run row)</h3>
         <DataTable columns={sCols} rows={orphans} rowKey={(s) => s.runId} caption="Orphan sessions" download={{ id: 'orphans', title: 'Orphan sessions' }} empty="No orphan sessions in the data." />

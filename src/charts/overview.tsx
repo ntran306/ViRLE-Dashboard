@@ -4,7 +4,9 @@ import { Link } from 'react-router';
 import { ChartCard, Swatch } from '../components/ChartCard.tsx';
 import type { Column } from '../components/DataTable.tsx';
 import { useHoverTip } from '../components/HoverTip.tsx';
+import type { LucideIcon } from '../components/Icon.tsx';
 import { PlotFigure } from '../components/PlotFigure.tsx';
+import { STATUS_ICON } from '../components/stateIcons.ts';
 import { useKeyedDraw } from '../components/useDrawIn.ts';
 import { useCellFlash, useFilterKey } from '../components/useTableMotion.ts';
 import { planMatrix } from '../lib/chartDraw.ts';
@@ -151,12 +153,12 @@ export function ModuleFunnel({ funnel, config, subtitle, smallN }: { funnel: Ove
 
 // ---- V3 ------------------------------------------------------------------------------------------------------------
 
-const STATUS_STYLE: Record<SessionStatus, { color: string; icon: string; label: string }> = {
-  completed: { color: 'var(--good)', icon: '✓', label: 'completed' },
-  stale: { color: 'var(--warning)', icon: '⏱', label: 'stale' },
-  in_progress: { color: 'var(--neutral-ink)', icon: '●', label: 'in progress' },
-  quit_early: { color: 'var(--serious)', icon: '⏏', label: 'quit early' },
-  unknown: { color: 'var(--neutral-fill)', icon: '?', label: 'unknown (no run row)' },
+const STATUS_STYLE: Record<SessionStatus, { color: string; icon: LucideIcon; label: string }> = {
+  completed: { color: 'var(--good)', icon: STATUS_ICON.completed, label: 'completed' },
+  stale: { color: 'var(--warning)', icon: STATUS_ICON.stale, label: 'stale' },
+  in_progress: { color: 'var(--neutral-ink)', icon: STATUS_ICON.in_progress, label: 'in progress' },
+  quit_early: { color: 'var(--serious)', icon: STATUS_ICON.quit_early, label: 'quit early' },
+  unknown: { color: 'var(--neutral-fill)', icon: STATUS_ICON.unknown, label: 'unknown (no run row)' },
 };
 
 export function SessionsPerDay({ sessions, subtitle }: { sessions: readonly Session[]; subtitle: string }) {

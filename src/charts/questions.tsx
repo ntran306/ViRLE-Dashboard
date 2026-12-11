@@ -1,6 +1,8 @@
 // Question charts: V8 accuracy bars, V9 choice breakdown, V10 pre vs post per question pair.
 import { useCallback, useMemo } from 'react';
 import { Link } from 'react-router';
+import { Icon } from '../components/Icon.tsx';
+import { RESULT_ICON } from '../components/stateIcons.ts';
 import { ChartCard, Swatch } from '../components/ChartCard.tsx';
 import type { Column } from '../components/DataTable.tsx';
 import { PlotFigure } from '../components/PlotFigure.tsx';
@@ -126,7 +128,7 @@ export function ChoiceBreakdown({ question, smallN, subtitle, compact }: { quest
     });
   }, [segs, question]);
   const columns: Column<ChoiceSegment>[] = [
-    { key: 'c', label: '', value: (r) => (r.correct === true ? '✓' : r.correct === false ? '✗' : '') },
+    { key: 'c', label: '', value: (r) => (r.correct === true ? '✓' : r.correct === false ? '✗' : ''), render: (r) => (r.correct === null ? '' : <Icon icon={r.correct ? RESULT_ICON.correct : RESULT_ICON.wrong} size={14} />) },
     { key: 'label', label: 'Choice', value: (r) => r.label },
     { key: 'n', label: 'n', value: (r) => r.n, num: true, small: (r) => r.smallN },
     { key: 'pct', label: '%', value: (r) => r.pct, render: (r) => fmtPct(r.pct), num: true },
@@ -139,7 +141,7 @@ export function ChoiceBreakdown({ question, smallN, subtitle, compact }: { quest
         {segs.map((s) => (
           <li key={s.choice}>
             <span aria-label={s.correct === true ? 'correct' : s.correct === false ? 'wrong' : 'ungraded'} style={{ color: s.correct === true ? 'var(--good)' : s.correct === false ? 'var(--critical)' : undefined }}>
-              {s.correct === true ? '✓' : s.correct === false ? '✗' : '·'}
+              {s.correct === null ? '·' : <Icon icon={s.correct ? RESULT_ICON.correct : RESULT_ICON.wrong} size={14} />}
             </span>
             <Link to={to('/sessions', { question: question.questionId, choice: s.choice })}>
               {s.label}{s.topDistractor ? <span className={ui.meta}> — most-picked wrong answer</span> : null}
@@ -157,7 +159,7 @@ export function ChoiceBreakdown({ question, smallN, subtitle, compact }: { quest
       subtitle={`${question.module} · ${phaseTag(question.phase)} · ${question.questionId}${subtitle ? ` · ${subtitle}` : ''}`}
       n={question.n} table={{ columns, rows: segs, rowKey: (r) => r.choice }}
       legend={question.graded
-        ? <><Swatch color="var(--good)" icon="✓" label="correct" /><Swatch color="var(--neutral-ink)" icon="✗" label="most-picked wrong answer" /><Swatch color="var(--axis)" icon="✗" label="other wrong answers" /></>
+        ? <><Swatch color="var(--good)" icon={RESULT_ICON.correct} label="correct" /><Swatch color="var(--neutral-ink)" icon={RESULT_ICON.wrong} label="most-picked wrong answer" /><Swatch color="var(--axis)" icon={RESULT_ICON.wrong} label="other wrong answers" /></>
         : <span>Ungraded: choice counts only, no % correct.</span>}
     >
       {body}

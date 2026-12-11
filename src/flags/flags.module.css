@@ -1,9 +1,10 @@
 /* Study / dev-trial flag control (FlagControl, FlagHistory). Uses the app's colour tokens only. */
-.control { display: inline-flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.control { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .change {
   border: 1px solid var(--border); background: var(--surface); color: var(--text); border-radius: 6px;
-  padding: 1px 8px; font: inherit; font-size: 12px; cursor: pointer;
+  padding: 2px 8px; font: inherit; font-size: 12px; cursor: pointer; display: inline-flex; align-items: center; gap: 5px;
 }
+.change svg { color: var(--text-2); }
 .change:hover:not(:disabled) { background: var(--surface-2); }
 .change:disabled { color: var(--text-2); cursor: not-allowed; }
 .blocked { color: var(--text-2); font-size: 12px; }
@@ -35,6 +36,7 @@
 .secondary { border: 1px solid var(--border); background: var(--surface); color: var(--text); }
 
 .history { color: var(--text-2); font-size: 12px; margin: -8px 0 16px; }
+.historyIcon { margin-right: 5px; }
 .history details { display: inline; }
 .history summary { display: inline; cursor: pointer; color: var(--seq-500); }
 .history ol { margin: 4px 0 0; padding-left: 20px; }

@@ -8,7 +8,8 @@
 .q > summary { cursor: pointer; list-style: none; }
 .q > summary::-webkit-details-marker { display: none; }
 /* Chevron: rotates 90° over 150 ms as the row opens (the body itself: motion.css, 180 ms). */
-.q > summary > span:first-child::before { content: '▸'; display: inline-block; width: 1em; color: var(--text-2); transition: transform 150ms ease-out; }
+.q > summary > span:first-child { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.q > summary > span:first-child::before { content: ''; width: 14px; height: 14px; flex: none; background: currentColor; mask: var(--icon-chevron-right) center / 14px no-repeat; color: var(--text-2); transition: transform 150ms ease-out; }
 .q[open] > summary > span:first-child::before { transform: rotate(90deg); }
 .q > summary:hover { background: var(--surface-2); }
 .qBody { padding: 4px 16px 12px; }

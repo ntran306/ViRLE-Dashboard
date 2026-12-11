@@ -1,6 +1,7 @@
 // "Raw data" menu on Sessions and Modules (was the /export page, PLAN.md §5): the six CSVs of the sessions that pass
 // the current filters, built in the browser from src/model/csv.ts. `?export=1` opens it (the old /export redirects).
 // The files are built only once the menu is open.
+import { Database } from 'lucide-react';
 import { useMemo, useRef } from 'react';
 import { fmtBytes } from '../lib/format.ts';
 import { buildCsvFiles, csvRows, type CsvName } from '../model/index.ts';
@@ -9,7 +10,7 @@ import { useExportMeta } from '../export/useExportMeta.ts';
 import { useAnalysis } from '../state/AnalysisContext.ts';
 import { useParam } from '../state/url.ts';
 import styles from './ExportMenu.module.css';
-import { DownloadIcon } from './DownloadMenu.tsx';
+import { Icon } from './Icon.tsx';
 import ui from './ui.module.css';
 import { usePopoverClose } from './usePopoverClose.ts';
 
@@ -35,7 +36,7 @@ export function ExportMenu() {
 
   return (
     <details ref={menu} className={styles.menu} data-popover open={open} onToggle={(e) => setParam(e.currentTarget.open ? '1' : null)}>
-      <summary className={styles.trigger} title="The six raw-data CSV files of the sessions that pass the filters"><DownloadIcon /> Raw data</summary>
+      <summary className={styles.trigger} title="The six raw-data CSV files of the sessions that pass the filters"><Icon icon={Database} />Raw data</summary>
       <div className={styles.panel}>
         <p className={ui.note}>
           The {a.sessions.length.toLocaleString()} sessions that pass the current filters. Per-participant study data: keep the files inside the team.

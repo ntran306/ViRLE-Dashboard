@@ -30,6 +30,6 @@
 .exportAll:hover:not(:disabled) { background: var(--surface-2); }
 .exportAll:disabled { cursor: progress; color: var(--text-2); }
 
-/* Saved: the icon is a ✓ for 1.2 s (useSavedFlag); the text goes to screen readers. */
+/* Saved: the icon is a Check for 1.2 s (useSavedFlag); the text goes to screen readers. */
 [data-saved] { color: var(--good) !important; }
 .live { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }

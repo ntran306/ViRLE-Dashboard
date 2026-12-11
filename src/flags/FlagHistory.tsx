@@ -1,6 +1,8 @@
 // One line under the session header: the latest flag change ("Flagged as dev trial by X on <date>"), with the
 // earlier changes behind a toggle. Renders nothing for runs that were never flagged.
+import { History } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { Icon } from '../components/Icon.tsx';
 import type { FlagRecord } from '../data/flagRecord.ts';
 import { fmtDateTime } from '../lib/format.ts';
 import { useFlags } from './FlagsContext.ts';
@@ -36,6 +38,7 @@ export function FlagHistory({ runId }: { runId: string }) {
   const earlier = entries.slice(0, -1).reverse();
   return (
     <div className={styles.history}>
+      <Icon icon={History} size={14} className={styles.historyIcon} />
       {line(latest)}
       {earlier.length ? (
         <>

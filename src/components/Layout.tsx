@@ -1,5 +1,6 @@
 // App frame: top bar (brand, tabs, live indicator, theme, account), the global filter row (§4.3), then the page.
 // Pages render only once data is ready; they read it through useAnalysis().
+import { Monitor, Moon, Sun } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Link, Outlet, useLocation, useNavigationType } from 'react-router';
 import { useData } from '../data/useData.ts';
@@ -11,6 +12,7 @@ import { useTheme } from '../state/theme.ts';
 import { linkTo, useFilters } from '../state/url.ts';
 import { AuthStatus } from './AuthStatus.tsx';
 import { FilterBar } from './FilterBar.tsx';
+import { Icon } from './Icon.tsx';
 import { LiveIndicator } from './LiveIndicator.tsx';
 import styles from './Layout.module.css';
 import ui from './ui.module.css';
@@ -23,7 +25,7 @@ const TABS: { to: string; label: string; match: (p: string) => boolean }[] = [
 ];
 
 const THEME_LABEL = { system: 'Theme: system', light: 'Theme: light', dark: 'Theme: dark' } as const;
-const THEME_ICON = { system: '◐', light: '☀', dark: '☾' } as const;
+const THEME_ICON = { system: Monitor, light: Sun, dark: Moon } as const;
 
 export function Layout() {
   const data = useData();
@@ -61,7 +63,7 @@ export function Layout() {
           <div className={styles.right}>
             <LiveIndicator />
             <button type="button" className={styles.iconButton} onClick={cycleTheme} title={THEME_LABEL[theme]} aria-label={THEME_LABEL[theme]}>
-              <span aria-hidden="true">{THEME_ICON[theme]}</span>
+              <Icon icon={THEME_ICON[theme]} />
             </button>
             <AuthStatus />
           </div>
