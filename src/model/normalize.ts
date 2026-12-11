@@ -1,11 +1,11 @@
 // normalize(raw, config, nowMs): Dataset — PLAN.md §4.2. Pure: no React, no Firebase.
-import { moduleDef, requiredScenes } from './config.ts';
+import { moduleDef, optionalNeeded, requiredScenes } from './config.ts';
 import { pairQuestions, type QuestionMeta } from './pairs.ts';
 import type {
-  AnswerRec, DataWarning, Dataset, EffStatus, Env, MetricRec, ModuleDef, ModuleId, ModulesConfig, ModuleState,
-  ModuleVisit, Phase, RawStatus, SceneVisit, Score, Session, TaskRec, WarningCode,
+  AnswerRec, DataWarning, Dataset, EffStatus, Env, M4Branch, M4Version, MetricRec, ModuleDef, ModuleId, ModulesConfig,
+  ModuleState, ModuleVisit, Phase, RawStatus, SceneVisit, Score, Session, SessionStatus, TaskRec, WarningCode,
 } from './types.ts';
-import { MODULE_IDS } from './types.ts';
+import { MODULE_IDS, STUDY_MODULES } from './types.ts';
 
 export type AnswerPick = 'first' | 'last';
 /** Which visit's answer counts when a question is answered in more than one visit (Q2). Tunable. */
@@ -64,33 +64,151 @@ export function effectiveStatus(raw: RawStatus, lastActivityMs: number | undefin
 }
 
 // ---------------------------------------------------------------------------------------------------------------
-// §4.2 step 6 — module visit state
+// B4 — session status
 
-export interface ModuleStateResult {
-  state: ModuleState; completedSource: 'headset' | 'computed' | null;
-  requiredMissing: string[]; optionalDone: string[];
+/**
+ * Rules 3–5 of the session status (DEV_TASKS B4), i.e. the status when not every module is complete:
+ *
+ * | # | condition (first match wins)                                                           | status      |
+ * | 3 | the run has no recorded end AND nowMs − lastActivityMs ≤ staleAfterHours·3 600 000      | in_progress |
+ * | 4 | the headset's run status is in_progress (and rule 3 failed)                             | stale       |
+ * | 5 | otherwise                                                                               | quit_early  |
+ *
+ * No run row (orphan): `unknown`. A recorded end is a run `endReason` or `endedAtMs`.
+ */
+export function activityStatus(
+  run: { rawStatus: RawStatus; ended: boolean } | undefined, lastActivityMs: number, nowMs: number, staleAfterHours: number,
+): SessionStatus {
+  if (!run) return 'unknown';
+  if (!run.ended && nowMs - lastActivityMs <= staleAfterHours * HOUR_MS) return 'in_progress';
+  return run.rawStatus === 'in_progress' ? 'stale' : 'quit_early';
 }
 
 /**
- * | # | condition (first match wins)                                                          | state       |
- * | 1 | no scene visit with this module                                                       | not_started |
- * | 2 | run.modulesCompleted[M] === true → 'headset'                                          | completed   |
- * | 3 | every required scene has ≥1 completed visit AND (no optional OR ≥1 optional completed) | completed   |
- * | 4 | any visit has status in_progress                                                      | in_progress |
- * | 5 | otherwise                                                                             | left        |
+ * The session status (DEV_TASKS B4), first match wins:
+ *
+ * | # | condition                                              | status          |
+ * | 1 | status override on the session (statusOverride.ts)     | override value  |
+ * | 2 | every study module M0–M4 is complete (auto or override) | completed       |
+ * | 3–5 | see activityStatus                                   | in_progress / stale / quit_early (unknown: orphan) |
  */
-export function moduleState(visits: SceneVisit[], def: ModuleDef | undefined, headsetCompleted: boolean): ModuleStateResult {
+export function sessionStatus(allModulesComplete: boolean, activity: SessionStatus): SessionStatus {
+  return allModulesComplete ? 'completed' : activity;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// §4.2 step 6 + DEV_TASKS B3/B5 — module completion and state
+
+export interface ModuleCompletion {
+  completed: boolean; completedSource: 'headset' | 'computed' | null;
+  requiredMissing: string[]; optionalDone: string[];
+  /** Only for a module with a `legacy` layout (M4). */
+  version?: M4Version;
+}
+export interface ModuleStateResult extends ModuleCompletion { state: ModuleState }
+
+/**
+ * Which layout a session used in a module with a `legacy` block: `versionHint` (the run-row `<module>Version`, e.g.
+ * `m4Version`) when it is "old" or "new"; else "new" if any visit is in a `detectAbsent` scene, else "old".
+ */
+export function layoutVersion(visits: readonly SceneVisit[], def: ModuleDef | undefined, versionHint?: unknown): M4Version | undefined {
+  if (!def?.legacy) return undefined;
+  if (versionHint === 'old' || versionHint === 'new') return versionHint;
+  const marks = def.legacy.detectAbsent;
+  return visits.some((v) => marks.includes(v.scene)) ? 'new' : 'old';
+}
+
+const phaseWord = (p: Phase): string => (p === 'in_module' ? 'an in-module' : `a ${p}-test`);
+
+/**
+ * Is the module complete? (first match wins)
+ *
+ * | # | condition                                                                                    | completed / source |
+ * | 1 | no scene visit                                                                               | no                 |
+ * | 2 | run.modulesCompleted[M] === true                                                             | yes, headset       |
+ * | 3 | layout new / no legacy: every required scene has ≥ 1 completed visit AND ≥ optionalMin optional scenes completed | yes, computed |
+ * | 4 | layout old (legacy): ≥ legacy.optionalMin of legacy.optional completed AND ≥ 1 answer with phase legacy.requirePhase | yes, computed |
+ * | 5 | otherwise                                                                                    | no                 |
+ *
+ * optionalMin defaults to 1 and is capped at the number of optional scenes (M1: 0, so the trades are not needed).
+ * The B1 status override is applied later (statusOverride.ts).
+ */
+export function moduleCompletion(visits: readonly SceneVisit[], def: ModuleDef | undefined, headsetCompleted: boolean, versionHint?: unknown): ModuleCompletion {
   const done = new Set(visits.filter((v) => v.status === 'completed').map((v) => v.scene));
-  const requiredMissing = def ? requiredScenes(def).filter((s) => !done.has(s)) : [];
-  const optionalDone = def ? def.optional.filter((s) => done.has(s)) : [];
-  const base = { requiredMissing, optionalDone };
-  if (visits.length === 0) return { state: 'not_started', completedSource: null, ...base };
-  if (headsetCompleted) return { state: 'completed', completedSource: 'headset', ...base };
-  if (def && requiredMissing.length === 0 && (def.optional.length === 0 || optionalDone.length > 0)) {
-    return { state: 'completed', completedSource: 'computed', ...base };
+  const version = layoutVersion(visits, def, versionHint);
+  const legacy = version === 'old' ? def?.legacy : undefined;
+  const optional = legacy ? legacy.optional : def?.optional ?? [];
+  const need = legacy ? Math.min(legacy.optionalMin, legacy.optional.length) : def ? optionalNeeded(def) : 0;
+  const optionalDone = optional.filter((s) => done.has(s));
+  const requiredMissing = legacy || !def ? [] : requiredScenes(def).filter((s) => !done.has(s));
+  if (optionalDone.length < need) requiredMissing.push(`${need === 1 ? 'one' : need} of ${optional.join(' / ')}`);
+  if (legacy?.requirePhase && !visits.some((v) => v.answers.some((a) => a.phase === legacy.requirePhase))) {
+    requiredMissing.push(`${phaseWord(legacy.requirePhase)} answer`);
   }
-  if (visits.some((v) => v.status === 'in_progress')) return { state: 'in_progress', completedSource: null, ...base };
-  return { state: 'left', completedSource: null, ...base };
+  const base = { requiredMissing, optionalDone, ...(version ? { version } : {}) };
+  if (visits.length === 0) return { completed: false, completedSource: null, ...base };
+  if (headsetCompleted) return { completed: true, completedSource: 'headset', ...base };
+  if (def && requiredMissing.length === 0) return { completed: true, completedSource: 'computed', ...base };
+  return { completed: false, completedSource: null, ...base };
+}
+
+/** Where the module sits in the session's path (DEV_TASKS B5). */
+export interface ModulePlace {
+  /** The session status is in_progress (B4). */
+  sessionInProgress: boolean;
+  /** The session's last visit (last study-module visit, by seq) is in this module. */
+  holdsLastVisit: boolean;
+}
+
+/**
+ * Module state (DEV_TASKS B5), first match wins:
+ *
+ * | # | condition                                                                   | state       |
+ * | 1 | no scene visit with this module                                             | not_started |
+ * | 2 | complete (moduleCompletion; the B1 override is applied later)               | completed   |
+ * | 3 | a visit is in_progress AND the session is in_progress                       | in_progress |
+ * | 4 | the session's last visit is in this module                                  | left ("quit here") |
+ * | 5 | otherwise: the session went on to another module after this one's last visit | moved_on    |
+ *
+ * Without `place` the module is taken as the session's current one (rows 4–5 → left), as before B5.
+ */
+export function moduleState(
+  visits: readonly SceneVisit[], def: ModuleDef | undefined, headsetCompleted: boolean,
+  place: ModulePlace = { sessionInProgress: true, holdsLastVisit: true }, versionHint?: unknown,
+): ModuleStateResult {
+  return withState(moduleCompletion(visits, def, headsetCompleted, versionHint), visits, place);
+}
+
+function withState(c: ModuleCompletion, visits: readonly SceneVisit[], place: ModulePlace): ModuleStateResult {
+  const state: ModuleState = visits.length === 0 ? 'not_started'
+    : c.completed ? 'completed'
+    : place.sessionInProgress && visits.some((v) => v.status === 'in_progress') ? 'in_progress'
+    : place.holdsLastVisit ? 'left'
+    : 'moved_on';
+  return { ...c, state };
+}
+
+/** M4 branch scenes (B3): which scene stands for which branch. */
+export const M4_BRANCH_SCENES = { social: 'SocialIssues', ethical: 'EthicalIssues' } as const;
+/** The answer id the headset writes when the participant picks an M4 branch (B3, contract §3). */
+export const M4_BRANCH_ANSWER = 'm4_branch';
+
+/**
+ * The M4 branch (B3), first match wins:
+ *
+ * | # | condition                                                          | branch               |
+ * | 1 | an answers/m4_branch with choice "social" or "ethical" (first visit) | that choice          |
+ * | 2 | completed visits in both branch scenes                             | both                 |
+ * | 3 | completed visits in one branch scene                               | social / ethical     |
+ * | 4 | otherwise                                                          | none                 |
+ */
+export function m4Branch(visits: readonly SceneVisit[]): M4Branch {
+  const picked = pickAnswers(visits.flatMap((v) => v.answers.filter((a) => a.questionId === M4_BRANCH_ANSWER))).get(M4_BRANCH_ANSWER);
+  const choice = picked?.choice.trim().toLowerCase();
+  if (choice === 'social' || choice === 'ethical') return choice;
+  const done = (scene: string) => visits.some((v) => v.scene === scene && v.status === 'completed');
+  const social = done(M4_BRANCH_SCENES.social), ethical = done(M4_BRANCH_SCENES.ethical);
+  return social && ethical ? 'both' : social ? 'social' : ethical ? 'ethical' : 'none';
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -129,8 +247,12 @@ export function normalizedGain(prePct: number | null | undefined, postPct: numbe
 
 interface RunRow {
   runId: string; participantId?: string; environment?: Env; rawStatus: RawStatus; endReason?: string;
-  startedMs?: number; endedMs?: number; durationSec?: number; lastActivityMs?: number;
+  startedMs?: number; endedMs?: number; durationSec?: number; lastActivityMs?: number; lastHeartbeatMs?: number;
   pauseCount: number; pausedTotalSec: number; modulesCompleted: Set<string>;
+  /** Run-row `<module>Version` values, e.g. { M4: "old" } from `m4Version` (B3). */
+  versions: Partial<Record<ModuleId, unknown>>;
+  /** runs/<id>/scenes entries: seq, scene and the row path they point at (C2). */
+  sceneEntries: { key: string; seq: number | undefined; scene?: string; path?: string }[];
 }
 
 class Warnings {
@@ -158,9 +280,20 @@ function parseRun(runId: string, v: unknown, w: Warnings): RunRow | null {
     endedMs: num(v.endedAtMs),
     durationSec: num(v.durationSec),
     lastActivityMs: num(v.lastActivityAtMs),
+    lastHeartbeatMs: num(v.lastHeartbeatAtMs),
     pauseCount: num(v.pauseCount) ?? 0,
     pausedTotalSec: num(v.pausedTotalSec) ?? 0,
     modulesCompleted,
+    versions: Object.fromEntries(STUDY_MODULES.flatMap((m) => {
+      const val = v[`${m.toLowerCase()}Version`];
+      return val === undefined ? [] : [[m, val]];
+    })),
+    sceneEntries: children(v.scenes).map(([key, e]) => ({
+      key,
+      seq: num(isObj(e) ? e.seq : undefined) ?? num(/^(\d+)/.exec(key)?.[1]) ?? num(/_(\d+)$/.exec(isObj(e) ? str(e.path) ?? '' : '')?.[1]),
+      ...(isObj(e) && str(e.scene) ? { scene: str(e.scene) } : {}),
+      ...(isObj(e) && str(e.path) ? { path: str(e.path) } : {}),
+    })),
   };
 }
 
@@ -267,8 +400,7 @@ function parseSceneRow(groupKey: string, key: string, v: unknown, config: Module
 // ---------------------------------------------------------------------------------------------------------------
 // Module visits and sessions
 
-function buildModuleVisit(runId: string, module: ModuleId, visits: SceneVisit[], config: ModulesConfig, run: RunRow | undefined, pick: AnswerPick): ModuleVisit {
-  const st = moduleState(visits, moduleDef(config, module), run?.modulesCompleted.has(module) ?? false);
+function buildModuleVisit(runId: string, module: ModuleId, visits: SceneVisit[], st: ModuleStateResult, pick: AnswerPick): ModuleVisit {
   const first = visits[0];
   const last = visits[visits.length - 1];
   const startedMs = Math.min(...visits.map((v) => v.startedMs));
@@ -283,7 +415,7 @@ function buildModuleVisit(runId: string, module: ModuleId, visits: SceneVisit[],
     activeSec: visits.reduce((s, v) => s + (v.durationSec ?? 0), 0),
     wallSec: last.endedMs !== undefined ? (last.endedMs - first.startedMs) / 1000 : null,
     completed: st.state === 'completed',
-    completedSource: st.completedSource,
+    completedSource: st.state === 'completed' ? st.completedSource : null,
     requiredMissing: st.requiredMissing,
     optionalDone: st.optionalDone,
     pre, post,
@@ -291,31 +423,93 @@ function buildModuleVisit(runId: string, module: ModuleId, visits: SceneVisit[],
     gain: normalizedGain(pre?.pct, post?.pct),
     replays: visits.filter((v) => v.sceneAttempt > 1).length,
     lastScene: last.scene,
+    ...(st.version ? { version: st.version } : {}),
   };
 }
 
-function buildSession(runId: string, run: RunRow | undefined, rows: SceneVisit[], config: ModulesConfig, nowMs: number, pick: AnswerPick, w: Warnings): Session | null {
+/**
+ * C2 (row level): runs/<id>/scenes entries with no row at their path, and gaps in the scene seq numbers. A seq
+ * the run lists for an untracked scene (it never writes a row) is no gap. One W_MISSING_ROW per missing row.
+ */
+function missingRows(runId: string, run: RunRow | undefined, rows: readonly SceneVisit[], rawPaths: ReadonlySet<string>, untracked: ReadonlySet<string>, w: Warnings): number {
+  const haveSeq = new Set(rows.map((r) => r.seq));
+  const accounted = new Set<number>();
+  let n = 0;
+  for (const e of run?.sceneEntries ?? []) {
+    if (e.seq !== undefined) accounted.add(e.seq);
+    if (e.scene && untracked.has(e.scene)) continue;
+    // A row that exists but was dropped (W_BAD_ROW) is not missing.
+    if (e.path ? rawPaths.has(e.path) : e.seq !== undefined && haveSeq.has(e.seq)) continue;
+    n++;
+    w.add('W_MISSING_ROW', `runs/${runId}/scenes/${e.key}`, `the run lists ${e.scene ?? 'a scene'}${e.path ? ` at ${e.path}` : ''} but that row is missing`);
+  }
+  // A jump: a seq between the lowest and the highest one seen that has neither a row nor a run entry.
+  const seen = [...haveSeq, ...accounted];
+  const gaps: number[] = [];
+  for (let q = Math.min(...seen); q < Math.max(...seen); q++) if (!haveSeq.has(q) && !accounted.has(q)) gaps.push(q);
+  for (const q of gaps) w.add('W_MISSING_ROW', `runs/${runId}`, `no scene row with seq ${q} (seq numbers jump)`);
+  return n + gaps.length;
+}
+
+interface RowIndex { rawPaths: ReadonlySet<string>; untracked: ReadonlySet<string> }
+
+function buildSession(runId: string, run: RunRow | undefined, rows: SceneVisit[], config: ModulesConfig, nowMs: number, pick: AnswerPick, idx: RowIndex, w: Warnings): Session | null {
   const startedMs = run?.startedMs ?? (rows.length ? Math.min(...rows.map((r) => r.startedMs)) : undefined);
   if (startedMs === undefined) { w.add('W_BAD_RUN', `runs/${runId}`, 'no startedAtMs and no scene rows; run dropped'); return null; }
   if (!run) w.add('W_ORPHAN_ROW', `runs/${runId}`, `${rows.length} scene row(s) without a runs/${runId} row`);
 
   const rowsLastActivity = rows.length ? Math.max(...rows.map((r) => r.lastActivityMs ?? r.endedMs ?? r.startedMs)) : undefined;
-  const lastActivityMs = run?.lastActivityMs ?? rowsLastActivity;
-  const durationSec = run?.durationSec ?? (lastActivityMs !== undefined ? Math.max(0, (lastActivityMs - startedMs) / 1000) : undefined);
+  const runLastActivity = run?.lastActivityMs ?? rowsLastActivity;
+  const durationSec = run?.durationSec ?? (runLastActivity !== undefined ? Math.max(0, (runLastActivity - startedMs) / 1000) : undefined);
+  // B4: lastActivityMs = max(run lastHeartbeatAtMs, run lastActivityAtMs, newest scene activity).
+  const activityTimes = [run?.lastHeartbeatMs, run?.lastActivityMs, rowsLastActivity].filter((t): t is number => t !== undefined);
+  const lastActivityMs = activityTimes.length ? Math.max(...activityTimes) : undefined;
+
+  // B3/B5: completion first, then the session status (B4 rule 2 needs it), then each module's place in the path.
+  const byModule = new Map<ModuleId, SceneVisit[]>();
+  for (const r of rows) {
+    const list = byModule.get(r.module);
+    if (list) list.push(r); else byModule.set(r.module, [r]);
+  }
+  const completion = new Map<ModuleId, ModuleCompletion>();
+  for (const [m, visits] of byModule) {
+    completion.set(m, moduleCompletion(visits, moduleDef(config, m), run?.modulesCompleted.has(m) ?? false, run?.versions[m]));
+  }
+  const allComplete = STUDY_MODULES.every((m) => completion.get(m)?.completed === true);
+  const activity = activityStatus(run && { rawStatus: run.rawStatus, ended: run.endReason !== undefined || run.endedMs !== undefined }, lastActivityMs ?? startedMs, nowMs, config.staleAfterHours);
+  const status = sessionStatus(allComplete, activity);
+  if (run && run.rawStatus === 'completed' && !allComplete) {
+    const missing = STUDY_MODULES.filter((m) => completion.get(m)?.completed !== true);
+    w.add('W_STATUS_MISMATCH', `runs/${runId}`, `the headset says completed, but ${missing.join(', ')} ${missing.length === 1 ? 'is' : 'are'} not complete`);
+  } else if (run && run.rawStatus === 'quit_early' && allComplete) {
+    w.add('W_STATUS_MISMATCH', `runs/${runId}`, 'the headset says quit_early, but every module M0–M4 is complete');
+  }
+  const studyRows = rows.filter((r) => r.module !== 'unlisted');
+  const lastModule = (studyRows.length ? studyRows : rows)[(studyRows.length ? studyRows : rows).length - 1]?.module;
 
   const modules: Partial<Record<ModuleId, ModuleVisit>> = {};
   for (const m of MODULE_IDS) {
-    const visits = rows.filter((r) => r.module === m);
-    if (visits.length) modules[m] = buildModuleVisit(runId, m, visits, config, run, pick);
+    const visits = byModule.get(m);
+    if (!visits) continue;
+    const c = completion.get(m) as ModuleCompletion;
+    const st = withState(c, visits, { sessionInProgress: status === 'in_progress', holdsLastVisit: m === lastModule });
+    modules[m] = buildModuleVisit(runId, m, visits, st, pick);
   }
+  const m4Visits = byModule.get('M4');
 
   return {
     runId,
     participantId: run?.participantId ?? rows[0]?.participantId ?? 'unknown',
     environment: run?.environment ?? rows[0]?.environment ?? 'device',
-    status: run ? effectiveStatus(run.rawStatus, run.lastActivityMs, startedMs, nowMs, config.staleAfterHours) : 'unknown',
+    status,
     ...(run?.endReason ? { endReason: run.endReason } : {}),
     orphan: !run,
+    ...(run ? { recordedStatus: run.rawStatus } : {}),
+    activityStatus: activity,
+    ...(lastActivityMs !== undefined ? { lastActivityMs } : {}),
+    ...(m4Visits && modules.M4?.version ? { m4Version: modules.M4.version } : {}),
+    ...(m4Visits ? { m4Branch: m4Branch(m4Visits) } : {}),
+    missingRows: missingRows(runId, run, rows, idx.rawPaths, idx.untracked, w),
     startedMs,
     ...(run?.endedMs !== undefined ? { endedMs: run.endedMs } : {}),
     ...(durationSec !== undefined ? { durationSec } : {}),
@@ -341,6 +535,7 @@ export function normalize(raw: unknown, config: ModulesConfig, nowMs: number, op
 
   const runs = new Map<string, RunRow>();
   const rowsByRun = new Map<string, SceneVisit[]>();
+  const rawPaths = new Set<string>();
 
   for (const [key, node] of Object.entries(raw)) {
     if (key === 'userCounter') continue;
@@ -353,6 +548,7 @@ export function normalize(raw: unknown, config: ModulesConfig, nowMs: number, op
     }
     if (!isObj(node) && !Array.isArray(node)) { w.add('W_BAD_GROUP', key, 'group node is not an object; skipped'); continue; }
     for (const [rowKey, v] of children(node)) {
+      rawPaths.add(`${key}/${rowKey}`);
       const row = parseSceneRow(key, rowKey, v, config, nowMs, w);
       if (!row) continue;
       const list = rowsByRun.get(row.runId);
@@ -362,9 +558,10 @@ export function normalize(raw: unknown, config: ModulesConfig, nowMs: number, op
   }
 
   const sessions: Session[] = [];
+  const idx: RowIndex = { rawPaths, untracked: new Set(config.modules.flatMap((m) => m.untracked)) };
   for (const runId of new Set([...runs.keys(), ...rowsByRun.keys()])) {
     const rows = (rowsByRun.get(runId) ?? []).sort((a, b) => a.seq - b.seq || a.startedMs - b.startedMs || cmp(a.sceneVisitId, b.sceneVisitId));
-    const s = buildSession(runId, runs.get(runId), rows, config, nowMs, pick, w);
+    const s = buildSession(runId, runs.get(runId), rows, config, nowMs, pick, idx, w);
     if (s) sessions.push(s);
   }
   sessions.sort((a, b) => b.startedMs - a.startedMs || cmp(a.runId, b.runId));

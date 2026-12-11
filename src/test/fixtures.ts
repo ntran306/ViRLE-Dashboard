@@ -23,6 +23,8 @@ export interface RowIn {
 export interface RunIn {
   runId: string; participantId?: string; environment?: string; status?: string; startedAtMs: number;
   lastActivityAtMs?: number; durationSec?: number; endedAtMs?: number; modulesCompleted?: Obj; noRunRow?: boolean;
+  /** More run-row fields (endReason, m4Version, scenes, lastHeartbeatAtMs, …). */
+  extra?: Obj;
   rows: RowIn[];
 }
 
@@ -38,6 +40,7 @@ export function rawVirle(...runs: RunIn[]): Obj {
         ...(r.durationSec !== undefined ? { durationSec: r.durationSec } : {}),
         ...(r.endedAtMs !== undefined ? { endedAtMs: r.endedAtMs } : {}),
         ...(r.modulesCompleted ? { modulesCompleted: r.modulesCompleted } : {}),
+        ...r.extra,
       };
     }
     for (const row of r.rows) {

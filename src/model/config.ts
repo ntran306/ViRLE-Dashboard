@@ -1,6 +1,6 @@
 // Module config helpers (PLAN.md §3). `required(M) = scenes − optional − untracked`.
 import rawConfig from '../config/modules.json';
-import type { ModuleDef, ModuleId, ModulesConfig, QuestionPairConfig, StudyFilterConfig } from './types.ts';
+import type { LegacyLayout, ModuleDef, ModuleId, ModulesConfig, Phase, QuestionPairConfig, StudyFilterConfig } from './types.ts';
 import { MODULE_IDS } from './types.ts';
 
 type Obj = Record<string, unknown>;
@@ -8,6 +8,16 @@ const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !
 const strList = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []);
 const numOr = (v: unknown, d: number): number => (typeof v === 'number' && Number.isFinite(v) ? v : d);
 const isModuleId = (v: unknown): v is ModuleId => typeof v === 'string' && (MODULE_IDS as readonly string[]).includes(v);
+const countOr = (v: unknown, d: number): number => (typeof v === 'number' && Number.isInteger(v) && v >= 0 ? v : d);
+const phaseOrNull = (v: unknown): Phase | null => (v === 'pre' || v === 'post' || v === 'in_module' ? v : null);
+
+/** modules.json `legacy` of one module; undefined when absent or without any `detectAbsent` scene. */
+function parseLegacy(v: unknown): LegacyLayout | undefined {
+  if (!isObj(v)) return undefined;
+  const detectAbsent = strList(v.detectAbsent);
+  if (detectAbsent.length === 0) return undefined;
+  return { detectAbsent, optional: strList(v.optional), optionalMin: countOr(v.optionalMin, 1), requirePhase: phaseOrNull(v.requirePhase) };
+}
 
 /** Validates a parsed modules.json; throws on a shape the dashboard can't use. */
 export function parseConfig(json: unknown): ModulesConfig {
@@ -21,6 +31,8 @@ export function parseConfig(json: unknown): ModulesConfig {
       scenes: strList(m.scenes),
       optional: strList(m.optional),
       untracked: strList(m.untracked),
+      optionalMin: countOr(m.optionalMin, 1),
+      ...(parseLegacy(m.legacy) ? { legacy: parseLegacy(m.legacy) } : {}),
     };
   });
   const questionPairs: QuestionPairConfig[] = Array.isArray(json.questionPairs)
@@ -72,6 +84,11 @@ export function moduleLabel(config: ModulesConfig, id: ModuleId): string {
 /** required(M) = scenes − optional − untracked, in config order. */
 export function requiredScenes(def: ModuleDef): string[] {
   return def.scenes.filter((s) => !def.optional.includes(s) && !def.untracked.includes(s));
+}
+
+/** How many optional scenes a complete module needs: `optionalMin`, capped at the number of optional scenes. */
+export function optionalNeeded(def: ModuleDef): number {
+  return Math.min(def.optionalMin, def.optional.length);
 }
 
 /** Scenes that can produce rows (scenes − untracked), in config order. */

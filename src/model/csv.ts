@@ -35,12 +35,13 @@ export const CSV_COLUMNS: Record<CsvName, readonly string[]> = {
   'sessions.csv': [
     'runId', 'participantId', 'environment', 'status', 'endReason', 'orphan', 'startedUtc', 'endedUtc', 'startedMs', 'endedMs',
     'durationSec', 'pauseCount', 'pausedTotalSec', 'sceneVisits', 'lastScene', ...STUDY_MODULES.map((m) => `${m}_state`),
+    'recordedStatus', 'lastActivityUtc', 'm4Version', 'm4Branch', 'missingRows',
     'devTrial', 'flaggedBy', 'flaggedAtUtc', 'statusOriginal', 'statusOverride', 'statusSetBy', 'statusSetAtUtc',
   ],
   'module_visits.csv': [
     'runId', 'module', 'state', 'completed', 'completedSource', 'startedUtc', 'endedUtc', 'activeSec', 'wallSec',
     'requiredMissing', 'optionalDone', 'preCorrect', 'preGraded', 'prePct', 'postCorrect', 'postGraded', 'postPct',
-    'deltaPct', 'gain', 'replays', 'sceneVisits', 'lastScene',
+    'deltaPct', 'gain', 'replays', 'sceneVisits', 'lastScene', 'm4Version', 'm4Branch',
   ],
   'scene_visits.csv': [
     'sceneVisitId', 'runId', 'groupKey', 'participantId', 'environment', 'seq', 'module', 'scene', 'sceneAttempt',
@@ -59,8 +60,10 @@ export const CSV_COLUMNS: Record<CsvName, readonly string[]> = {
  * `devTrial` is the label in effect (automatic rule or flag); `flaggedBy` / `flaggedAtUtc` are set only when a
  * manual flag (dashboardFlags/, PLAN.md §12) decided it.
  * `status` is the overall status in effect, after a status override (dashboardStatus/); `statusOriginal` is always
- * what the headset data gives, `statusOverride` the status set by hand (empty when none), `statusSetBy` /
+ * what the counting rules give, `statusOverride` the status set by hand (empty when none), `statusSetBy` /
  * `statusSetAtUtc` who set it. Module columns always carry the recorded values (there are no module overrides).
+ * `recordedStatus` is the headset's own run status (B4); `m4Version` / `m4Branch` the M4 layout and branch (B3, M4 rows
+ * only in module_visits.csv); `missingRows` the scene rows missing for the run (C2).
  */
 export function csvRows(sessions: readonly Session[], study?: StudyLookup): Record<CsvName, CsvRow[]> {
   const out: Record<CsvName, CsvRow[]> = {
@@ -75,6 +78,8 @@ export function csvRows(sessions: readonly Session[], study?: StudyLookup): Reco
       durationSec: s.durationSec, pauseCount: s.pauseCount, pausedTotalSec: s.pausedTotalSec,
       sceneVisits: s.sceneVisits.length, lastScene: s.lastScene,
       ...Object.fromEntries(STUDY_MODULES.map((m) => [`${m}_state`, s.modules[m]?.state ?? 'not_started'])),
+      recordedStatus: s.recordedStatus, lastActivityUtc: iso(s.lastActivityMs), m4Version: s.m4Version, m4Branch: s.m4Branch,
+      missingRows: s.missingRows,
       devTrial: d ? !d.included : false, flaggedBy: flag?.by, flaggedAtUtc: iso(flag?.atMs),
       statusOriginal: s.override?.statusOriginal ?? s.status,
       statusOverride: s.override ? s.status : undefined,
@@ -89,6 +94,7 @@ export function csvRows(sessions: readonly Session[], study?: StudyLookup): Reco
         preCorrect: mv.pre?.correct, preGraded: mv.pre?.graded, prePct: mv.pre?.pct,
         postCorrect: mv.post?.correct, postGraded: mv.post?.graded, postPct: mv.post?.pct,
         deltaPct: mv.deltaPct, gain: mv.gain, replays: mv.replays, sceneVisits: mv.scenes.length, lastScene: mv.lastScene,
+        ...(mv.module === 'M4' ? { m4Version: s.m4Version, m4Branch: s.m4Branch } : {}),
       });
     }
     for (const v of s.sceneVisits) {

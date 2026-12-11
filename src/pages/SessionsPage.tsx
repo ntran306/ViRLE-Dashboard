@@ -2,6 +2,7 @@
 import { X } from 'lucide-react';
 import { useMemo } from 'react';
 import { Link, useSearchParams } from 'react-router';
+import { BRANCH_DEF } from '../charts/module.tsx';
 import { DataTable, type Column } from '../components/DataTable.tsx';
 import { DevTrialMark } from '../components/DevTrialMark.tsx';
 import { useDevTrials } from '../components/devTrials.ts';
@@ -19,7 +20,7 @@ import { useAnalysis } from '../state/AnalysisContext.ts';
 import { describeFilters, useGo, useLinkTo } from '../state/url.ts';
 
 const replays = (s: Session): number => s.sceneVisits.filter((v) => v.sceneAttempt > 1).length;
-const STATE_RANK = { not_started: 0, left: 1, in_progress: 2, completed: 3 } as const;
+const STATE_RANK = { not_started: 0, left: 1, moved_on: 2, in_progress: 3, completed: 4 } as const;
 
 export function SessionsPage() {
   const a = useAnalysis();
@@ -34,11 +35,12 @@ export function SessionsPage() {
     { key: 'participant', label: 'Participant', value: (s) => s.participantId, render: (s) => <><DevTrialMark reason={dev.reason(s.runId)} /><Link to={to(`/sessions/${s.runId}`)} className={ui.textLink}>{s.participantId}</Link></> },
     { key: 'start', label: 'Start (local)', value: (s) => s.startedMs, render: (s) => <span className="tabular" style={{ whiteSpace: 'nowrap' }}>{fmtDateTime(s.startedMs)}</span> },
     { key: 'duration', label: 'Duration', value: (s) => s.durationSec, render: (s) => fmtSecAsMin(s.durationSec), num: true },
-    { key: 'status', label: 'Status', value: (s) => s.status, render: (s) => <StatusBadge status={s.status} endReason={s.endReason} override={s.override} /> },
+    { key: 'status', label: 'Status', value: (s) => s.status, render: (s) => <StatusBadge status={s.status} endReason={s.endReason} override={s.override} recorded={s.recordedStatus} /> },
     ...STUDY_MODULES.map((m): Column<Session> => ({
       key: m, label: m, value: (s) => STATE_RANK[s.modules[m]?.state ?? 'not_started'],
       render: (s) => <ModuleChip module={m} state={s.modules[m]?.state ?? 'not_started'} iconOnly />,
     })),
+    { key: 'branch', label: 'Branch', title: BRANCH_DEF, value: (s) => s.m4Branch ?? '' },
     { key: 'visits', label: 'Scene visits', value: (s) => s.sceneVisits.length, num: true },
     { key: 'replays', label: 'Replays', value: replays, num: true },
     // Env only when the shown rows differ (in the study view every session is a headset session).

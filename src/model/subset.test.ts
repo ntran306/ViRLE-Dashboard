@@ -15,7 +15,8 @@ describe('subset parse / serialize', () => {
     const p = withSubset(new URLSearchParams('env=all&scene=old'), { question: 'q1', choice: 'b' });
     expect(p.toString()).toBe('env=all&question=q1&choice=b');
     expect(isEmptySubset({})).toBe(true);
-    expect(describeSubset({ module: 'M2', state: 'left', lastScene: 'X' })).toBe('M2 quit early · last scene “X”');
+    expect(describeSubset({ module: 'M2', state: 'left', lastScene: 'X' })).toBe('M2 quit here · last scene “X”');
+    expect(describeSubset({ module: 'M1', state: 'moved_on' })).toBe('M1 moved on');
   });
 });
 

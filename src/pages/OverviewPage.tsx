@@ -35,7 +35,11 @@ export function OverviewPage() {
     { key: 'post', label: 'Mean post', value: (r) => r.postPct?.mean, render: (r) => fmtPct(r.postPct?.mean), num: true, small: (r) => (r.postPct?.n ?? 0) < smallN },
     { key: 'paired', label: TERMS.paired.label, title: TERMS.paired.def, value: (r) => r.pairedN, num: true, small: (r) => r.pairedN < smallN },
     { key: 'delta', label: TERMS.improvement.label, title: TERMS.improvement.def, value: (r) => r.meanDeltaPct, render: (r) => fmtPts(r.meanDeltaPct), num: true, small: (r) => r.pairedN < smallN },
-    { key: 'gain', label: TERMS.gain.label, title: TERMS.gain.def, value: (r) => r.meanGain, render: (r) => fmtGain(r.meanGain), num: true, small: (r) => r.pairedN < smallN },
+    {
+      key: 'gain', label: TERMS.gain.label, title: TERMS.gain.def, value: (r) => r.meanGain, num: true, small: (r) => r.gainN < smallN,
+      csv: (r) => r.meanGain,
+      render: (r) => <span title={r.gainLeftOut ? `${r.gainLeftOut} left out (100 % pre)` : undefined}>{fmtGain(r.meanGain)} <span className={ui.meta}>n {r.gainN}</span></span>,
+    },
   ];
 
   return (

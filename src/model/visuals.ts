@@ -1,8 +1,8 @@
 // Chart-ready rows for the v1 visuals (PLAN.md §5a) that the aggregates in aggregate.ts don't already give.
 // Pure: no React, no Firebase. Every function takes sessions that are already filtered (§4.3).
-import { dist, isoWeek, localDay, sessionAnswers, type Dist, type QuestionSummary } from './aggregate.ts';
+import { dist, isoWeek, isPaired, localDay, sessionAnswers, type Dist, type QuestionSummary } from './aggregate.ts';
 import { defaultConfig, moduleDef, requiredScenes, trackedScenes } from './config.ts';
-import type { ModuleId, ModulesConfig, ModuleState, Phase, Session, SessionStatus } from './types.ts';
+import type { M4Branch, ModuleId, ModulesConfig, ModuleState, Phase, Session, SessionStatus } from './types.ts';
 import { STUDY_MODULES } from './types.ts';
 
 const DAY_MS = 86_400_000;
@@ -16,31 +16,27 @@ export interface Kpis {
   sessions: number;
   completed: number; completedPct: number | null;
   durationN: number; medianMin: number | null;
-  preN: number; meanPrePct: number | null;      // over module visits (all modules) with a pre score
-  postN: number; meanPostPct: number | null;
-  gainN: number; meanGain: number | null;       // normalized gain g over module visits that have one
+  /** B6: over paired module visits only (≥ 1 graded pre AND post, any module), so pre and post share one n. */
+  pairedN: number; meanPrePct: number | null; meanPostPct: number | null;
 }
 
 export function kpis(sessions: readonly Session[]): Kpis {
-  const pre: number[] = [], post: number[] = [], gain: number[] = [], dur: number[] = [];
+  const pre: number[] = [], post: number[] = [], dur: number[] = [];
   let completed = 0;
   for (const s of sessions) {
     if (s.status === 'completed') completed++;
     if (s.durationSec !== undefined) dur.push(s.durationSec / 60);
     for (const mv of Object.values(s.modules)) {
-      if (!mv) continue;
-      if (mv.pre?.pct != null) pre.push(mv.pre.pct);
-      if (mv.post?.pct != null) post.push(mv.post.pct);
-      if (mv.gain !== null) gain.push(mv.gain);
+      if (!isPaired(mv)) continue;
+      pre.push(mv.pre.pct);
+      post.push(mv.post.pct);
     }
   }
   return {
     sessions: sessions.length,
     completed, completedPct: pct(completed, sessions.length),
     durationN: dur.length, medianMin: dist(dur)?.median ?? null,
-    preN: pre.length, meanPrePct: mean(pre),
-    postN: post.length, meanPostPct: mean(post),
-    gainN: gain.length, meanGain: mean(gain),
+    pairedN: pre.length, meanPrePct: mean(pre), meanPostPct: mean(post),
   };
 }
 
@@ -120,19 +116,27 @@ export function meanCi(values: readonly number[], ciMinN = 10): MeanCi | null {
   return { mean: m, lo: m - half, hi: m + half };
 }
 
-export interface PairedModuleRow { module: ModuleId; pairedN: number; pre: MeanCi; post: MeanCi; deltaPts: number }
+export interface PairedModuleRow {
+  module: ModuleId; pairedN: number; pre: MeanCi; post: MeanCi; deltaPts: number;
+  /** B6: mean normalized gain over the paired sessions without pre = 100 % (gainN of them; gainLeftOut left out). */
+  meanGain: number | null; gainN: number; gainLeftOut: number;
+}
 
 /** Per study module with ≥ 1 paired session (pre and post both scored): mean pre % and post % over those sessions. */
 export function pairedModuleMeans(sessions: readonly Session[]): PairedModuleRow[] {
   const out: PairedModuleRow[] = [];
   for (const module of STUDY_MODULES) {
-    const pre: number[] = [], post: number[] = [];
+    const pre: number[] = [], post: number[] = [], gain: number[] = [];
     for (const s of sessions) {
       const mv = s.modules[module];
-      if (mv?.pre?.pct != null && mv.post?.pct != null) { pre.push(mv.pre.pct); post.push(mv.post.pct); }
+      if (!isPaired(mv)) continue;
+      pre.push(mv.pre.pct); post.push(mv.post.pct);
+      if (mv.gain !== null) gain.push(mv.gain);
     }
     const a = meanCi(pre), b = meanCi(post);
-    if (a && b) out.push({ module, pairedN: pre.length, pre: a, post: b, deltaPts: b.mean - a.mean });
+    if (a && b) {
+      out.push({ module, pairedN: pre.length, pre: a, post: b, deltaPts: b.mean - a.mean, meanGain: mean(gain), gainN: gain.length, gainLeftOut: pre.length - gain.length });
+    }
   }
   return out;
 }
@@ -234,13 +238,14 @@ export function deltaClass(deltaPts: number | null): 'up' | 'down' | 'flat' {
 
 // ---- V14 paired pre → post per session --------------------------------------------------------------------------
 
-export interface PairedSessionRow { runId: string; participantId: string; prePct: number; postPct: number; gain: number | null }
+export interface PairedSessionRow { runId: string; participantId: string; prePct: number; postPct: number; gain: number | null; m4Branch?: M4Branch }
 
+/** The paired set P of a module (B6): sessions with ≥ 1 graded pre AND ≥ 1 graded post answer there. */
 export function pairedSessions(sessions: readonly Session[], module: ModuleId): PairedSessionRow[] {
   return sessions.flatMap((s) => {
     const mv = s.modules[module];
-    return mv?.pre?.pct != null && mv.post?.pct != null
-      ? [{ runId: s.runId, participantId: s.participantId, prePct: mv.pre.pct, postPct: mv.post.pct, gain: mv.gain }]
+    return isPaired(mv)
+      ? [{ runId: s.runId, participantId: s.participantId, prePct: mv.pre.pct, postPct: mv.post.pct, gain: mv.gain, ...(module === 'M4' && s.m4Branch ? { m4Branch: s.m4Branch } : {}) }]
       : [];
   });
 }
@@ -282,14 +287,17 @@ const fmtNum = (x: number): string => (Number.isInteger(x) ? String(x) : x.toFix
 
 // ---- V15 scene funnel inside a module ---------------------------------------------------------------------------
 
+/** The name of a module's merged optional scenes: M1's trades, M4's Social / Ethical branches. */
+export const optionalLabel = (module: ModuleId): string => (module === 'M1' ? 'any trade' : module === 'M4' ? 'either branch' : 'any optional scene');
+
 export interface SceneFunnelRow {
-  label: string;               // scene name, or "any trade" for M1's merged optional scenes
+  label: string;               // scene name, or optionalLabel() for the merged optional scenes ("any trade", "either branch")
   scenes: string[];            // the config scenes behind the row
   completedSessions: number;   // sessions with ≥ 1 completed visit to any of `scenes`
   started: number;             // sessions that started the module
 }
 
-/** Required scenes in config order; optional scenes merged into one "any trade" row where the first optional one sits. */
+/** Required scenes in config order; optional scenes merged into one row (optionalLabel) where the first optional one sits. */
 export function sceneFunnel(sessions: readonly Session[], module: ModuleId, config: ModulesConfig): SceneFunnelRow[] {
   const def = moduleDef(config, module);
   if (!def) return [];
@@ -300,7 +308,7 @@ export function sceneFunnel(sessions: readonly Session[], module: ModuleId, conf
   for (const scene of trackedScenes(def)) {
     if (required.includes(scene)) groups.push({ label: scene, scenes: [scene] });
     else if (def.optional.includes(scene) && !optionalAdded) {
-      groups.push({ label: 'any trade', scenes: def.optional.filter((o) => !def.untracked.includes(o)) });
+      groups.push({ label: optionalLabel(module), scenes: def.optional.filter((o) => !def.untracked.includes(o)) });
       optionalAdded = true;
     }
   }

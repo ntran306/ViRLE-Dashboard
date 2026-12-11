@@ -7,7 +7,8 @@ import { MODULE_STATE_ICON } from './stateIcons.ts';
 const LABEL: Record<ModuleState, string> = {
   completed: 'completed',
   in_progress: 'in progress',
-  left: 'quit early',
+  moved_on: 'moved on',
+  left: 'quit here',
   not_started: 'not started',
 };
 

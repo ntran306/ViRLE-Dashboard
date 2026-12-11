@@ -39,9 +39,10 @@ const TILES: Tile[] = [
   { id: 'sessions', label: 'Sessions', unit: 'sessions', value: (k) => k.sessions, fmt: (v) => (v ?? 0).toLocaleString(), n: (k) => k.sessions, to: '/sessions' },
   { id: 'completed', label: 'Completed', unit: 'sessions', value: (k) => k.completedPct, fmt: fmtPct, n: (k) => k.sessions, to: '/sessions', extra: { status: 'completed' } },
   { id: 'duration', label: 'Median session', unit: 'sessions', value: (k) => k.medianMin, fmt: (v) => (v === null ? '–' : `${v.toFixed(1)} min`), n: (k) => k.durationN, to: '/sessions' },
-  { id: 'pre', label: 'Mean pre-test score', unit: 'module visits', value: (k) => k.meanPrePct, fmt: fmtPct, n: (k) => k.preN, to: '/questions' },
-  { id: 'post', label: 'Mean post-test score', unit: 'module visits', value: (k) => k.meanPostPct, fmt: fmtPct, n: (k) => k.postN, to: '/questions' },
-  { id: 'gain', label: TERMS.gain.label, def: TERMS.gain.def, unit: 'module visits', value: (k) => k.meanGain, fmt: fmtGain, n: (k) => k.gainN, to: '/modules/M1' },
+  // B6: pre and post over the same module visits (both a pre and a post score), so the two tiles share one n. The
+  // learning gain is per module only (V4 labels, module pages): one gain across modules mixes different tests.
+  { id: 'pre', label: 'Mean pre-test score', def: TERMS.paired.def, unit: 'module visits with pre + post', value: (k) => k.meanPrePct, fmt: fmtPct, n: (k) => k.pairedN, to: '/questions' },
+  { id: 'post', label: 'Mean post-test score', def: TERMS.paired.def, unit: 'module visits with pre + post', value: (k) => k.meanPostPct, fmt: fmtPct, n: (k) => k.pairedN, to: '/questions' },
 ];
 
 interface KpiCsvRow { tile: string; period: string; value: number | null; n: number; unit: string }
@@ -230,6 +231,9 @@ export function SessionsPerDay({ sessions, subtitle }: { sessions: readonly Sess
 
 // ---- V4 ------------------------------------------------------------------------------------------------------------
 
+/** "g 0.42 · n 5": the module's learning gain and how many sessions it averages (pre = 100 % left out: tooltip, table). */
+const gainLabel = (d: { meanGain: number | null; gainN: number }): string => `g ${fmtGain(d.meanGain)} · n ${d.gainN}`;
+
 type DumbbellRow = PairedModuleRow & { name: string };
 
 export function PrePostByModule({ sessions, config, subtitle, smallN }: { sessions: readonly Session[]; config: ModulesConfig; subtitle: string; smallN: number }) {
@@ -239,7 +243,7 @@ export function PrePostByModule({ sessions, config, subtitle, smallN }: { sessio
     const col = (phase: 'pre' | 'post') => (d: DumbbellRow) => (d.pairedN < smallN ? SMALL_N : `var(--phase-${phase})`);
     const ci = rows.flatMap((r) => (['pre', 'post'] as const).flatMap((p) => (r[p].lo !== null && r[p].hi !== null ? [{ name: r.name, p, lo: r[p].lo, hi: r[p].hi }] : [])));
     return plot({
-      width, height: rows.length * 44 + 56, marginLeft: 190, marginRight: 70, marginBottom: 44,
+      width, height: rows.length * 44 + 56, marginLeft: 190, marginRight: 100, marginBottom: 44,
       // Axis title centred below the ticks, clear of the 100 % label.
       x: { domain: PCT_DOMAIN, ticks: pctTicks, tickFormat: pctFormat, grid: true, label: 'mean % correct (people with pre + post)', labelAnchor: 'center', labelArrow: 'none', labelOffset: 36 },
       y: { domain: rows.map((r) => r.name), label: null },
@@ -250,13 +254,15 @@ export function PrePostByModule({ sessions, config, subtitle, smallN }: { sessio
         Plot.ruleY(ci.filter((d) => d.p === 'post'), { y: 'name', x1: 'lo', x2: 'hi', dy: 8, stroke: 'var(--phase-post)', strokeWidth: 1.5, className: 'draw-post' }),
         Plot.dot(rows, { y: 'name', x: (d: DumbbellRow) => d.pre.mean, r: 6, fill: col('pre'), stroke: 'var(--surface)', strokeWidth: 2, className: 'draw-pre' }),
         Plot.dot(rows, { y: 'name', x: (d: DumbbellRow) => d.post.mean, r: 6, fill: col('post'), stroke: 'var(--surface)', strokeWidth: 2, className: 'draw-post' }),
-        Plot.text(rows, { y: 'name', x: 100, dx: 10, textAnchor: 'start', text: (d: DumbbellRow) => fmtPts(d.deltaPts), fill: 'var(--text)', fontWeight: 600 }),
+        Plot.text(rows, { y: 'name', x: 100, dx: 10, textAnchor: 'start', text: (d: DumbbellRow) => fmtPts(d.deltaPts), fill: 'var(--text)', fontWeight: 600, dy: -7 }),
+        // B6: the module's learning gain with its n under the Δ.
+        Plot.text(rows, { y: 'name', x: 100, dx: 10, dy: 8, textAnchor: 'start', text: (d: DumbbellRow) => gainLabel(d), fill: 'var(--text-2)' }),
         Plot.tip(rows, Plot.pointerY({
           y: 'name', x: (d: DumbbellRow) => d.post.mean, ...TIP,
           title: (d: DumbbellRow) => `${d.name} · ${d.pairedN} people with pre + post${d.pairedN < smallN ? ' (small n)' : ''}\n`
             + `pre ${fmtPct(d.pre.mean)}${d.pre.lo !== null ? ` (95 % CI ${fmtPct(d.pre.lo)}–${fmtPct(d.pre.hi)})` : ''}\n`
             + `post ${fmtPct(d.post.mean)}${d.post.lo !== null ? ` (95 % CI ${fmtPct(d.post.lo)}–${fmtPct(d.post.hi)})` : ''}\n`
-            + `avg. improvement ${fmtPts(d.deltaPts)}\nclick: per-session view`,
+            + `avg. improvement ${fmtPts(d.deltaPts)}\nlearning gain ${fmtGain(d.meanGain)} (n ${d.gainN}${d.gainLeftOut ? `; ${d.gainLeftOut} left out, 100 % pre` : ''})\nclick: per-session view`,
         })),
       ],
     });
@@ -267,6 +273,9 @@ export function PrePostByModule({ sessions, config, subtitle, smallN }: { sessio
     { key: 'pre', label: 'Mean pre', value: (r) => r.pre.mean, render: (r) => fmtPct(r.pre.mean), num: true },
     { key: 'post', label: 'Mean post', value: (r) => r.post.mean, render: (r) => fmtPct(r.post.mean), num: true },
     { key: 'delta', label: TERMS.improvement.label, title: TERMS.improvement.def, value: (r) => r.deltaPts, render: (r) => fmtPts(r.deltaPts), num: true },
+    { key: 'gain', label: TERMS.gain.label, title: TERMS.gain.def, value: (r) => r.meanGain, render: (r) => fmtGain(r.meanGain), num: true, small: (r) => r.gainN < smallN },
+    { key: 'gainN', label: 'Gain n', value: (r) => r.gainN, num: true },
+    { key: 'gainLeftOut', label: 'Left out (100 % pre)', value: (r) => r.gainLeftOut, num: true },
   ];
   return (
     <ChartCard
@@ -284,7 +293,8 @@ export function PrePostByModule({ sessions, config, subtitle, smallN }: { sessio
 const STATE_STYLE: Record<ModuleState, { icon: string; label: string; cls: string }> = {
   completed: { icon: '✓', label: 'completed', cls: styles.cellDone },
   in_progress: { icon: '●', label: 'in progress', cls: styles.cellProgress },
-  left: { icon: '⏏', label: 'quit early', cls: styles.cellLeft },
+  moved_on: { icon: '→', label: 'moved on', cls: styles.cellMoved },
+  left: { icon: '⏏', label: 'quit here', cls: styles.cellLeft },
   not_started: { icon: '', label: 'not started', cls: styles.cellEmpty },
 };
 
@@ -323,7 +333,8 @@ export function SessionMatrix({ sessions, subtitle }: { sessions: readonly Sessi
       table={{ columns, rows, rowKey: (r) => r.runId, rowClassName: (r) => dev.rowClass(r.runId) }}
       legend={<>
         <Swatch color="var(--state-done-fill)" icon="✓" label="completed" /><Swatch color="var(--neutral-fill)" icon="●" label="in progress" />
-        <Swatch color="var(--state-left-fill)" icon="⏏" label="quit early" /><span>empty = not started</span>
+        <Swatch color="var(--neutral-fill)" icon="→" label="moved on (unfinished, went on)" />
+        <Swatch color="var(--state-left-fill)" icon="⏏" label="quit here" /><span>empty = not started</span>
       </>}
     >
       <div className={styles.matrix} role="table" aria-label="Module state per session">

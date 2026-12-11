@@ -40,7 +40,8 @@ describe('statistics helpers', () => {
 describe('overviewStats on cases.json', () => {
   const o = overviewStats(cases);
   it('counts by effective status', () => {
-    expect(o).toMatchObject({ sessions: 10, completed: 4, quitEarly: 3, inProgress: 1, stale: 1 });
+    // B4: c003, c004, c009 say completed but miss modules → quit_early; only c001 has every module complete.
+    expect(o).toMatchObject({ sessions: 10, completed: 1, quitEarly: 6, inProgress: 1, stale: 1 });   // + c005 unknown (orphan)
   });
   it('funnel M0..M4 (started vs completed)', () => {
     expect(o.funnel).toEqual([
@@ -61,16 +62,21 @@ describe('overviewStats on cases.json', () => {
 describe('moduleSummary on cases.json', () => {
   it('M4: completion, replays, paired Δ, gain', () => {
     const m = moduleSummary(cases, 'M4', config);
-    expect(m).toMatchObject({ started: 2, completed: 2, completionPct: 100, replaySessionsPct: 50, pairedN: 2, meanDeltaPct: 50 });
+    expect(m).toMatchObject({ started: 2, completed: 2, completionPct: 100, replaySessionsPct: 50, pairedN: 2, meanDeltaPct: 50, gainN: 2, gainLeftOut: 0 });
     expect(m.meanGain).toBeCloseTo(0.75);   // c001 g = 1, c003 g = 0.5
+    expect(m.branches).toEqual([{ branch: 'social', n: 0 }, { branch: 'ethical', n: 0 }, { branch: 'both', n: 2 }, { branch: 'none', n: 0 }]);
     const social = m.scenes.find((s) => s.scene === 'SocialIssues');
-    expect(social).toMatchObject({ required: true, optional: false, visits: 3, sessions: 2, completedVisits: 3, completedSessions: 2, completionPct: 100, replaySessionsPct: 50 });
+    expect(social).toMatchObject({ required: false, optional: true, visits: 3, sessions: 2, completedVisits: 3, completedSessions: 2, completionPct: 100, replaySessionsPct: 50 });
     expect(social?.entryCounts).toEqual({ next_scene: 1, menu_play: 1, replay: 1 });
   });
   it('M2: drop-off grouped by last scene', () => {
     const m = moduleSummary(cases, 'M2', config);
     expect(m.dropOff).toEqual([{ lastScene: 'M2 - PreQuestion1', n: 1 }, { lastScene: 'M2 - PreQuestion2', n: 1 }]);
-    expect(m.prePct?.n).toBe(3);   // c001, c002, c009 (c008 quit before answering)
+    // B6: pre and post over the paired set only: c001, c009 (c002 has no post, c008 quit before answering).
+    expect(m.prePct?.n).toBe(2);
+    expect(m.postPct?.n).toBe(2);
+    expect(m.pairedN).toBe(2);
+    expect(moduleSummary(cases, 'M1', config).branches).toEqual([]);
   });
   it('M1: scenes table skips nothing tracked, flags optional trades; metrics numeric vs categorical; tasks', () => {
     const m = moduleSummary(cases, 'M1', config);

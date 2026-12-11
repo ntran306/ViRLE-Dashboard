@@ -2,7 +2,7 @@
 // scenes table, questions with choice bars (V9), V18 tasks, V19 metrics, V20 drop-off.
 import { useRef } from 'react';
 import { Link, useParams } from 'react-router';
-import { DropOff, Metrics, PairedPrePost, SceneFunnel, SceneTimes, Tasks } from '../charts/module.tsx';
+import { BranchPicked, DropOff, Metrics, PairedPrePost, SceneFunnel, SceneTimes, Tasks } from '../charts/module.tsx';
 import { ChoiceBreakdown } from '../charts/questions.tsx';
 import { CsvButton } from '../components/CsvButton.tsx';
 import { DataTable, type Column } from '../components/DataTable.tsx';
@@ -57,10 +57,11 @@ export function ModulePage() {
   const def = moduleDef(a.config, module);
   const smallN = a.config.smallN;
   const sub = `${module} · ${describeFilters(a.filters)}`;
-  const stat = (label: string, value: string, n?: number, def?: string) => (
+  const stat = (label: string, value: string, n?: number, def?: string, foot?: string) => (
     <div className={ui.stat} title={[def, n !== undefined && n < smallN ? `small n (${n})` : null].filter(Boolean).join('\n') || undefined}>
       <div className={ui.statLabel}>{label}{n !== undefined ? ` · n ${n}` : ''}</div>
       <div className={`${ui.statValue} ${n !== undefined && n < smallN ? ui.smallN : ''}`}>{value}</div>
+      {foot ? <div className={ui.kpiFoot}>{foot}</div> : null}
     </div>
   );
 
@@ -91,12 +92,14 @@ export function ModulePage() {
         {stat('Started', String(s.started))}
         {stat('Completed', `${s.completed} · ${fmtPct(s.completionPct)}`, s.started)}
         {stat('Median active time', fmtSecAsMin(s.activeSec?.median), s.activeSec?.n ?? 0)}
-        {stat('Mean pre', fmtPct(s.prePct?.mean), s.prePct?.n ?? 0)}
-        {stat('Mean post', fmtPct(s.postPct?.mean), s.postPct?.n ?? 0)}
+        {/* B6: mean pre, mean post, Δ and gain all over the paired set P, so they show the same n. */}
+        {stat('Mean pre', fmtPct(s.prePct?.mean), s.pairedN, TERMS.paired.def)}
+        {stat('Mean post', fmtPct(s.postPct?.mean), s.pairedN, TERMS.paired.def)}
         {stat(TERMS.improvement.label, fmtPts(s.meanDeltaPct), s.pairedN, TERMS.improvement.def)}
-        {stat(TERMS.gain.label, fmtGain(s.meanGain), s.pairedN, TERMS.gain.def)}
+        {stat(TERMS.gain.label, fmtGain(s.meanGain), s.pairedN, TERMS.gain.def, s.gainLeftOut ? `${s.gainLeftOut} left out (100 % pre)` : undefined)}
         {stat('Sessions with a replay', fmtPct(s.replaySessionsPct), s.started)}
-        {stat('Quit early', String(s.dropOff.reduce((t, d) => t + d.n, 0)))}
+        {stat('Quit here', String(s.dropOff.reduce((t, d) => t + d.n, 0)), undefined, 'Sessions that ended in this module before completing it.')}
+        {s.movedOn ? stat('Moved on', String(s.movedOn), undefined, 'Sessions that left this module unfinished and went on to another module. Not counted as quitting.') : null}
       </div>
 
       <div className={ui.grid}>
@@ -104,6 +107,7 @@ export function ModulePage() {
         <SceneFunnel sessions={a.sessions} module={module} config={a.config} subtitle={sub} smallN={smallN} />
         <SceneTimes sessions={a.sessions} module={module} config={a.config} subtitle={sub} smallN={smallN} />
         {s.tasks.length ? <Tasks sessions={a.sessions} module={module} subtitle={sub} smallN={smallN} /> : null}
+        {module === 'M4' && s.started ? <BranchPicked summary={s} subtitle={sub} smallN={smallN} /> : null}
         {s.dropOff.length ? <DropOff summary={s} module={module} subtitle={sub} smallN={smallN} /> : null}
         <Metrics summary={s} sessions={a.sessions} module={module} smallN={smallN} subtitle={sub} />
       </div>

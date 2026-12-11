@@ -42,7 +42,8 @@ describe('kpis (V1)', () => {
     expect(k.medianMin).not.toBeNull();
   });
   it('is empty-safe', () => {
-    expect(kpis([])).toMatchObject({ sessions: 0, completedPct: null, medianMin: null, meanPrePct: null, meanGain: null });
+    expect(kpis([])).toMatchObject({ sessions: 0, completedPct: null, medianMin: null, pairedN: 0, meanPrePct: null, meanPostPct: null });
+    expect(kpis([])).not.toHaveProperty('meanGain');   // B6: no combined gain across modules
     expect(weeklyKpis([])).toEqual([]);
   });
   it('weeks: 8 consecutive ISO weeks ending at the newest session', () => {

@@ -1,5 +1,5 @@
 {
-  "staleAfterHours": 6,
+  "staleAfterHours": 0.5,
   "smallN": 3,
   "itemAnalysisMinN": 10,
   "studyTargetSessions": null,
@@ -16,7 +16,7 @@
     { "id": "M1", "title": "Module 1", "subtitle": "Construction Activity Library",
       "scenes": ["Masonry Pre-Test", "M1 - Start", "Masonry", "Electrician", "Drywall", "Carpentry", "Laborers",
                  "M1 - ExoskeletonLearning", "Drywall Post Test"],
-      "optional": ["Masonry", "Electrician", "Drywall", "Carpentry", "Laborers"], "untracked": [] },
+      "optional": ["Masonry", "Electrician", "Drywall", "Carpentry", "Laborers"], "optionalMin": 0, "untracked": [] },
     { "id": "M2", "title": "Module 2", "subtitle": "Sensors and Wearable Robots",
       "scenes": ["M2 - PreQuestion1", "M2 - PreQuestion2", "M2 - PreQuestion3", "M2 - SensorLab",
                  "M2 - Sensor Placing", "M2 - PostQuestion1", "M2 - PostQuestion2", "M2 - PostQuestion3"],
@@ -27,6 +27,9 @@
                  "M3 - PostQuestion1", "M3 - PostQuestion2", "M3 - PostQuestion3"],
       "optional": [], "untracked": ["M3 - Activity Selection", "M3 - Painters", "M3 - Carpentry", "M3 - Masonry"] },
     { "id": "M4", "title": "Module 4", "subtitle": "Social and Ethical Issues",
-      "scenes": ["SocialIssues", "EthicalIssues"], "optional": [], "untracked": [] }
+      "scenes": ["M4 - PreQuestions", "SocialIssues", "EthicalIssues", "M4 - PostQuestions"],
+      "optional": ["SocialIssues", "EthicalIssues"], "untracked": [],
+      "legacy": { "detectAbsent": ["M4 - PreQuestions", "M4 - PostQuestions"],
+                  "optional": ["SocialIssues", "EthicalIssues"], "requirePhase": "post" } }
   ]
 }

@@ -2,6 +2,7 @@
 // They narrow the already-filtered sessions further and live in the URL next to the global filters (§4.3).
 // Pure: no React, no Firebase.
 import { sessionAnswers } from './aggregate.ts';
+import { stateWord } from './statusOverride.ts';
 import type { ModuleId, ModuleState, Session } from './types.ts';
 import { MODULE_IDS } from './types.ts';
 
@@ -16,7 +17,7 @@ export interface SessionSubset {
 }
 
 export const SUBSET_KEYS = ['module', 'state', 'lastScene', 'scene', 'question', 'choice', 'task'] as const;
-const STATES: readonly ModuleState[] = ['not_started', 'in_progress', 'completed', 'left'];
+const STATES: readonly ModuleState[] = ['not_started', 'in_progress', 'completed', 'moved_on', 'left'];
 
 export function parseSubset(search: string | URLSearchParams): SessionSubset {
   const p = typeof search === 'string' ? new URLSearchParams(search) : search;
@@ -62,10 +63,10 @@ export function applySubset(sessions: readonly Session[], sub: SessionSubset): S
   return isEmptySubset(sub) ? [...sessions] : sessions.filter((s) => matchesSubset(s, sub));
 }
 
-/** Short human summary, e.g. "M2 quit early · last scene “M2 - PreQuestion2”". The state reads as in every legend. */
+/** Short human summary, e.g. "M2 quit here · last scene “M2 - PreQuestion2”". The state reads as in every legend. */
 export function describeSubset(sub: SessionSubset): string {
   const parts: string[] = [];
-  if (sub.module) parts.push(sub.state ? `${sub.module} ${sub.state === 'left' ? 'quit early' : sub.state.replace('_', ' ')}` : sub.module);
+  if (sub.module) parts.push(sub.state ? `${sub.module} ${stateWord(sub.state)}` : sub.module);
   if (sub.lastScene) parts.push(`last scene “${sub.lastScene}”`);
   if (sub.scene) parts.push(`visited “${sub.scene}”`);
   if (sub.task) parts.push(`task ${sub.task}`);

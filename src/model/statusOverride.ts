@@ -4,7 +4,7 @@
 // exactly as recorded, and the rules deny any `modules` key.
 // Pure: no React, no Firebase. Every count goes through applyStatusOverrides (state/analysis.ts), so the KPIs,
 // filters, charts, tables and CSV all see the same effective status; the computed one stays on `override`.
-import type { RawStatus, Session, SessionStatus } from './types.ts';
+import type { ModuleState, RawStatus, Session, SessionStatus } from './types.ts';
 
 export type OverrideStatus = RawStatus;
 
@@ -91,7 +91,12 @@ export const overriddenSessions = (sessions: readonly Session[]): Session[] => s
 const STATUS_WORDS: Record<SessionStatus, string> = {
   completed: 'completed', quit_early: 'quit early', in_progress: 'in progress', stale: 'stale', unknown: 'unknown',
 };
+const STATE_WORDS: Record<ModuleState, string> = {
+  completed: 'completed', left: 'quit here', moved_on: 'moved on', in_progress: 'in progress', not_started: 'not started',
+};
 export const statusWord = (s: SessionStatus): string => STATUS_WORDS[s];
+/** Module state in words, as in every legend (`left` reads "quit here"). */
+export const stateWord = (s: ModuleState): string => STATE_WORDS[s];
 
 /** Tooltip of an overridden value: "Set by X on <date>; recorded as Y" (+ the note). */
 export function overrideTip(mark: { by: string; atMs: number; note?: string }, recorded: string, fmt: (ms: number) => string): string {

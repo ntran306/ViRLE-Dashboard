@@ -5,8 +5,16 @@ export type Env = 'device' | 'editor';
 export type RawStatus = 'in_progress' | 'completed' | 'quit_early';
 export type EffStatus = RawStatus | 'stale';
 export type Phase = 'pre' | 'post' | 'in_module';
-export type ModuleState = 'not_started' | 'in_progress' | 'completed' | 'left';
+/**
+ * `moved_on`: not complete, but the session went on to another module after this module's last visit (DEV_TASKS B5).
+ * `left` ("quit here"): not complete and the session's last visit is in this module.
+ */
+export type ModuleState = 'not_started' | 'in_progress' | 'completed' | 'moved_on' | 'left';
 export type SessionStatus = EffStatus | 'unknown';
+/** M4 layout (B3): `new` = M4 - PreQuestions → Social OR Ethical → M4 - PostQuestions; `old` = Social → Ethical. */
+export type M4Version = 'old' | 'new';
+/** The M4 branch a session took (B3). */
+export type M4Branch = 'social' | 'ethical' | 'both' | 'none';
 
 export const MODULE_IDS: readonly ModuleId[] = ['M0', 'M1', 'M2', 'M3', 'M4', 'unlisted'];
 /** The study modules in order (no `unlisted`): funnel rows, chips, cards. */
@@ -50,12 +58,25 @@ export interface ModuleVisit {
   gain: number | null;           // normalized gain (post.pct − pre.pct) / (100 − pre.pct); null when pre missing or pre.pct = 100
   replays: number;               // scene visits with sceneAttempt > 1
   lastScene: string;
+  /** Only on a module with a `legacy` block (M4): which layout the completion rule used. */
+  version?: M4Version;
 }
 /** Who set a value by hand (dashboardStatus/), when (server time, epoch ms) and why. */
 export interface OverrideMark { by: string; atMs: number; note?: string }
 export interface Session {
   runId: string; participantId: string; environment: Env;
+  /** The status in effect: status override → all of M0–M4 complete → activity (B4, normalize.ts sessionStatus). */
   status: SessionStatus; endReason?: string; orphan: boolean;   // orphan = no runs/<runId> row
+  /** The headset's own run `status` ("recorded"); absent for an orphan. */
+  recordedStatus?: RawStatus;
+  /** B4 rules 3–5 alone (the status when not every module is complete); kept so an override of module states can redo rule 2. */
+  activityStatus: SessionStatus;
+  /** max(run lastHeartbeatAtMs, run lastActivityAtMs, newest scene activity), epoch ms. */
+  lastActivityMs?: number;
+  /** M4 layout and branch (B3); absent when the session never reached M4. */
+  m4Version?: M4Version; m4Branch?: M4Branch;
+  /** Scene rows the run lists or the `seq` numbering implies, but that are not in the data (C2, W_MISSING_ROW). */
+  missingRows: number;
   startedMs: number; endedMs?: number; durationSec?: number;
   pauseCount: number; pausedTotalSec: number;
   modules: Partial<Record<ModuleId, ModuleVisit>>;   // a module without scene visits (not_started) is absent
@@ -76,17 +97,30 @@ export type WarningCode =
   | 'W_UNKNOWN_MODULE'    // row.module not M0..M4/unlisted → treated as unlisted
   | 'W_UNKNOWN_SCENE'     // row.scene not in its module's list in modules.json
   | 'W_ORPHAN_ROW'        // scene rows whose runId has no runs/<runId> row
-  | 'W_UNPAIRED_QUESTION'; // pre/post question with no partner (§5a.8)
+  | 'W_UNPAIRED_QUESTION' // pre/post question with no partner (§5a.8)
+  | 'W_STATUS_MISMATCH'   // the headset says completed but not every module is, or says quit_early but every module is
+  | 'W_MISSING_ROW';      // a runs/<id>/scenes entry with no row at its path, or a gap in the scene seq numbers
 
 // ---- Config (src/config/modules.json) ----
 
 export interface ModuleDef {
   id: Exclude<ModuleId, 'unlisted'>; title: string; subtitle: string;
   scenes: string[]; optional: string[]; untracked: string[];
+  /** How many optional scenes must be completed (modules.json `optionalMin`, default 1; ignored when `optional` is empty). */
+  optionalMin: number;
+  /** An older scene layout of the same module still in the data (M4 before the split). */
+  legacy?: LegacyLayout;
 }
+/**
+ * modules.json `legacy`: a session is in the old layout when it has no visit in any `detectAbsent` scene (a run-row
+ * `<module>Version`, e.g. `m4Version`, wins). Old layout complete = ≥ `optionalMin` of `optional` completed AND
+ * ≥ 1 answer with phase `requirePhase` in the module.
+ */
+export interface LegacyLayout { detectAbsent: string[]; optional: string[]; optionalMin: number; requirePhase: Phase | null }
 /** An explicit pre/post pair (wins over pairing by number); `topic` names what both questions ask, for labels. */
 export interface QuestionPairConfig { module: ModuleId; pre: string; post: string; topic?: string }
 export interface ModulesConfig {
+  /** B4 activity window, in hours (0.5 = 30 min): a session with activity this recent is in progress. Tunable. */
   staleAfterHours: number;
   smallN: number;
   itemAnalysisMinN: number;

@@ -37,7 +37,7 @@ export function StatusControl({ session }: { session: Session }) {
   const [error, setError] = useState<string | null>(null);
   const ctx = { mode: st.mode, status: st.status, email: st.email, connection: data.live?.connection };
   const blocker = statusEditBlocker(ctx);
-  const badge = <StatusBadge status={session.status} endReason={session.endReason} override={session.override} />;
+  const badge = <StatusBadge status={session.status} endReason={session.endReason} override={session.override} recorded={session.recordedStatus} />;
 
   // Signed out, rules not published, or a run the rules can't take: the badge only, no control, no error text.
   if (st.readDenied || st.status === 'off' || session.orphan) return badge;

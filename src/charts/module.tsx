@@ -10,7 +10,7 @@ import ui from '../components/ui.module.css';
 import { clip, fmtGain, fmtMin, fmtPct } from '../lib/format.ts';
 import type { MetricSummary, ModuleId, ModulesConfig, ModuleSummary, Session } from '../model/index.ts';
 import {
-  gainBins, histogram, metricNumbers, pairedSessions, sceneFunnel, sceneTimes, taskRows, type Bin, type PairedSessionRow,
+  gainBins, histogram, metricNumbers, optionalLabel, pairedSessions, sceneFunnel, sceneTimes, taskRows, type Bin, type PairedSessionRow,
   type SceneFunnelRow, type SceneTimeRow, type TaskRow,
 } from '../model/visuals.ts';
 import { TERMS } from '../lib/terms.ts';
@@ -74,6 +74,7 @@ export function PairedPrePost({ sessions, module, subtitle, smallN }: { sessions
 
   const columns: Column<PairedSessionRow>[] = [
     { key: 'p', label: 'Participant', value: (r) => r.participantId, render: (r) => <><DevTrialMark reason={dev.reason(r.runId)} />{r.participantId}</> },
+    ...(module === 'M4' ? [{ key: 'branch', label: 'Branch', title: BRANCH_DEF, value: (r: PairedSessionRow) => r.m4Branch ?? '' }] : []),
     { key: 'pre', label: 'Pre', value: (r) => r.prePct, render: (r) => fmtPct(r.prePct), num: true },
     { key: 'post', label: 'Post', value: (r) => r.postPct, render: (r) => fmtPct(r.postPct), num: true },
     { key: 'g', label: TERMS.gain.label, title: TERMS.gain.def, value: (r) => r.gain, render: (r) => fmtGain(r.gain), num: true },
@@ -125,7 +126,7 @@ export function SceneFunnel({ sessions, module, config, subtitle, smallN }: { se
     <ChartCard id="V15" title="Where inside the module do people stop?" subtitle={subtitle} n={rows[0]?.started ?? 0} table={{ columns, rows, rowKey: (r) => r.label }}>
       <PlotFigure<SceneFunnelRow> draw="barsX" render={render} label="Sessions completing each required scene"
         onPick={(d) => go('/sessions', d.scenes.length === 1 ? { module, scene: d.scenes[0] } : { module })} />
-      {rows.some((r) => r.scenes.length > 1) ? <p className={ui.note}>“any trade” = at least one optional trade scene completed.</p> : null}
+      {rows.some((r) => r.scenes.length > 1) ? <p className={ui.note}>“{optionalLabel(module)}” = at least one of {rows.find((r) => r.scenes.length > 1)?.scenes.join(' / ')} completed.{module === 'M4' ? ' Runs from before the M4 split have no question scenes.' : ''}</p> : null}
     </ChartCard>
   );
 }
@@ -281,6 +282,39 @@ export function Metrics({ summary, sessions, module, smallN, subtitle }: { summa
   return <>{metrics.map((m) => <MetricChart key={m.key} metric={m} sessions={sessions} module={module} smallN={smallN} subtitle={subtitle} />)}</>;
 }
 
+// ---- M4 branch picked (DEV_TASKS B3) -------------------------------------------------------------------------------
+
+export const BRANCH_DEF = 'M4 branch: the answer m4_branch when the headset recorded it, else the branch scene(s) completed '
+  + '(SocialIssues → social, EthicalIssues → ethical, both, or none). Old-layout runs usually show ethical: Social was cut short there.';
+
+type BranchRow = ModuleSummary['branches'][number];
+
+export function BranchPicked({ summary, subtitle, smallN }: { summary: ModuleSummary; subtitle: string; smallN: number }) {
+  const rows = summary.branches;
+  const total = rows.reduce((s, r) => s + r.n, 0);
+  const render = useCallback((width: number) => plot({
+    width, height: rows.length * 32 + 34, marginLeft: 80, marginRight: 80,
+    x: { label: 'sessions', grid: true, nice: true, domain: [0, Math.max(1, ...rows.map((r) => r.n))], tickFormat: (d: number) => (Number.isInteger(d) ? String(d) : '') },
+    y: { domain: rows.map((r) => r.branch), label: null, padding: bandPadding(32) },
+    marks: [
+      Plot.barX(rows, { y: 'branch', x: 'n', fill: (d: BranchRow) => (d.n < smallN ? SMALL_N : modColor('M4')), rx2: 4 }),
+      Plot.ruleX([0], { stroke: 'var(--axis)' }),
+      Plot.text(rows, { y: 'branch', x: 'n', text: (d: BranchRow) => `${d.n} · ${fmtPct(total ? (100 * d.n) / total : null)}`, dx: 6, textAnchor: 'start', fill: 'var(--text)' }),
+      Plot.tip(rows, Plot.pointerY({ y: 'branch', x: 'n', ...TIP, title: (d: BranchRow) => `${d.branch}: ${d.n} of ${total} session${total === 1 ? '' : 's'}${d.n < smallN ? ' (small n)' : ''}` })),
+    ],
+  }), [rows, total, smallN]);
+  const columns: Column<BranchRow>[] = [
+    { key: 'branch', label: 'Branch', title: BRANCH_DEF, value: (r) => r.branch },
+    { key: 'n', label: 'Sessions', value: (r) => r.n, num: true, small: (r) => r.n < smallN },
+  ];
+  return (
+    <ChartCard id="V27" title="Which M4 branch did people pick?" subtitle={`${subtitle} · sessions that reached M4`} n={total}
+      table={{ columns, rows, rowKey: (r) => r.branch }} legend={<span title={BRANCH_DEF}>social / ethical / both / none</span>}>
+      <PlotFigure<BranchRow> draw="barsX" render={render} label="Sessions per M4 branch" />
+    </ChartCard>
+  );
+}
+
 // ---- V20 -----------------------------------------------------------------------------------------------------------
 
 type DropRow = ModuleSummary['dropOff'][number];
@@ -290,13 +324,13 @@ export function DropOff({ summary, module, subtitle, smallN }: { summary: Module
   const rows = summary.dropOff;
   const render = useCallback((width: number) => plot({
     width, height: rows.length * 32 + 34, marginLeft: 200, marginRight: 60,
-    x: { label: 'sessions that quit early here', grid: true, nice: true, tickFormat: (d: number) => (Number.isInteger(d) ? String(d) : '') },
+    x: { label: 'sessions that quit here', grid: true, nice: true, tickFormat: (d: number) => (Number.isInteger(d) ? String(d) : '') },
     y: { domain: rows.map((r) => r.lastScene), label: null, padding: bandPadding(32) },
     marks: [
       Plot.barX(rows, { y: 'lastScene', x: 'n', fill: (d: DropRow) => (d.n < smallN ? SMALL_N : 'var(--serious)'), rx2: 4 }),
       Plot.ruleX([0], { stroke: 'var(--axis)' }),
       Plot.text(rows, { y: 'lastScene', x: 'n', text: (d: DropRow) => `⏏ ${d.n}`, dx: 6, textAnchor: 'start', fill: 'var(--text)' }),
-      Plot.tip(rows, Plot.pointerY({ y: 'lastScene', x: 'n', ...TIP, title: (d: DropRow) => `⏏ quit early at ${d.lastScene}\n${d.n} session${d.n === 1 ? '' : 's'}${d.n < smallN ? ' (small n)' : ''}\nclick: those sessions` })),
+      Plot.tip(rows, Plot.pointerY({ y: 'lastScene', x: 'n', ...TIP, title: (d: DropRow) => `⏏ quit at ${d.lastScene}\n${d.n} session${d.n === 1 ? '' : 's'}${d.n < smallN ? ' (small n)' : ''}\nclick: those sessions` })),
     ],
   }), [rows, smallN]);
   const columns: Column<DropRow>[] = [
@@ -304,9 +338,9 @@ export function DropOff({ summary, module, subtitle, smallN }: { summary: Module
     { key: 'n', label: 'Sessions', value: (r) => r.n, num: true, small: (r) => r.n < smallN },
   ];
   return (
-    <ChartCard id="V20" title="When people quit this module early, where are they?" subtitle={`${subtitle} · module state “quit early”`} n={rows.reduce((s, r) => s + r.n, 0)}
-      table={{ columns, rows, rowKey: (r) => r.lastScene }} legend={<Swatch color="var(--serious)" icon="⏏" label="quit early" />}>
-      <PlotFigure<DropRow> draw="barsX" render={render} label="Last scene of sessions that quit the module early" onPick={(d) => go('/sessions', { module, state: 'left', lastScene: d.lastScene })} />
+    <ChartCard id="V20" title="When people stop in this module, where are they?" subtitle={`${subtitle} · module state “quit here”: the session ended in this module unfinished (“moved on” is not counted)`} n={rows.reduce((s, r) => s + r.n, 0)}
+      table={{ columns, rows, rowKey: (r) => r.lastScene }} legend={<Swatch color="var(--serious)" icon="⏏" label="quit here" />}>
+      <PlotFigure<DropRow> draw="barsX" render={render} label="Last scene of sessions that stopped in the module" onPick={(d) => go('/sessions', { module, state: 'left', lastScene: d.lastScene })} />
     </ChartCard>
   );
 }

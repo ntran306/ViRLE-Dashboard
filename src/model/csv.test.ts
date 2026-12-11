@@ -42,7 +42,12 @@ describe('csv', () => {
       expect(lines.length, name).toBe(rows[name as keyof typeof rows].length + 1);
     }
     expect(files['sessions.csv'].split('\r\n')[0]).toBe(
-      'runId,participantId,environment,status,endReason,orphan,startedUtc,endedUtc,startedMs,endedMs,durationSec,pauseCount,pausedTotalSec,sceneVisits,lastScene,M0_state,M1_state,M2_state,M3_state,M4_state,devTrial,flaggedBy,flaggedAtUtc,statusOriginal,statusOverride,statusSetBy,statusSetAtUtc');
+      'runId,participantId,environment,status,endReason,orphan,startedUtc,endedUtc,startedMs,endedMs,durationSec,pauseCount,pausedTotalSec,sceneVisits,lastScene,M0_state,M1_state,M2_state,M3_state,M4_state,recordedStatus,lastActivityUtc,m4Version,m4Branch,missingRows,devTrial,flaggedBy,flaggedAtUtc,statusOriginal,statusOverride,statusSetBy,statusSetAtUtc');
+    expect(files['module_visits.csv'].split('\r\n')[0]).toMatch(/,lastScene,m4Version,m4Branch$/);
+    const c001 = cases.find((s) => s.runId.endsWith('c001'));
+    expect(rows['sessions.csv'].find((r) => r.runId === c001?.runId)).toMatchObject({ recordedStatus: 'completed', m4Version: 'old', m4Branch: 'both', missingRows: 0 });
+    expect(rows['module_visits.csv'].find((r) => r.runId === c001?.runId && r.module === 'M4')).toMatchObject({ m4Version: 'old', m4Branch: 'both' });
+    expect(rows['module_visits.csv'].find((r) => r.runId === c001?.runId && r.module === 'M1')).not.toHaveProperty('m4Branch');
   });
   it('sessions.csv carries the label: devTrial in effect, flaggedBy / flaggedAtUtc only for manual flags', () => {
     const [s1, s2, s3] = cases;

@@ -10,6 +10,7 @@ import { bandPadding, Plot, plot, TIP } from '../charts/plot.ts';
 import { useData } from '../data/useData.ts';
 import { fmtBytes, fmtDateTime, fmtSecAsMin } from '../lib/format.ts';
 import type { DataWarning, Session } from '../model/index.ts';
+import { STUDY_MODULES } from '../model/types.ts';
 import { overriddenSessions, statusWord } from '../model/statusOverride.ts';
 import { decisionLabel, reasonsText } from '../model/studyFilter.ts';
 import { useAnalysis } from '../state/AnalysisContext.ts';
@@ -33,7 +34,12 @@ const MEANING: Record<string, string> = {
   W_UNKNOWN_SCENE: 'scene not in its module’s list in modules.json',
   W_ORPHAN_ROW: 'scene rows whose run has no runs/<runId> row',
   W_UNPAIRED_QUESTION: 'a pre/post question with no partner',
+  W_STATUS_MISMATCH: 'the headset’s run status disagrees with the module states (completed but not every module is, or quit early but every module is)',
+  W_MISSING_ROW: 'a scene row the run lists, or the seq numbering implies, is not in the data',
 };
+
+/** The B4 activity window in words: "30 min", "6 h". */
+const windowText = (hours: number): string => (hours < 1 ? `${Math.round(hours * 60)} min` : `${hours} h`);
 
 interface CodeRow { code: string; n: number }
 
@@ -87,6 +93,13 @@ function ChecksBody() {
   const size = useMemo(() => new Blob([JSON.stringify(sessions)]).size, [sessions]);
   const stale = sessions.filter((s) => s.status === 'stale');
   const orphans = sessions.filter((s) => s.orphan);
+  // B4: runs whose headset status disagrees with the module states (one W_STATUS_MISMATCH each).
+  const mismatched = useMemo(() => {
+    const ids = new Set(warnings.filter((w) => w.code === 'W_STATUS_MISMATCH').map((w) => w.path.replace(/^runs\//, '')));
+    return sessions.filter((s) => ids.has(s.runId));
+  }, [warnings, sessions]);
+  // C2: sessions with scene rows missing, with the count.
+  const missing = useMemo(() => sessions.filter((s) => s.missingRows > 0), [sessions]);
   // Dev trials grouped by the full set of rules they failed, so each session is listed once.
   const devGroups = useMemo(() => {
     const m = new Map<string, Session[]>();
@@ -125,6 +138,17 @@ function ChecksBody() {
     { key: 'status', label: 'Status', value: (s) => s.status, render: (s) => <StatusBadge status={s.status} endReason={s.endReason} override={s.override} /> },
     { key: 'env', label: 'Env', value: (s) => s.environment },
     { key: 'last', label: 'Last scene', value: (s) => s.lastScene },
+  ];
+  const mCols: Column<Session>[] = [
+    sCols[0], sCols[1],
+    { key: 'recorded', label: 'Recorded by headset', value: (s) => (s.recordedStatus ? statusWord(s.recordedStatus) : '') },
+    { key: 'status', label: 'Status in effect', value: (s) => s.status, render: (s) => <StatusBadge status={s.status} override={s.override} recorded={s.recordedStatus} /> },
+    { key: 'modules', label: 'Modules complete', value: (s) => STUDY_MODULES.filter((m) => s.modules[m]?.state === 'completed').join(', ') || 'none' },
+  ];
+  const rCols: Column<Session>[] = [
+    sCols[0], sCols[1], sCols[2],
+    { key: 'missing', label: 'Missing scene rows', value: (s) => s.missingRows, num: true },
+    { key: 'visits', label: 'Scene rows', value: (s) => s.sceneVisits.length, num: true },
   ];
   const oCols: Column<Session>[] = [
     sCols[0], sCols[1],
@@ -173,7 +197,13 @@ function ChecksBody() {
             <DataTable columns={wCols} rows={warnings} rowKey={(w, i) => `${w.code}|${w.path}|${i}`} maxHeight={320} caption="Warnings" download={{ id: 'warnings', title: 'Warnings' }} empty="No warnings in the data." />
           </>
         ) : null}
-        <h3 className={ui.subTitle}>Stale sessions (in progress, no activity for {a.config.staleAfterHours} h)</h3>
+        <h3 className={ui.subTitle}>Status mismatches: {mismatched.length}</h3>
+        <p className={ui.note}>The headset’s run status disagrees with the modules: it says completed but not every module M0–M4 is, or it says quit early but every module is. The dashboard counts the status from the modules (W_STATUS_MISMATCH).</p>
+        <DataTable columns={mCols} rows={mismatched} rowKey={(s) => s.runId} rowClassName={devRow} caption="Status mismatches" download={{ id: 'status-mismatches', title: 'Status mismatches' }} empty="Every headset status agrees with the modules." />
+        <h3 className={ui.subTitle}>Missing scene rows: {missing.reduce((t, s) => t + s.missingRows, 0)} in {plural(missing.length, 'session')}</h3>
+        <p className={ui.note}>Scene rows the run lists under runs/&lt;id&gt;/scenes but that are not in the data, or gaps in the scene seq numbers (W_MISSING_ROW). Untracked scenes never write a row and are not counted.</p>
+        <DataTable columns={rCols} rows={missing} rowKey={(s) => s.runId} rowClassName={devRow} caption="Missing scene rows" download={{ id: 'missing-rows', title: 'Missing scene rows' }} empty="No scene rows are missing." />
+        <h3 className={ui.subTitle}>Stale sessions (the headset says in progress, no activity for {windowText(a.config.staleAfterHours)})</h3>
         <DataTable columns={sCols} rows={stale} rowKey={(s) => s.runId} rowClassName={devRow} caption="Stale sessions" download={{ id: 'stale', title: 'Stale sessions' }} empty="No stale sessions in the data." />
         <h3 className={ui.subTitle}>Overridden statuses: {overridden.length}</h3>
         <p className={ui.note}>Sessions whose overall status was set by hand (Set status on the session page). Every count and export uses the status set by hand; the CSVs keep the recorded one too. Module data is never set by hand.</p>

@@ -2,7 +2,7 @@
 import { moduleDef, trackedScenes } from './config.ts';
 import { ANSWER_PICK, pickAnswers, type AnswerPick } from './normalize.ts';
 import { pairQuestions, type QuestionMeta } from './pairs.ts';
-import type { AnswerRec, ModuleId, ModulesConfig, ModuleVisit, Phase, Session } from './types.ts';
+import type { AnswerRec, M4Branch, ModuleId, ModulesConfig, ModuleVisit, Phase, Session } from './types.ts';
 import { MODULE_IDS, STUDY_MODULES } from './types.ts';
 
 // ---- Output shapes ---------------------------------------------------------------------------------------------
@@ -16,11 +16,16 @@ export interface OverviewStats {
 export interface ModuleSummary {
   module: ModuleId; started: number; completed: number; completionPct: number | null;
   activeSec: Dist | null;                                   // completed module visits
-  prePct: Dist | null; postPct: Dist | null;
-  pairedN: number; meanDeltaPct: number | null;             // sessions with both pre and post
-  meanGain: number | null;                                  // mean normalized gain over paired sessions with a gain
+  /** DEV_TASKS B6: mean pre, mean post, Δ and gain use only the paired set P (≥ 1 graded pre AND ≥ 1 graded post). */
+  prePct: Dist | null; postPct: Dist | null;                // over P, so both have n = pairedN
+  pairedN: number; meanDeltaPct: number | null;             // |P|; mean post − pre over P
+  meanGain: number | null;                                  // mean normalized gain over P, without pre = 100 %
+  gainN: number;                                            // sessions in that mean: pairedN − gainLeftOut
+  gainLeftOut: number;                                      // sessions in P with pre = 100 % (no gain possible)
   replaySessionsPct: number | null;
-  dropOff: { lastScene: string; n: number }[];             // state 'left', grouped by lastScene
+  dropOff: { lastScene: string; n: number }[];             // state 'left' only (not moved_on), grouped by lastScene
+  movedOn: number;                                          // module visits in state 'moved_on' (B5)
+  branches: { branch: M4Branch; n: number }[];              // M4 only (B3): sessions per branch picked; else []
   scenes: SceneSummary[]; questions: QuestionSummary[]; tasks: TaskSummary[]; metrics: MetricSummary[];
 }
 export interface SceneSummary {
@@ -177,7 +182,11 @@ export function overviewStats(sessions: readonly Session[]): OverviewStats {
   };
 }
 
-/** Mean normalized gain g over module visits that have one (all modules, or one). */
+/** The paired set P of a module visit (B6): ≥ 1 graded pre answer AND ≥ 1 graded post answer (first attempts). */
+export const isPaired = (mv: ModuleVisit | undefined): mv is ModuleVisit & { pre: { pct: number }; post: { pct: number } } =>
+  mv?.pre?.pct != null && mv.post?.pct != null;
+
+/** Mean normalized gain g over module visits that have one (all modules, or one); pre = 100 % has none. */
 export function meanGain(sessions: readonly Session[], module?: ModuleId): number | null {
   const g: number[] = [];
   for (const s of sessions) for (const mv of Object.values(s.modules)) {
@@ -322,7 +331,8 @@ export function weeklyAccuracy(sessions: readonly Session[], pick: AnswerPick = 
 export function moduleSummary(sessions: readonly Session[], module: ModuleId, config: ModulesConfig, pick: AnswerPick = ANSWER_PICK): ModuleSummary {
   const mvs: ModuleVisit[] = sessions.flatMap((s) => { const mv = s.modules[module]; return mv ? [mv] : []; });
   const completed = mvs.filter((m) => m.completed);
-  const paired = mvs.filter((m) => m.deltaPct !== null);
+  const paired = mvs.filter(isPaired);
+  const gains = paired.flatMap((m) => (m.gain !== null ? [m.gain] : []));
   const visits = mvs.flatMap((m) => m.scenes);
 
   // Scenes: tracked config scenes in config order, then scenes not in the config (by name).
@@ -386,18 +396,29 @@ export function moduleSummary(sessions: readonly Session[], module: ModuleId, co
     completed: completed.length,
     completionPct: pct(completed.length, mvs.length),
     activeSec: dist(completed.map((m) => m.activeSec)),
-    prePct: dist(mvs.flatMap((m) => (m.pre?.pct != null ? [m.pre.pct] : []))),
-    postPct: dist(mvs.flatMap((m) => (m.post?.pct != null ? [m.post.pct] : []))),
+    prePct: dist(paired.map((m) => m.pre.pct)),
+    postPct: dist(paired.map((m) => m.post.pct)),
     pairedN: paired.length,
-    meanDeltaPct: mean(paired.flatMap((m) => (m.deltaPct !== null ? [m.deltaPct] : []))),
-    meanGain: mean(paired.flatMap((m) => (m.gain !== null ? [m.gain] : []))),
+    meanDeltaPct: mean(paired.map((m) => m.post.pct - m.pre.pct)),
+    meanGain: mean(gains),
+    gainN: gains.length,
+    gainLeftOut: paired.length - gains.length,
     replaySessionsPct: pct(mvs.filter((m) => m.replays > 0).length, mvs.length),
     dropOff,
+    movedOn: mvs.filter((m) => m.state === 'moved_on').length,
+    branches: module === 'M4' ? m4Branches(sessions) : [],
     scenes,
     questions: questionSummaries(sessions, module, pick),
     tasks,
     metrics,
   };
+}
+
+/** Sessions per M4 branch (B3), every branch listed (n may be 0), over sessions that reached M4. */
+export function m4Branches(sessions: readonly Session[]): { branch: M4Branch; n: number }[] {
+  const order: M4Branch[] = ['social', 'ethical', 'both', 'none'];
+  const by = countBy(sessions.filter((s) => s.modules.M4 && s.m4Branch), (s) => s.m4Branch ?? 'none');
+  return order.map((branch) => ({ branch, n: by.get(branch) ?? 0 }));
 }
 
 // ---- Everything at once ------------------------------------------------------------------------------------------
@@ -409,7 +430,6 @@ export interface AllAggregates {
   pairs: QuestionPairSummary[];
   items: ItemStats[];
   weekly: WeeklyAccuracy[];
-  meanGain: number | null;
   durationPercentile: Map<string, Percentile | null>;   // runId → session duration vs the filtered sessions
 }
 
@@ -423,7 +443,6 @@ export function aggregateAll(sessions: readonly Session[], config: ModulesConfig
     pairs: questionPairSummaries(sessions, config, questions),
     items: itemStats(sessions, config, pick),
     weekly: weeklyAccuracy(sessions, pick),
-    meanGain: meanGain(sessions),
     durationPercentile: new Map(sessions.map((s) => [s.runId, s.durationSec !== undefined ? rank(s.durationSec) : null])),
   };
 }

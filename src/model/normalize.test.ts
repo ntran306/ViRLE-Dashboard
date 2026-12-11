@@ -11,7 +11,8 @@ const NOW = T0 + 48 * H;
 // ---- §4.2 step 5: effective status table, one test per row ------------------------------------------------------
 
 describe('§4.2 effective status table', () => {
-  const STALE = config.staleAfterHours; // 6
+  // Scene rows keep this table; the session status follows DEV_TASKS B4 (countingRules.test.ts). 6 h as a sample window.
+  const STALE = 6;
 
   it('row 1: completed → completed (regardless of age)', () => {
     expect(effectiveStatus('completed', NOW - 100 * H, T0, NOW, STALE)).toBe('completed');
@@ -36,7 +37,7 @@ describe('§4.2 effective status table', () => {
         rows: [{ seq: 1, module: 'M0', scene: 'Introduction', status: 'in_progress', startedAtMs: NOW - 2 * H, lastActivityAtMs: NOW - H }] },
       { runId: 'r_old', status: 'in_progress', startedAtMs: NOW - 9 * H, lastActivityAtMs: NOW - 7 * H,
         rows: [{ seq: 1, module: 'M0', scene: 'Introduction', status: 'in_progress', startedAtMs: NOW - 9 * H, lastActivityAtMs: NOW - 7 * H }] },
-    ), config, NOW);
+    ), { ...config, staleAfterHours: STALE }, NOW);
     const by = new Map(ds.sessions.map((s) => [s.runId, s]));
     expect(by.get('r_fresh')?.status).toBe('in_progress');
     expect(by.get('r_fresh')?.sceneVisits[0].status).toBe('in_progress');
@@ -82,9 +83,14 @@ describe('§4.2 module visit state table', () => {
     const m2 = ['M2 - PreQuestion1', 'M2 - PreQuestion2', 'M2 - PreQuestion3', 'M2 - PostQuestion1', 'M2 - PostQuestion2', 'M2 - PostQuestion3'];
     expect(moduleState(m2.map((s) => visit(s, 'completed', 'M2')), M2, false)).toMatchObject({ state: 'completed', completedSource: 'computed' });
   });
-  it('row 3 not met: all required but no optional trade → falls through', () => {
-    expect(moduleState(allM1(), M1, false).state).toBe('left');
-    expect(moduleState([...allM1(), visit('Carpentry', 'quit_early')], M1, false).state).toBe('left');
+  it('row 3 not met: all required but fewer optional scenes than optionalMin → falls through', () => {
+    const needsTrade: ModuleDef = { ...M1, optionalMin: 1 };
+    expect(moduleState(allM1(), needsTrade, false).state).toBe('left');
+    expect(moduleState([...allM1(), visit('Carpentry', 'quit_early')], needsTrade, false)).toMatchObject({ state: 'left', requiredMissing: ['one of Masonry / Electrician / Drywall / Carpentry / Laborers'] });
+  });
+  it('M1 optionalMin 0 (B5): the four required scenes alone complete it; the trades are not needed', () => {
+    expect(M1.optionalMin).toBe(0);
+    expect(moduleState(allM1(), M1, false)).toMatchObject({ state: 'completed', completedSource: 'computed', requiredMissing: [], optionalDone: [] });
   });
   it('row 4: any visit in_progress → in_progress', () => {
     const r = moduleState([visit('Masonry Pre-Test', 'completed'), visit('M1 - Start', 'in_progress')], M1, false);
@@ -103,7 +109,7 @@ describe('§4.2 module visit state table', () => {
 
 describe('§4.2 steps', () => {
   it('step 1: skips userCounter, reads runs and every group', () => {
-    const raw = rawVirle({ runId: 'r1', startedAtMs: T0, rows: [{ seq: 1, module: 'M0', scene: 'Introduction', startedAtMs: T0 }] });
+    const raw = rawVirle({ runId: 'r1', status: 'quit_early', startedAtMs: T0, rows: [{ seq: 1, module: 'M0', scene: 'Introduction', startedAtMs: T0 }] });
     const ds = normalize(raw, config, NOW);
     expect(ds.sessions).toHaveLength(1);
     expect(ds.sessions[0].sceneVisits[0].sceneVisitId).toBe('r1_01');
@@ -136,7 +142,7 @@ describe('§4.2 steps', () => {
     expect(v.rawStatus).toBe('in_progress');
   });
   it('step 2: unknown module value → unlisted + W_UNKNOWN_MODULE; unknown scene → W_UNKNOWN_SCENE once per group+scene', () => {
-    const raw = rawVirle({ runId: 'r1', startedAtMs: T0, rows: [
+    const raw = rawVirle({ runId: 'r1', status: 'quit_early', startedAtMs: T0, rows: [
       { seq: 1, module: 'M9', scene: 'Introduction', startedAtMs: T0 },
       { seq: 2, module: 'M1', scene: 'Bonus', startedAtMs: T0 + 1 },
       { seq: 3, module: 'M1', scene: 'Bonus', startedAtMs: T0 + 2, sceneAttempt: 2 },
@@ -217,7 +223,7 @@ describe('§4.2 steps', () => {
   it('module visit times: activeSec = Σ durationSec, wallSec = endedMs(last) − startedMs(first), replays', () => {
     const ds = normalize(rawVirle({ runId: 'r', startedAtMs: T0, rows: [
       { seq: 1, module: 'M4', scene: 'SocialIssues', startedAtMs: T0, endedAtMs: T0 + 100_000, durationSec: 100 },
-      { seq: 2, module: 'M4', scene: 'EthicalIssues', startedAtMs: T0 + 110_000, endedAtMs: T0 + 160_000, durationSec: 50 },
+      { seq: 2, module: 'M4', scene: 'EthicalIssues', startedAtMs: T0 + 110_000, endedAtMs: T0 + 160_000, durationSec: 50, answers: { post1_x: rawAnswer('post', 'a', true) } },
       { seq: 3, module: 'M4', scene: 'SocialIssues', sceneAttempt: 2, startedAtMs: T0 + 170_000, endedAtMs: T0 + 200_000, durationSec: 30 },
     ] }), config, NOW);
     const mv = ds.sessions[0].modules.M4;

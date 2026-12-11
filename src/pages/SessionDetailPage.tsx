@@ -14,7 +14,9 @@ import { FlagHistory } from '../flags/FlagHistory.tsx';
 import { fmtDateTime, fmtPct, fmtPts, fmtSecAsMin, phaseTag } from '../lib/format.ts';
 import { StatusControl } from '../status/StatusControl.tsx';
 import { StatusHistory } from '../status/StatusHistory.tsx';
-import { MODULE_IDS, moduleDef, type AnswerRec, type MetricRec, type ModuleVisit, type SceneVisit, type TaskRec } from '../model/index.ts';
+import { MODULE_IDS, moduleDef, type AnswerRec, type MetricRec, type ModuleVisit, type SceneVisit, type Session, type TaskRec } from '../model/index.ts';
+import { BRANCH_DEF } from '../charts/module.tsx';
+import { statusWord } from '../model/statusOverride.ts';
 import { useAnalysis } from '../state/AnalysisContext.ts';
 import { useLinkTo } from '../state/url.ts';
 import styles from './SessionDetailPage.module.css';
@@ -85,6 +87,8 @@ export function SessionDetailPage() {
         <Stat label="Pauses" value={`${s.pauseCount} · ${fmtSecAsMin(s.pausedTotalSec)}`} />
         <Stat label="Scene visits" value={String(s.sceneVisits.length)} />
         <Stat label="Replays" value={String(s.sceneVisits.filter((v) => v.sceneAttempt > 1).length)} />
+        {s.recordedStatus ? <Stat label="Recorded by headset" value={statusWord(s.recordedStatus)} /> : null}
+        <Stat label="Last activity" value={fmtDateTime(s.lastActivityMs)} />
       </div>
       {warnings.length ? (
         <div className={`${ui.notice} ${styles.warnings}`}>
@@ -99,7 +103,7 @@ export function SessionDetailPage() {
       </div>
 
       <h2 className={ui.sectionTitle}>Which scenes did they visit?</h2>
-      {modules.map((mv) => <ModuleSection key={mv.module} mv={mv} />)}
+      {modules.map((mv) => <ModuleSection key={mv.module} mv={mv} s={s} />)}
     </main>
   );
 }
@@ -108,7 +112,7 @@ function Stat({ label, value }: { label: string; value: string }) {
   return <div className={ui.stat}><div className={ui.statLabel}>{label}</div><div className={ui.statValue}>{value}</div></div>;
 }
 
-function ModuleSection({ mv }: { mv: ModuleVisit }) {
+function ModuleSection({ mv, s }: { mv: ModuleVisit; s: Session }) {
   const a = useAnalysis();
   const to = useLinkTo();
   const def = moduleDef(a.config, mv.module);
@@ -133,7 +137,10 @@ function ModuleSection({ mv }: { mv: ModuleVisit }) {
           </span>
         ) : null}
         {mv.replays ? <span>Replays <strong>{mv.replays}</strong></span> : null}
-        {mv.requiredMissing.length ? <span>Required scenes missing: <strong>{mv.requiredMissing.join(', ')}</strong></span> : null}
+        {mv.version ? <span>Layout <strong>{mv.version}</strong></span> : null}
+        {mv.module === 'M4' && s.m4Branch ? <span title={BRANCH_DEF}>Branch <strong>{s.m4Branch}</strong></span> : null}
+        {/* Required scenes, and "one of A / B" (optional scenes) or "a post-test answer" (M4 old layout) when short. */}
+        {mv.requiredMissing.length ? <span>Missing for the completion rule: <strong>{mv.requiredMissing.join(', ')}</strong></span> : null}
         {mv.optionalDone.length ? <span>Optional done: <strong>{mv.optionalDone.join(', ')}</strong></span> : null}
       </div>
       <div className={styles.visits}>

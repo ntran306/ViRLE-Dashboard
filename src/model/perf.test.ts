@@ -28,7 +28,9 @@ describe('performance on synthetic-200.json', () => {
     expect(Math.min(...times)).toBeLessThan(BUDGET_MS);
   });
 
-  it('synthetic data is clean: no warnings', () => {
-    expect(normalize(raw, config, now).warnings).toEqual([]);
+  it('synthetic data is clean: no warnings but status mismatches', () => {
+    // The generator writes run statuses the way the headset does (editor jumps say completed; a quit in the last scene
+    // after every module is done says quit_early), so W_STATUS_MISMATCH (B4) is expected there; nothing else is.
+    expect(normalize(raw, config, now).warnings.filter((w) => w.code !== 'W_STATUS_MISMATCH')).toEqual([]);
   });
 });

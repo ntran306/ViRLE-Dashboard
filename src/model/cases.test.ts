@@ -25,9 +25,14 @@ describe('cases.json overall', () => {
     expect(ds.warnings.map((w) => `${w.code} ${w.path}`).sort()).toEqual([
       'W_BAD_ROW module3_m3_post_question2/20261122T150000Z_c010_04',
       'W_ORPHAN_ROW runs/20261116T190000Z_c005',
+      // B4: the headset says completed, but modules are missing (c003 only did M4, c004 is an editor jump, c009 M2 only).
+      'W_STATUS_MISMATCH runs/20261114T170000Z_c003',
+      'W_STATUS_MISMATCH runs/20261115T180000Z_c004',
+      'W_STATUS_MISMATCH runs/20261120T150000Z_c009',
       'W_UNKNOWN_SCENE module3_m3_bonus_lab:M3 - Bonus Lab',
       'W_UNPAIRED_QUESTION M3/m3_post4_extra_check',
     ]);
+    expect(ds.sessions.every((s) => s.missingRows === 0)).toBe(true);   // c010's bad row exists (W_BAD_ROW), so it is not missing
   });
 });
 
@@ -112,7 +117,8 @@ describe('c003 — SocialIssues replayed', () => {
 describe('c004 — editor run', () => {
   const s = get('c004');
   it('is an editor session, hidden by the default env=device filter', () => {
-    expect(s).toMatchObject({ environment: 'editor', participantId: 'Editor', status: 'completed' });
+    // B4: recorded completed, but only M0 was visited → quit_early (+ W_STATUS_MISMATCH).
+    expect(s).toMatchObject({ environment: 'editor', participantId: 'Editor', status: 'quit_early', recordedStatus: 'completed' });
     expect(s.sceneVisits[0].entry).toBe('debug_jump');
     expect(applyFilters(ds.sessions, DEFAULT_FILTERS).some((x) => x.runId === s.runId)).toBe(false);
     expect(applyFilters(ds.sessions, { env: 'all' }).some((x) => x.runId === s.runId)).toBe(true);
