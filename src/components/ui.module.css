@@ -107,12 +107,12 @@
 .empty .withIcon { justify-content: center; }
 .sortButton { border: 0; background: none; padding: 0; font: inherit; color: inherit; cursor: pointer; white-space: nowrap; }
 .sortButton:hover { color: var(--text); }
-/* Only the sorted column shows its arrow (ArrowUp ascending, turned to point down for descending, 150 ms); other
-   sortable headers show a faint ArrowUpDown on hover or keyboard focus only. */
-.sortArrow { display: inline-flex; vertical-align: -0.2em; margin-left: 4px; opacity: 0; transition: transform 150ms ease-out, opacity 120ms ease-out; }
-.sortButton:hover .sortArrow, .sortButton:focus-visible .sortArrow { opacity: 0.4; }
-.sortArrow[data-dir='1'], .sortArrow[data-dir='-1'] { opacity: 1 !important; }
-.sortArrow[data-dir='-1'] { transform: rotate(180deg); }
+/* No icons in column headers: the sorted column reads darker and underlined; its direction is in the tooltip and
+   aria-sort. */
+.sortButton[data-sorted] { color: var(--text); text-decoration: underline; text-decoration-thickness: 1.5px; text-underline-offset: 3px; }
+/* Dev trials (with "Show dev trials" on): muted row text and a muted flask before the participant. */
+.devRow > td { color: var(--text-2); }
+.devMark { color: var(--text-2); margin-right: 5px; }
 /* Completion / accuracy cells: a thin bar beside the number; it grows from 0 on first show. */
 /* Number, then its bar at the cell's right edge: numbers stay right-aligned and every bar starts on one line. */
 .barCell { display: inline-flex; flex-direction: row-reverse; align-items: center; gap: 8px; }
