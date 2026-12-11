@@ -46,32 +46,41 @@ be started by hand from the Actions tab (Run workflow).
 - `firebase.json` / `.firebaserc` (Firebase Hosting, project `virle-vr-database`) are kept but unused: GitHub Pages
   is the host.
 
-## Read-only, except labels
+## Read-only, except labels and status overrides
 
-The dashboard reads study data only: `onValue(ref(db, 'virle'))` and `.info/connected`. Its one write is a session
-label (below): `src/data/flags.ts` writes `dashboardFlags/<runId>` and one `dashboardFlagHistory/<runId>/<entryId>`
-entry in a single multi-path `update()`; it never writes `virle/` and never deletes. The rules can't stop a buggy
+The dashboard reads study data only: `onValue(ref(db, 'virle'))` and `.info/connected`. It writes only two things,
+each from one file, each as one multi-path `update()` of a current record plus a write-once history entry, never
+`virle/` and never a delete:
+
+- a session label (below): `src/data/flags.ts` → `dashboardFlags/<runId>` + `dashboardFlagHistory/<runId>/<entryId>`;
+- a status override (below): `src/data/statusOverrides.ts` → `dashboardStatus/<runId>` +
+  `dashboardStatusHistory/<runId>/<entryId>`.
+ The rules can't stop a buggy
 client from writing `virle/` (anyone may create rows there, which is how the headsets upload), so
 `src/data/readOnly.test.ts` scans `src/` and fails on:
 
 - any `firebase/database` write API (`set`, `update`, `push`, `remove`, `runTransaction`, `setWithPriority`,
-  `setPriority`, `onDisconnect`, `serverTimestamp`, `increment`) outside `src/data/flags.ts`; that file may import
-  only `update`, `serverTimestamp` and `push`, call `push(ref)` only without a value, and call `update()` exactly once,
-  on the root, with the two paths from `flagPaths()` (which only builds `dashboardFlags/…` / `dashboardFlagHistory/…`);
+  `setPriority`, `onDisconnect`, `serverTimestamp`, `increment`) outside those two files; each may import only
+  `update`, `serverTimestamp` and `push`, call `push(ref)` only without a value, and call `update()` exactly once, on
+  the root, with the two paths from its own `flagPaths()` / `statusPaths()` (allowed prefixes: `dashboardFlags/`,
+  `dashboardFlagHistory/`, `dashboardStatus/`, `dashboardStatusHistory/`, each file only its own two);
 - a namespace or dynamic import of `firebase/database`, any other Firebase module (Firestore, Storage, compat, …),
   raw HTTP (`fetch`, XHR, `sendBeacon`, PUT/POST/PATCH/DELETE) or a database URL outside `src/firebaseConfig.ts`.
 
-`src/data/flags.test.ts` checks the same write at runtime with a mocked SDK.
+`src/data/flags.test.ts` and `src/data/statusOverrides.test.ts` check the same writes at runtime with a mocked SDK.
 
 ## Database rules
 
 `database.rules.json` is the full rules file to paste in the Firebase console (Realtime Database → Rules). It is the
-rules published on 2026-12-04 (`rules/published-2026-12-04.rules.json`) plus two nodes, `dashboardFlags` and
-`dashboardFlagHistory`; `rules/rules-file.test.ts` fails unless root, `dashboardReaders`, `modules` and `virle` are
-byte-identical to the published file. Flag writes need a reader on `dashboardReaders/`, a run that exists in
+rules published on 2026-12-10 (`rules/published-2026-12-10.rules.json`: the 2026-12-04 rules plus `dashboardFlags`
+and `dashboardFlagHistory`) plus two nodes, `dashboardStatus` and `dashboardStatusHistory`; `rules/rules-file.test.ts`
+fails unless root, `dashboardReaders`, `dashboardFlags`, `dashboardFlagHistory`, `modules` and `virle` are
+byte-identical to the published file. Status writes follow the flag rules, and also check `status` ∈ completed /
+quit_early / in_progress, `modules/$m` keys M0–M4 with a state ∈ completed / left / in_progress / not_started, and
+either a status or modules, or `cleared: true` with neither. Flag writes need a reader on `dashboardReaders/`, a run that exists in
 `virle/runs`, and non-null data (no deletes); `by` must be the signer's email, `atMs` the server time, `note` ≤ 200
 characters, no other keys; history entries are write-once. `npm run test:rules` runs
-`rules/database.rules.emulator.test.ts` (the 12-case matrix of PLAN §12.6, headset writes replayed as unauthenticated
+`rules/database.rules.emulator.test.ts` (the 12-case flag matrix of PLAN §12.6 and the status matrix S1–S11, headset writes replayed as unauthenticated
 REST PATCH / PUT) on the Realtime Database emulator under the demo project `demo-virle`, so it never reaches the real
 database. Nothing here publishes rules: that is done by hand in the console. `firebase.json` has no `database`
 target, so `firebase deploy` can't publish them either.
@@ -100,6 +109,7 @@ the dev server (`import.meta.env.DEV`), never by `vite build`. Don't commit, cop
 | `src/data/` | Data sources (`firebase`, `fixture`) and the React provider that normalizes each snapshot; `useData()` also reports the live connection and error kind. |
 | `src/export/` | Chart and table downloads: `snapshot.ts` (chart DOM → standalone SVG → 2× PNG, in the browser), `tableCsv.ts`, the Export all registry. File names and captions are pure helpers in `src/model/exportMeta.ts`. |
 | `src/flags/` | Study / dev-trial flags: `FlagsProvider` (live flags, writes through `src/data/flags.ts`), `FlagControl` (badge + Change label dialog), `FlagHistory`. |
+| `src/status/` | Status overrides: `StatusProvider` (live overrides, writes through `src/data/statusOverrides.ts`), `StatusControl` (status badge + Set status dialog), `StatusHistory`. |
 | `database.rules.json`, `rules/` | The database rules to paste in the console, the published baseline, and their tests. |
 | `src/auth/` | Google sign-in (`AuthProvider`, `useAuth()`), and the sign-in / not-on-list screens (`AccessGate`). |
 | `src/pages/`, `src/components/` | UI: one page per route (`/`, `/sessions`, `/sessions/:runId`, `/modules/:moduleId`, `/questions`) under `Layout` (four tabs, a Filters menu, Show dev trials, live indicator). Each page's title is the question it answers. The Overview's collapsible **Data checks** strip (`DataChecks.tsx`, `?checks=1`) replaces the old Health page; the **Raw data** menu on Sessions and Modules (`ExportMenu.tsx`, `?export=1`, the six CSV files) replaces the old Export page. `/health` redirects to `/?checks=1` and `/export` to `/sessions?export=1`, both keeping the filters. |
@@ -155,6 +165,26 @@ Flags load live (`onValue` on `dashboardFlags`, `src/flags/FlagsProvider.tsx`). 
 server accepted the write; when signed out, offline, or denied (not a reader, rules not published) the error is shown
 and the label stays. With fixtures, flags are kept in memory in the tab only. `sessions.csv` gains `devTrial` (label
 in effect), `flaggedBy` and `flaggedAtUtc`.
+
+### Status overrides
+
+Sometimes the headset data is right but the study protocol differs: M4 is currently cut short on purpose (first part,
+then straight to the post-test), so a participant who did everything asked is recorded as "quit early" with M4 not
+completed. On a session page a reader can **Set status**: the overall status (completed / quit early / in progress)
+and, for each module the session reached, its state (completed / quit early / in progress / not started), with an
+optional note. "Mark completed (all modules reached)" fills in what the headset did not record as completed.
+
+The override lives in `dashboardStatus/<runId>` = `{ status?, modules?, by, atMs, note? }`; **Clear override** writes
+`{ cleared: true, by, atMs }` (never a delete); every change adds a write-once entry under
+`dashboardStatusHistory/<runId>`, shown as a line under the session header. `src/model/statusOverride.ts`
+(`effectiveStatus`, `effectiveModuleState`, `applyStatusOverrides`) applies it in `getAnalysis` before the study split
+and the filters, so the KPIs, the status filter, V3, V6, the Sessions table, module completion, V15, V20, the module
+tables and the CSVs all count the value set by hand. The recorded values stay on `session.override` /
+`module.override`; a pen marker (tooltip "Set by X on date; recorded as Y") shows next to every overridden value, and
+the Overview's Data checks lists them ("Overridden statuses: N"). A module set to "not started" by hand is left out of
+that module's numbers; an override can't add a module the session never reached. `sessions.csv` gains
+`statusOriginal`, `statusOverride`, `statusSetBy`, `statusSetAtUtc`; `module_visits.csv` gains `stateOriginal`,
+`stateOverride`. Like Change label, Set status stays hidden while signed out and until the rules are published.
 
 With `pairRequiresSameTopic`, per-question pre→post pairs (V10) are compared only when the id after `pre<n>_` /
 `post<n>_` matches; the others are listed under the chart as "different topics, not compared" (an explicit
