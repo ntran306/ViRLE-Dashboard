@@ -105,7 +105,7 @@ the dev server (`import.meta.env.DEV`), never by `vite build`. Don't commit, cop
 | Path | What |
 |---|---|
 | `src/model/` | Pure TypeScript (no React, no Firebase, no `any`): `types.ts`, `normalize.ts` (raw `virle` → sessions, effective status, module states, scores, warnings), `aggregate.ts` (overview, module/scene/question/task/metric summaries, question pairs, item stats, weekly accuracy, percentiles, normalized gain), `filters.ts`, `csv.ts`, `pairs.ts`, `config.ts`, `visuals.ts` (chart-ready rows), `subset.ts` (click-through session subsets). Shared by the app, the tests and a later Node job. |
-| `src/config/modules.json` | Scene lists per module (required / optional / untracked) and tunables (`staleAfterHours`, `smallN`, `itemAnalysisMinN`, `questionPairs`, `studyFilter`). Update by hand when ModuleMenuConfig changes in Unity. |
+| `src/config/modules.json` | Scene lists per module (required / optional / untracked, `optionalMin`, M4's `legacy` layout) and tunables (`staleAfterHours` = the activity window, `smallN`, `itemAnalysisMinN`, `questionPairs`, `studyFilter`). Update by hand when ModuleMenuConfig changes in Unity. See [Counting rules](#counting-rules). |
 | `src/data/` | Data sources (`firebase`, `fixture`) and the React provider that normalizes each snapshot; `useData()` also reports the live connection and error kind. |
 | `src/export/` | Chart and table downloads: `snapshot.ts` (chart DOM → standalone SVG → 2× PNG, in the browser), `tableCsv.ts`, the Export all registry. File names and captions are pure helpers in `src/model/exportMeta.ts`. |
 | `src/flags/` | Study / dev-trial flags: `FlagsProvider` (live flags, writes through `src/data/flags.ts`), `FlagControl` (badge + Change label dialog), `FlagHistory`. |
@@ -168,20 +168,81 @@ in effect), `flaggedBy` and `flaggedAtUtc`.
 
 ### Status overrides
 
-Sometimes the headset data is right but the study protocol differs, so a participant who did everything asked is
-recorded as "quit early". On a session page a reader can **Set status**: the overall session status (completed /
-quit early / in progress), with an optional note; "Mark completed" picks completed. Only the overall status can be set:
-module data (states, completion, scenes, scores) always stays exactly as recorded.
+Sometimes the headset data is right but the study protocol differs in a way the [counting rules](#counting-rules) don't
+cover (they already count the old M4 layout, where Social was cut short on purpose, as complete). On a session page a
+reader can **Set status**: the overall session status (completed / quit early / in progress), with an optional note;
+"Mark completed" picks completed. Only the overall status can be set: module data (states, completion, scenes, scores)
+always stays exactly as computed from the recorded data.
 
 The override lives in `dashboardStatus/<runId>` = `{ status, by, atMs, note? }`; **Clear override** writes
 `{ cleared: true, by, atMs }` (never a delete); every change adds a write-once entry under
 `dashboardStatusHistory/<runId>`, shown as a line under the session header. `src/model/statusOverride.ts`
 (`effectiveStatus`, `applyStatusOverrides`) applies it in `getAnalysis` before the study split and the filters, so the
 KPIs, the status filter, V3, the Sessions table status column and `sessions.csv` count the status set by hand; module
-numbers (funnel, completion, V6, V15, V20, module tables and CSVs) always use the recorded states. The recorded status
+numbers (funnel, completion, V6, V15, V20, module tables and CSVs) always use the computed states. The computed status
 stays on `session.override`; a pen marker (tooltip "Set by X on date; recorded as Y") shows on the session's status
 badge and in the Sessions table status cell, and the Overview's Data checks lists them ("Overridden statuses: N").
 `sessions.csv` gains `statusOriginal`, `statusOverride`, `statusSetBy`, `statusSetAtUtc`. Like Change label, Set status stays hidden while signed out and until the rules are published.
+
+## Counting rules
+
+`src/model/normalize.ts`, `aggregate.ts` and `statusOverride.ts` count every session the same way everywhere (KPIs,
+filters, charts, tables, CSVs). The tunables are in `src/config/modules.json`.
+
+**Module complete** (first match wins; a status override never changes it):
+
+| # | Condition | Complete |
+|---|---|---|
+| 1 | no scene visit in the module | no (`not_started`) |
+| 2 | the headset set `runs/<id>/modulesCompleted/<M>` | yes (headset) |
+| 3 | every required scene (`scenes − optional − untracked`) has a completed visit AND ≥ `optionalMin` optional scenes completed (default 1; **M1: 0**, so the trades count for time but aren't needed) | yes (computed) |
+| 4 | M4, old layout: SocialIssues OR EthicalIssues completed AND ≥ 1 answer with `phase: "post"` in M4 | yes (computed) |
+| 5 | otherwise | no |
+
+**M4 layout and branch.** M4 is `M4 - PreQuestions → SocialIssues OR EthicalIssues → M4 - PostQuestions` (the new
+layout: Pre, one branch and Post all completed). Runs from before the split went Social → Ethical, with Social cut
+short and the post-test in Ethical (the old layout, rule 4). `m4Version` = the run row's `m4Version` if the headset
+sends it, else `new` when any M4 visit is in a question scene (the `legacy.detectAbsent` list), else `old`.
+`m4Branch` = `answers/m4_branch.choice` (social / ethical) if recorded, else the branch scene(s) completed: one →
+`social` / `ethical`, both → `both`, none → `none` (old runs usually show `ethical`). Shown as Branch in the Sessions
+table and the M4 per-session table, as "Which M4 branch did people pick?" on the M4 page, on the session page, and as
+`m4Version` / `m4Branch` in `sessions.csv` and the M4 rows of `module_visits.csv`.
+
+**Session status** (first match wins):
+
+| # | Condition | Status |
+|---|---|---|
+| 1 | a status override with a status | that status |
+| 2 | every module M0–M4 complete (rules above) | completed |
+| 3 | the run has no recorded end (`endReason` / `endedAtMs`) AND last activity ≤ `staleAfterHours` ago (0.5 h = **30 min**) | in progress |
+| 4 | the headset's run `status` is `in_progress` | stale |
+| 5 | otherwise | quit early |
+
+Last activity = the newest of the run's `lastHeartbeatAtMs`, `lastActivityAtMs` and its scene rows' activity. A
+session without a run row stays `unknown`. The headset's own status is kept as "recorded" (`recordedStatus` in
+`sessions.csv`, "Recorded by headset" on the session page, the status badge's tooltip); when it says completed but
+rule 2 fails, or quit early but rule 2 passes, the run gets `W_STATUS_MISMATCH`, listed under Data checks.
+
+**Module state** (first match wins):
+
+| State | Condition |
+|---|---|
+| not started | no visit in the module |
+| completed | complete (above) |
+| in progress | a visit is in progress AND the session is in progress |
+| quit here (`left`) | not complete and the session's last visit (last study-module visit, by seq) is in this module |
+| moved on (`moved_on`) | not complete, but the session went on to another module after this module's last visit |
+
+A session quits in at most one module. "Where people stop" (V20 drop-off, the module page's Quit here count) counts
+only `left`; a module someone moved on from is shown with its own chip (→) and counted as Moved on.
+
+**Scores and learning gain.** Per question per session, the answer from the lowest-seq visit counts, with its
+`correct` (the first answer inside that visit). Per module, the **paired set** P = sessions with ≥ 1 graded pre answer
+AND ≥ 1 graded post answer there; mean pre, mean post, the improvement (post − pre) and the learning gain use only P,
+and each shows n = |P|. Gain g = (post − pre) / (100 − pre) per session, then averaged; sessions with pre = 100 % have
+no gain and are left out of g only, shown as "k left out (100 % pre)". There is no gain across modules: the
+Overview's key figures show mean pre and mean post over paired module visits (one n), and the per-module gains are on
+V4 (with n) and the module pages.
 
 Per-question pre→post pairs (V10): in M1–M3, pre #N ↔ post #N, whatever the topic after the number in the id (the
 questions are parallel by design). Explicit `questionPairs` entries in `modules.json` win over the numbers: M4's three
@@ -205,3 +266,5 @@ vs post % (V4, V14) use every graded pre/post question.
 | `W_UNKNOWN_SCENE` | scene not in its module's list in `modules.json` (shown at the end of the module) |
 | `W_ORPHAN_ROW` | scene rows whose run has no `runs/<runId>` row (shown as status `unknown`) |
 | `W_UNPAIRED_QUESTION` | a pre/post question with no partner |
+| `W_STATUS_MISMATCH` | the headset says completed but not every module M0–M4 is, or says quit early but every module is (see [Counting rules](#counting-rules)) |
+| `W_MISSING_ROW` | a `runs/<id>/scenes` entry with no row at its `path`, or a gap in the scene `seq` numbers (untracked scenes never write a row and are skipped); Data checks lists the count per session, `missingRows` in `sessions.csv` |
