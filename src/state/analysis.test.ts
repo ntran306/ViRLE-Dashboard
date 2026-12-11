@@ -12,12 +12,13 @@ const U10 = '20261122T150000Z_c010';
 const filters = (over: Partial<ViewFilters> = {}): ViewFilters => ({ env: 'all', dev: true, ...over });
 
 describe('getAnalysis with status overrides', () => {
-  const overrides = new Map<string, StatusOverride>([[U10, { status: 'completed', modules: { M3: 'completed' }, by: 'a@x.org', atMs: 1 }]]);
+  const overrides = new Map<string, StatusOverride>([[U10, { status: 'completed', by: 'a@x.org', atMs: 1 }]]);
 
   it('every view sees the effective status; the computed one stays on the session', () => {
     const a = getAnalysis(dataset, filters(), config, undefined, overrides);
     expect(a.byRunId(U10)?.status).toBe('completed');
     expect(a.byRunId(U10)?.override?.statusOriginal).toBe('quit_early');
+    expect(a.byRunId(U10)?.modules).toBe(dataset.sessions.find((s) => s.runId === U10)?.modules);
     expect(a.allSessions.find((s) => s.runId === U10)?.status).toBe('completed');
     expect(a.all().overview.completed).toBe(getAnalysis(dataset, filters(), config).all().overview.completed + 1);
     expect(getAnalysis(dataset, filters({ status: ['completed'] }), config, undefined, overrides).sessions.map((s) => s.runId)).toContain(U10);

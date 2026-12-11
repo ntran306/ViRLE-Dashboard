@@ -2,8 +2,7 @@
 // Pure: no React, no Firebase. Every function takes sessions that are already filtered (§4.3).
 import { dist, isoWeek, localDay, sessionAnswers, type Dist, type QuestionSummary } from './aggregate.ts';
 import { defaultConfig, moduleDef, requiredScenes, trackedScenes } from './config.ts';
-import { moduleReached } from './statusOverride.ts';
-import type { ModuleId, ModulesConfig, ModuleState, OverrideMark, Phase, Session, SessionStatus } from './types.ts';
+import type { ModuleId, ModulesConfig, ModuleState, Phase, Session, SessionStatus } from './types.ts';
 import { STUDY_MODULES } from './types.ts';
 
 const DAY_MS = 86_400_000;
@@ -82,7 +81,7 @@ export function sessionsPerDayByStatus(sessions: readonly Session[]): DayStatusR
     let m = days.get(d);
     if (!m) days.set(d, (m = new Map()));
     m.set(s.status, (m.get(s.status) ?? 0) + 1);
-    if (s.override?.statusOriginal !== undefined) byHand.set(`${d}|${s.status}`, (byHand.get(`${d}|${s.status}`) ?? 0) + 1);
+    if (s.override) byHand.set(`${d}|${s.status}`, (byHand.get(`${d}|${s.status}`) ?? 0) + 1);
   }
   const out: DayStatusRow[] = [];
   for (const day of [...days.keys()].sort()) {
@@ -143,8 +142,6 @@ export function pairedModuleMeans(sessions: readonly Session[]): PairedModuleRow
 export interface MatrixCell {
   runId: string; participantId: string; startedMs: number; module: ModuleId; state: ModuleState;
   activeMin: number | null; prePct: number | null; postPct: number | null;
-  /** Set when the state was set by hand (status override); `stateOriginal` is what the data says. */
-  override?: OverrideMark & { stateOriginal: ModuleState };
 }
 
 /** One cell per (session, study module), sessions newest first. */
@@ -158,7 +155,6 @@ export function sessionMatrix(sessions: readonly Session[]): MatrixCell[] {
         state: mv?.state ?? 'not_started',
         activeMin: mv ? mv.activeSec / 60 : null,
         prePct: mv?.pre?.pct ?? null, postPct: mv?.post?.pct ?? null,
-        ...(mv?.override ? { override: { by: mv.override.by, atMs: mv.override.atMs, ...(mv.override.note ? { note: mv.override.note } : {}), stateOriginal: mv.override.stateOriginal } } : {}),
       };
     }));
 }
@@ -289,20 +285,15 @@ const fmtNum = (x: number): string => (Number.isInteger(x) ? String(x) : x.toFix
 export interface SceneFunnelRow {
   label: string;               // scene name, or "any trade" for M1's merged optional scenes
   scenes: string[];            // the config scenes behind the row
-  completedSessions: number;   // sessions with ≥ 1 completed visit to any of `scenes`, or the module set completed by hand
+  completedSessions: number;   // sessions with ≥ 1 completed visit to any of `scenes`
   started: number;             // sessions that started the module
-  byHand: number;              // of completedSessions, counted only because the module was set completed by hand
 }
 
-/**
- * Required scenes in config order; optional scenes merged into one "any trade" row where the first optional one sits.
- * A module set completed by hand (status override, e.g. M4 cut short on purpose) counts as having passed every row;
- * one set to "not started" is left out.
- */
+/** Required scenes in config order; optional scenes merged into one "any trade" row where the first optional one sits. */
 export function sceneFunnel(sessions: readonly Session[], module: ModuleId, config: ModulesConfig): SceneFunnelRow[] {
   const def = moduleDef(config, module);
   if (!def) return [];
-  const mvs = sessions.flatMap((s) => { const mv = s.modules[module]; return moduleReached(mv) ? [mv] : []; });
+  const mvs = sessions.flatMap((s) => (s.modules[module] ? [s.modules[module]] : []));
   const required = requiredScenes(def);
   const groups: { label: string; scenes: string[] }[] = [];
   let optionalAdded = false;
@@ -313,11 +304,11 @@ export function sceneFunnel(sessions: readonly Session[], module: ModuleId, conf
       optionalAdded = true;
     }
   }
-  return groups.map((g) => {
-    const done = mvs.filter((mv) => mv.scenes.some((v) => g.scenes.includes(v.scene) && v.status === 'completed'));
-    const byHand = mvs.filter((mv) => mv.override && mv.state === 'completed' && !done.includes(mv)).length;
-    return { ...g, started: mvs.length, completedSessions: done.length + byHand, byHand };
-  });
+  return groups.map((g) => ({
+    ...g,
+    started: mvs.length,
+    completedSessions: mvs.filter((mv) => mv?.scenes.some((v) => g.scenes.includes(v.scene) && v.status === 'completed')).length,
+  }));
 }
 
 // ---- V16 time per scene ------------------------------------------------------------------------------------------

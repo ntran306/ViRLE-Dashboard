@@ -10,9 +10,8 @@ import { bandPadding, Plot, plot, TIP } from '../charts/plot.ts';
 import { useData } from '../data/useData.ts';
 import { fmtBytes, fmtDateTime, fmtSecAsMin } from '../lib/format.ts';
 import type { DataWarning, Session } from '../model/index.ts';
-import { overriddenSessions, stateWord, statusWord } from '../model/statusOverride.ts';
+import { overriddenSessions, statusWord } from '../model/statusOverride.ts';
 import { decisionLabel, reasonsText } from '../model/studyFilter.ts';
-import { STUDY_MODULES } from '../model/index.ts';
 import { useAnalysis } from '../state/AnalysisContext.ts';
 import { useLinkTo, useParam } from '../state/url.ts';
 import { ChartCard, Swatch } from './ChartCard.tsx';
@@ -131,10 +130,6 @@ function ChecksBody() {
     sCols[0], sCols[1],
     { key: 'status', label: 'Status in effect', value: (s) => s.status, render: (s) => <StatusBadge status={s.status} override={s.override} /> },
     { key: 'recorded', label: 'Recorded as', value: (s) => statusWord(s.override?.statusOriginal ?? s.status) },
-    {
-      key: 'modules', label: 'Modules set by hand',
-      value: (s) => STUDY_MODULES.flatMap((m) => { const mv = s.modules[m]; return mv?.override ? [`${m} ${stateWord(mv.state)} (recorded ${stateWord(mv.override.stateOriginal)})`] : []; }).join(', '),
-    },
     { key: 'by', label: 'Set by', value: (s) => s.override?.by ?? '' },
     { key: 'at', label: 'On', value: (s) => s.override?.atMs, render: (s) => fmtDateTime(s.override?.atMs) },
     { key: 'note', label: 'Note', value: (s) => s.override?.note ?? '' },
@@ -181,7 +176,7 @@ function ChecksBody() {
         <h3 className={ui.subTitle}>Stale sessions (in progress, no activity for {a.config.staleAfterHours} h)</h3>
         <DataTable columns={sCols} rows={stale} rowKey={(s) => s.runId} rowClassName={devRow} caption="Stale sessions" download={{ id: 'stale', title: 'Stale sessions' }} empty="No stale sessions in the data." />
         <h3 className={ui.subTitle}>Overridden statuses: {overridden.length}</h3>
-        <p className={ui.note}>Sessions whose status or module states were set by hand (Set status on the session page). Every count and export uses the value set by hand; the CSVs keep the recorded one too.</p>
+        <p className={ui.note}>Sessions whose overall status was set by hand (Set status on the session page). Every count and export uses the status set by hand; the CSVs keep the recorded one too. Module data is never set by hand.</p>
         <DataTable columns={oCols} rows={overridden} rowKey={(s) => s.runId} rowClassName={devRow} caption="Overridden statuses" download={{ id: 'overridden-statuses', title: 'Overridden statuses' }} empty="No status was set by hand." />
         <h3 className={ui.subTitle}>Orphan sessions (scene rows without a run row)</h3>
         <DataTable columns={sCols} rows={orphans} rowKey={(s) => s.runId} rowClassName={devRow} caption="Orphan sessions" download={{ id: 'orphans', title: 'Orphan sessions' }} empty="No orphan sessions in the data." />

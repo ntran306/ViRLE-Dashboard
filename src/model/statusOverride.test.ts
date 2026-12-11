@@ -6,7 +6,7 @@ import { csvRows } from './csv.ts';
 import { applyFilters } from './filters.ts';
 import { normalize } from './normalize.ts';
 import {
-  applyOverride, applyStatusOverrides, effectiveModuleState, effectiveStatus, isActiveOverride, overrideHistoryText, overrideTip,
+  applyOverride, applyStatusOverrides, effectiveStatus, isActiveOverride, overrideHistoryText, overrideTip,
   parseStatusOverride, type StatusOverride,
 } from './statusOverride.ts';
 import { applySubset } from './subset.ts';
@@ -25,9 +25,9 @@ const AT = Date.UTC(2026, 11, 10, 9, 30);
 const o = (over: Partial<StatusOverride> = {}): StatusOverride => ({ by: 'jane@x.org', atMs: AT, ...over });
 
 describe('parseStatusOverride', () => {
-  it('accepts a status, modules, both, and a clear', () => {
+  it('accepts a status (with a note) and a clear', () => {
     expect(parseStatusOverride({ status: 'completed', by: 'a', atMs: 1 })).toEqual({ status: 'completed', by: 'a', atMs: 1 });
-    expect(parseStatusOverride({ modules: { M4: 'completed' }, by: 'a', atMs: 1, note: 'n' })).toEqual({ modules: { M4: 'completed' }, by: 'a', atMs: 1, note: 'n' });
+    expect(parseStatusOverride({ status: 'quit_early', by: 'a', atMs: 1, note: 'n' })).toEqual({ status: 'quit_early', by: 'a', atMs: 1, note: 'n' });
     expect(parseStatusOverride({ cleared: true, by: 'a', atMs: 1 })).toEqual({ cleared: true, by: 'a', atMs: 1 });
   });
   it.each([
@@ -35,66 +35,51 @@ describe('parseStatusOverride', () => {
     { status: 'completed', atMs: 1 },
     { status: 'completed', by: 'a' },
     { status: 'stale', by: 'a', atMs: 1 },
-    { modules: { M5: 'completed' }, by: 'a', atMs: 1 },
-    { modules: { M4: 'quit_early' }, by: 'a', atMs: 1 },
-    { modules: 'completed', by: 'a', atMs: 1 },
     { by: 'a', atMs: 1 },
-    { modules: {}, by: 'a', atMs: 1 },
     { cleared: true, status: 'completed', by: 'a', atMs: 1 },
+    // Module overrides are not allowed (the rules deny them): such a record is ignored whole.
+    { modules: { M4: 'completed' }, by: 'a', atMs: 1 },
+    { status: 'completed', modules: { M4: 'completed' }, by: 'a', atMs: 1 },
+    { cleared: true, modules: { M4: 'completed' }, by: 'a', atMs: 1 },
+    { status: 'completed', modules: {}, by: 'a', atMs: 1 },
   ])('rejects %j', (v) => {
     expect(parseStatusOverride(v)).toBeNull();
   });
 });
 
-describe('effectiveStatus / effectiveModuleState', () => {
+describe('effectiveStatus', () => {
   it('| override | result | table', () => {
     expect(effectiveStatus(U10)).toBe('quit_early');
     expect(effectiveStatus(U10, null)).toBe('quit_early');
-    expect(effectiveStatus(U10, o({ modules: { M3: 'completed' } }))).toBe('quit_early');
     expect(effectiveStatus(U10, o({ status: 'completed' }))).toBe('completed');
     expect(effectiveStatus(U10, o({ cleared: true }))).toBe('quit_early');
+    // The override wins over any computed status, stale included.
     expect(effectiveStatus({ status: 'stale' }, o({ status: 'in_progress' }))).toBe('in_progress');
-  });
-  it('module: unreached stays not_started; reached takes the override', () => {
-    expect(effectiveModuleState(U10, 'M3')).toBe('left');
-    expect(effectiveModuleState(U10, 'M3', o({ modules: { M3: 'completed' } }))).toBe('completed');
-    expect(effectiveModuleState(U10, 'M3', o({ status: 'completed' }))).toBe('left');
-    expect(effectiveModuleState(U10, 'M4', o({ modules: { M4: 'completed' } }))).toBe('not_started');
-    expect(effectiveModuleState(U10, 'M3', o({ cleared: true }))).toBe('left');
+    expect(effectiveStatus({ status: 'stale' }, o({ status: 'completed' }))).toBe('completed');
   });
   it('isActiveOverride', () => {
     expect(isActiveOverride(undefined)).toBe(false);
     expect(isActiveOverride(o({ cleared: true }))).toBe(false);
-    expect(isActiveOverride(o({ modules: {} }))).toBe(false);
+    expect(isActiveOverride(o())).toBe(false);
     expect(isActiveOverride(o({ status: 'completed' }))).toBe(true);
   });
 });
 
 describe('applyOverride', () => {
-  it('replaces status and module state, keeps the computed values, never mutates', () => {
-    const e = applyOverride(U10, o({ status: 'completed', modules: { M3: 'completed' }, note: 'cut short' }));
+  it('replaces the status only, keeps the computed one, never mutates, leaves modules alone', () => {
+    const e = applyOverride(U10, o({ status: 'completed', note: 'did everything asked' }));
     expect(e).not.toBe(U10);
     expect(e.status).toBe('completed');
-    expect(e.override).toEqual({ by: 'jane@x.org', atMs: AT, note: 'cut short', statusOriginal: 'quit_early' });
-    expect(e.modules.M3).toMatchObject({ state: 'completed', completed: true, completedSource: 'override' });
-    expect(e.modules.M3?.override).toMatchObject({ stateOriginal: 'left', completedSourceOriginal: null, by: 'jane@x.org' });
+    expect(e.override).toEqual({ by: 'jane@x.org', atMs: AT, note: 'did everything asked', statusOriginal: 'quit_early' });
     expect(U10.status).toBe('quit_early');
-    expect(U10.modules.M3?.state).toBe('left');
     expect(U10.override).toBeUndefined();
-    // Everything else is the same data.
+    // Module data is the very same objects.
+    expect(e.modules).toBe(U10.modules);
     expect(e.sceneVisits).toBe(U10.sceneVisits);
-    expect(e.modules.M3?.scenes).toBe(U10.modules.M3?.scenes);
   });
-  it('a module-only override keeps the status and has no statusOriginal', () => {
-    const e = applyOverride(U2, o({ modules: { M2: 'completed' } }));
-    expect(e.status).toBe('quit_early');
-    expect(e.override).toEqual({ by: 'jane@x.org', atMs: AT });
-    expect(e.modules.M1).toBe(U2.modules.M1);
-  });
-  it('returns the same object for none, a clear, or only unreached modules', () => {
+  it('returns the same object for none or a clear', () => {
     expect(applyOverride(U10, undefined)).toBe(U10);
     expect(applyOverride(U10, o({ cleared: true }))).toBe(U10);
-    expect(applyOverride(U10, o({ modules: { M4: 'completed' } }))).toBe(U10);
   });
   it('applyStatusOverrides keeps the array when nothing applies', () => {
     expect(applyStatusOverrides(cases, undefined)).toBe(cases);
@@ -106,69 +91,54 @@ describe('applyOverride', () => {
   });
   it('texts', () => {
     expect(overrideTip({ by: 'jane@x.org', atMs: 1 }, 'quit early', () => 'D')).toBe('Set by jane@x.org on D; recorded as quit early');
-    expect(overrideTip({ by: 'j', atMs: 1, note: 'n' }, 'left', () => 'D')).toBe('Set by j on D; recorded as left\n“n”');
-    expect(overrideHistoryText(o({ status: 'completed', modules: { M4: 'completed', M0: 'left' } }), () => 'D'))
-      .toBe('Set status completed, M0 quit early, M4 completed by jane@x.org on D');
+    expect(overrideTip({ by: 'j', atMs: 1, note: 'n' }, 'quit early', () => 'D')).toBe('Set by j on D; recorded as quit early\n“n”');
+    expect(overrideHistoryText(o({ status: 'completed' }), () => 'D')).toBe('Set status completed by jane@x.org on D');
     expect(overrideHistoryText(o({ cleared: true }), () => 'D')).toBe('Cleared the status override by jane@x.org on D');
   });
 });
 
-describe('overrides replace the computed values everywhere numbers are counted', () => {
+describe('overrides replace the overall status everywhere it is counted; module numbers stay as recorded', () => {
   const overrides = new Map([
-    [U10.runId, o({ status: 'completed', modules: { M3: 'completed' } })],
-    [U2.runId, o({ modules: { M2: 'not_started' } })],
+    [U10.runId, o({ status: 'completed' })],
+    [U2.runId, o({ status: 'in_progress' })],
   ]);
   const eff = applyStatusOverrides(cases, overrides);
-  const e10 = eff.find((s) => s.runId === U10.runId)!;
 
-  it('KPI completed, overview counts and the module funnel', () => {
+  it('KPI completed and the overview status counts', () => {
     expect(kpis(eff).completed).toBe(kpis(cases).completed + 1);
     const before = overviewStats(cases), after = overviewStats(eff);
     expect(after.completed).toBe(before.completed + 1);
-    expect(after.quitEarly).toBe(before.quitEarly - 1);
-    const f = (st: typeof before, m: string) => st.funnel.find((x) => x.module === m)!;
-    expect(f(after, 'M3').completed).toBe(f(before, 'M3').completed + 1);
-    expect(f(after, 'M3').started).toBe(f(before, 'M3').started);
-    // M2 set to "not started" by hand: no longer counted as started.
-    expect(f(after, 'M2').started).toBe(f(before, 'M2').started - 1);
+    expect(after.quitEarly).toBe(before.quitEarly - 2);
   });
-  it('the status filter and the session subsets', () => {
+  it('the status filter', () => {
     expect(applyFilters(eff, { env: 'all', status: ['completed'] }).map((s) => s.runId)).toContain(U10.runId);
     expect(applyFilters(eff, { env: 'all', status: ['quit_early'] }).map((s) => s.runId)).not.toContain(U10.runId);
-    expect(applySubset(eff, { module: 'M3', state: 'completed' }).map((s) => s.runId)).toContain(U10.runId);
-    expect(applySubset(eff, { module: 'M2' }).map((s) => s.runId)).not.toContain(U2.runId);
+    expect(applyFilters(eff, { env: 'all', status: ['in_progress'] }).map((s) => s.runId)).toContain(U2.runId);
   });
-  it('module completion %, drop-off ("quit early") and the scene funnel', () => {
-    const before = moduleSummary(cases, 'M3', config), after = moduleSummary(eff, 'M3', config);
-    expect(after.completed).toBe(before.completed + 1);
-    expect(after.dropOff.reduce((t, d) => t + d.n, 0)).toBe(before.dropOff.reduce((t, d) => t + d.n, 0) - 1);
-    const funnel = sceneFunnel(eff, 'M3', config);
-    expect(funnel.every((r) => r.completedSessions >= sceneFunnel(cases, 'M3', config).find((b) => b.label === r.label)!.completedSessions)).toBe(true);
-    expect(funnel.some((r) => r.byHand === 1)).toBe(true);
-    expect(moduleSummary(eff, 'M2', config).started).toBe(moduleSummary(cases, 'M2', config).started - 1);
+  it('module funnel, completion, drop-off, scene funnel, subsets and V6 are unchanged', () => {
+    expect(overviewStats(eff).funnel).toEqual(overviewStats(cases).funnel);
+    for (const m of ['M0', 'M1', 'M2', 'M3', 'M4'] as const) {
+      expect(moduleSummary(eff, m, config)).toEqual(moduleSummary(cases, m, config));
+      expect(sceneFunnel(eff, m, config)).toEqual(sceneFunnel(cases, m, config));
+    }
+    expect(applySubset(eff, { module: 'M3', state: 'left' }).map((s) => s.runId)).toContain(U10.runId);
+    expect(sessionMatrix(eff)).toEqual(sessionMatrix(cases));
   });
-  it('V3 stacks and the V6 matrix carry the override', () => {
+  it('V3 stacks count the statuses set by hand', () => {
     const day = sessionsPerDayByStatus(eff).find((r) => r.status === 'completed' && r.byHand === 1);
     expect(day?.day).toBe('2026-11-22');
-    const cell = sessionMatrix(eff).find((c) => c.runId === U10.runId && c.module === 'M3');
-    expect(cell).toMatchObject({ state: 'completed', override: { stateOriginal: 'left', by: 'jane@x.org' } });
-    expect(sessionMatrix(eff).find((c) => c.runId === U10.runId && c.module === 'M0')?.override).toBeUndefined();
+    expect(sessionsPerDayByStatus(cases).every((r) => r.byHand === 0)).toBe(true);
   });
-  it('CSV: effective values plus the original, the override and who set it', () => {
-    const rows = csvRows(eff);
+  it('CSV: sessions.csv has the status in effect plus the original and who set it; module CSVs are as recorded', () => {
+    const rows = csvRows(eff), base = csvRows(cases);
     const s10 = rows['sessions.csv'].find((r) => r.runId === U10.runId)!;
     expect(s10).toMatchObject({
       status: 'completed', statusOriginal: 'quit_early', statusOverride: 'completed', statusSetBy: 'jane@x.org',
-      statusSetAtUtc: '2026-12-10T09:30:00.000Z', M3_state: 'completed',
+      statusSetAtUtc: '2026-12-10T09:30:00.000Z', M3_state: 'left',
     });
-    const s2 = rows['sessions.csv'].find((r) => r.runId === U2.runId)!;
-    expect(s2).toMatchObject({ status: 'quit_early', statusOriginal: 'quit_early', statusOverride: undefined, statusSetBy: 'jane@x.org', M2_state: 'not_started' });
     const plain = rows['sessions.csv'].find((r) => r.runId === cases[0].runId)!;
     expect(plain).toMatchObject({ statusOriginal: plain.status, statusOverride: undefined, statusSetBy: undefined, statusSetAtUtc: undefined });
-    const m3 = rows['module_visits.csv'].find((r) => r.runId === U10.runId && r.module === 'M3')!;
-    expect(m3).toMatchObject({ state: 'completed', completed: true, completedSource: 'override', stateOriginal: 'left', stateOverride: 'completed' });
-    const m0 = rows['module_visits.csv'].find((r) => r.runId === U2.runId && r.module === 'M0')!;
-    expect(m0).toMatchObject({ stateOriginal: 'completed', stateOverride: undefined });
-    expect(e10.modules.M3?.override?.stateOriginal).toBe('left');
+    expect(rows['module_visits.csv']).toEqual(base['module_visits.csv']);
+    expect(rows['scene_visits.csv']).toEqual(base['scene_visits.csv']);
   });
 });

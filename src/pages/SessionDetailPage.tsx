@@ -15,12 +15,10 @@ import { fmtDateTime, fmtPct, fmtPts, fmtSecAsMin, phaseTag } from '../lib/forma
 import { StatusControl } from '../status/StatusControl.tsx';
 import { StatusHistory } from '../status/StatusHistory.tsx';
 import { MODULE_IDS, moduleDef, type AnswerRec, type MetricRec, type ModuleVisit, type SceneVisit, type TaskRec } from '../model/index.ts';
-import { stateWord } from '../model/statusOverride.ts';
 import { useAnalysis } from '../state/AnalysisContext.ts';
 import { useLinkTo } from '../state/url.ts';
 import styles from './SessionDetailPage.module.css';
 
-const COMPLETED_BY = { headset: 'marked complete by the headset', computed: 'all required scenes done', override: 'set completed by hand' } as const;
 const json = (v: unknown): string => (typeof v === 'string' ? v : JSON.stringify(v));
 const bool = (b: boolean | null): string => (b === null ? '–' : b ? '✓ yes' : '✗ no');
 /** The same yes / no in a table cell, with CircleCheck / CircleX in place of the text glyph. */
@@ -121,9 +119,8 @@ function ModuleSection({ mv }: { mv: ModuleVisit }) {
           <span className={ui.modDot} style={{ background: `var(--mod-${mv.module})` }} />
           <Link to={to(`/modules/${mv.module}`)} className={ui.textLink}>{mv.module}</Link> {def?.subtitle ?? ''}
         </h3>
-        <ModuleChip module={mv.module} state={mv.state} override={mv.override} />
-        {mv.override ? <span className={ui.meta}>(set by hand; recorded as {stateWord(mv.override.stateOriginal)})</span>
-          : mv.completedSource ? <span className={ui.meta}>({COMPLETED_BY[mv.completedSource]})</span> : null}
+        <ModuleChip module={mv.module} state={mv.state} />
+        {mv.completedSource ? <span className={ui.meta}>({mv.completedSource === 'headset' ? 'marked complete by the headset' : 'all required scenes done'})</span> : null}
       </header>
       <div className={styles.moduleFacts}>
         <span>Active <strong>{fmtSecAsMin(mv.activeSec)}</strong></span>

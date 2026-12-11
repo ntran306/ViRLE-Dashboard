@@ -1,5 +1,4 @@
 // Overview charts: V1 KPI strip, V2 module funnel, V3 sessions per day, V4 pre → post by module, V6 session matrix.
-import { PenLine } from 'lucide-react';
 import { useCallback, useMemo, useRef } from 'react';
 import { Link } from 'react-router';
 import { ChartCard, Swatch } from '../components/ChartCard.tsx';
@@ -26,7 +25,6 @@ import {
   DAY_STATUS_ORDER, kpis as kpisOf, pairedModuleMeans, sessionMatrix, sessionsPerDayByStatus, weeklyKpis, type DayStatusRow, type Kpis,
   type MatrixCell, type PairedModuleRow,
 } from '../model/visuals.ts';
-import { overrideTip, stateWord } from '../model/statusOverride.ts';
 import { useFilters, useGo, useLinkTo } from '../state/url.ts';
 import { bandPadding, fifty, PCT_DOMAIN, pctFormat, pctTicks, Plot, plot, SMALL_N, TIP } from './plot.ts';
 import styles from './charts.module.css';
@@ -345,13 +343,11 @@ export function SessionMatrix({ sessions, subtitle }: { sessions: readonly Sessi
               {r.cells.map((c) => {
                 const st = STATE_STYLE[c.state];
                 const text = `${c.participantId} · ${c.module}: ${st.label}`
-                  + (c.override ? `\n${overrideTip(c.override, stateWord(c.override.stateOriginal), fmtDateTime)}` : '')
                   + (c.activeMin !== null ? `\nactive ${fmtMin(c.activeMin)}` : '')
                   + (c.prePct !== null || c.postPct !== null ? `\npre ${fmtPct(c.prePct)} → post ${fmtPct(c.postPct)}` : '');
                 return (
-                  <span key={c.module} role="cell" tabIndex={0} aria-label={text} data-cell={`${r.runId}|${c.module}`} className={`${styles.cell} ${st.cls}${c.override ? ` ${styles.cellMarked}` : ''}`} {...bind(text)}>
+                  <span key={c.module} role="cell" tabIndex={0} aria-label={text} data-cell={`${r.runId}|${c.module}`} className={`${styles.cell} ${st.cls}`} {...bind(text)}>
                     <span aria-hidden="true">{st.icon}</span>
-                    {c.override ? <PenLine size={12} strokeWidth={2.25} aria-hidden="true" /> : null}
                   </span>
                 );
               })}

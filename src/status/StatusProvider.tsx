@@ -24,7 +24,7 @@ function fixtureRecord(input: StatusInput): StatusOverride {
   const note = input.note?.trim().slice(0, 200);
   const tail = { by: FIXTURE_AUTHOR, atMs: Date.now(), ...(note ? { note } : {}) };
   if (input.cleared) return { cleared: true, ...tail };
-  return { ...(input.status ? { status: input.status } : {}), ...(input.modules ? { modules: input.modules } : {}), ...tail };
+  return { status: input.status, ...tail };
 }
 
 export function StatusProvider({ children }: { children: ReactNode }) {

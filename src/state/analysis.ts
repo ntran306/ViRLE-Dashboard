@@ -2,7 +2,7 @@
 // aggregates the previous page already computed (§8 M3: route change to a session ≤ 200 ms).
 // Population first: study data only unless `dev` (show dev trials); then the model's global filters.
 // Status overrides (dashboardStatus/) are applied before anything else, so every count, filter, chart, table and CSV
-// sees the effective status and module states; the computed ones stay on `session.override` / `module.override`.
+// sees the effective overall status; the computed one stays on `session.override`. Module data is never overridden.
 import { aggregateAll, applyFilters, defaultConfig, type AllAggregates, type Dataset, type ModulesConfig, type Session } from '../model/index.ts';
 import { applyStatusOverrides, type StatusOverride } from '../model/statusOverride.ts';
 import { classifySessions, type DevTrialFlag, type StudyDecision } from '../model/studyFilter.ts';

@@ -6,11 +6,7 @@
 // "Clear" writes { cleared: true, by, atMs } (never a delete). No set / remove / transactions / onDisconnect.
 // src/data/readOnly.test.ts enforces all of this, and the database rules (database.rules.json) refuse anything else.
 import { onValue, push, ref, serverTimestamp, update, type Database } from 'firebase/database';
-import {
-  OVERRIDE_MODULE_STATES, OVERRIDE_STATUSES, parseStatusOverride, type OverrideModule, type OverrideModuleState,
-  type OverrideStatus, type StatusOverride,
-} from '../model/statusOverride.ts';
-import { STUDY_MODULES } from '../model/types.ts';
+import { OVERRIDE_STATUSES, parseStatusOverride, type OverrideStatus, type StatusOverride } from '../model/statusOverride.ts';
 
 export const STATUS_PATH = 'dashboardStatus';
 export const STATUS_HISTORY_PATH = 'dashboardStatusHistory';
@@ -18,32 +14,25 @@ export const STATUS_HISTORY_PATH = 'dashboardStatusHistory';
 /** RTDB keys can't contain . # $ [ ] or /; run ids never do, but a bad id must never become a different path. */
 const SAFE_KEY = /^[A-Za-z0-9_-]{1,128}$/;
 
-/** What the dialog asks for: a status and / or module states, or a clear. */
+/** What the dialog asks for: the overall session status, or a clear. Module states are never overridden. */
 export type StatusInput =
-  | { status?: OverrideStatus; modules?: Partial<Record<OverrideModule, OverrideModuleState>>; note?: string; cleared?: false }
+  | { status: OverrideStatus; note?: string; cleared?: false }
   | { cleared: true; note?: string };
 
 /**
  * The record written for `input` by `email`; atMs is the server's clock (the rules require `atMs == now`). Throws on
- * anything the rules would refuse, so a bad input never reaches the server.
+ * anything the rules would refuse (including any `modules` key), so a bad input never reaches the server.
  */
 export function statusValue(input: StatusInput, email: string): Record<string, unknown> {
+  if ('modules' in input) throw new Error('Module states cannot be overridden; set the overall status only.');
   const note = input.note?.trim();
   if (note && note.length > 200) throw new Error('The note is longer than 200 characters.');
   const tail = { by: email, atMs: serverTimestamp(), ...(note ? { note } : {}) };
   if (input.cleared) return { cleared: true, ...tail };
-  const status = input.status;
-  if (status !== undefined && !OVERRIDE_STATUSES.includes(status)) throw new Error(`Not a session status: ${String(status)}`);
-  const modules: Record<string, OverrideModuleState> = {};
-  for (const [m, st] of Object.entries(input.modules ?? {})) {
-    if (st === undefined) continue;
-    if (!(STUDY_MODULES as readonly string[]).includes(m)) throw new Error(`Not a study module: ${m}`);
-    if (!OVERRIDE_MODULE_STATES.includes(st)) throw new Error(`Not a module state: ${String(st)}`);
-    modules[m] = st;
-  }
-  const hasModules = Object.keys(modules).length > 0;
-  if (status === undefined && !hasModules) throw new Error('Pick a status or at least one module state.');
-  return { ...(status !== undefined ? { status } : {}), ...(hasModules ? { modules } : {}), ...tail };
+  const status = input.status as unknown;
+  if (status === undefined) throw new Error('Pick a status.');
+  if (!(OVERRIDE_STATUSES as readonly unknown[]).includes(status)) throw new Error(`Not a session status: ${String(status)}`);
+  return { status, ...tail };
 }
 
 /** The two paths of one override write, override first. Throws on an unsafe key. */

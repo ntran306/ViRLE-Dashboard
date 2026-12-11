@@ -37,7 +37,7 @@ export function SessionsPage() {
     { key: 'status', label: 'Status', value: (s) => s.status, render: (s) => <StatusBadge status={s.status} endReason={s.endReason} override={s.override} /> },
     ...STUDY_MODULES.map((m): Column<Session> => ({
       key: m, label: m, value: (s) => STATE_RANK[s.modules[m]?.state ?? 'not_started'],
-      render: (s) => <ModuleChip module={m} state={s.modules[m]?.state ?? 'not_started'} override={s.modules[m]?.override} iconOnly />,
+      render: (s) => <ModuleChip module={m} state={s.modules[m]?.state ?? 'not_started'} iconOnly />,
     })),
     { key: 'visits', label: 'Scene visits', value: (s) => s.sceneVisits.length, num: true },
     { key: 'replays', label: 'Replays', value: replays, num: true },

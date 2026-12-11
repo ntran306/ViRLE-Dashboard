@@ -16,7 +16,8 @@ const sdk = vi.hoisted(() => {
         r1: { status: 'completed', by: 'a@x.org', atMs: 5 },
         r2: { cleared: true, by: 'a@x.org', atMs: 6 },
         bad: { status: 'stale', by: 'a@x.org', atMs: 5 },
-        bad2: { modules: { M9: 'completed' }, by: 'a@x.org', atMs: 5 },
+        bad2: { modules: { M4: 'completed' }, by: 'a@x.org', atMs: 5 },
+        bad3: { status: 'completed', modules: { M4: 'completed' }, by: 'a@x.org', atMs: 5 },
       }) });
       return () => {};
     }),
@@ -42,16 +43,11 @@ function written(): [string, Record<string, unknown>][] {
 
 describe('writeStatus', () => {
   it('writes the override and one history entry in a single root update, nothing else', async () => {
-    await writeStatus(db, RUN, { status: 'completed', modules: { M4: 'completed' }, note: '  M4 cut short  ' }, 'jane@example.com');
+    await writeStatus(db, RUN, { status: 'completed', note: '  Finished; headset closed early  ' }, 'jane@example.com');
     expect(sdk.push).toHaveBeenCalledTimes(1);
     expect(sdk.push.mock.calls[0]).toHaveLength(1); // key generation only, no value
-    const record = { status: 'completed', modules: { M4: 'completed' }, by: 'jane@example.com', atMs: sdk.TS, note: 'M4 cut short' };
+    const record = { status: 'completed', by: 'jane@example.com', atMs: sdk.TS, note: 'Finished; headset closed early' };
     expect(written()).toEqual([[`dashboardStatus/${RUN}`, record], [`dashboardStatusHistory/${RUN}/-Onew000000000001`, record]]);
-  });
-
-  it('a module-only override has no status; undefined module entries are dropped', async () => {
-    await writeStatus(db, RUN, { modules: { M4: 'completed', M3: undefined } }, 'a@x.org');
-    expect(written()[0][1]).toEqual({ modules: { M4: 'completed' }, by: 'a@x.org', atMs: sdk.TS });
   });
 
   it('clear writes { cleared: true } (never a delete) and drops an empty note', async () => {
@@ -69,10 +65,11 @@ describe('writeStatus', () => {
 
   it.each<[string, unknown]>([
     ['nothing to set', {}],
-    ['empty modules', { modules: {} }],
     ['a bad status', { status: 'stale' }],
-    ['a bad module key', { modules: { M5: 'completed' } }],
-    ['a bad module state', { modules: { M4: 'quit_early' } }],
+    ['modules only (module states are never overridden)', { modules: { M4: 'completed' } }],
+    ['a status with modules', { status: 'completed', modules: { M4: 'completed' } }],
+    ['empty modules with a status', { status: 'completed', modules: {} }],
+    ['a clear with modules', { cleared: true, modules: { M4: 'completed' } }],
     ['a note over 200 characters', { status: 'completed', note: 'x'.repeat(201) }],
   ])('refuses %s before touching the SDK', async (_, input) => {
     await expect(writeStatus(db, RUN, input as never, 'a@x.org')).rejects.toThrow();
@@ -97,7 +94,7 @@ describe('paths and parsing', () => {
     expect(statusPaths(RUN, '-Ox_1')).toEqual([`dashboardStatus/${RUN}`, `dashboardStatusHistory/${RUN}/-Ox_1`]);
     expect(() => statusPaths(RUN, 'a/b')).toThrow();
   });
-  it('subscribeStatuses listens on dashboardStatus, keeps clears and skips malformed records', () => {
+  it('subscribeStatuses listens on dashboardStatus, keeps clears and skips malformed and module records', () => {
     const seen: Map<string, unknown>[] = [];
     subscribeStatuses(db, (o) => seen.push(o), () => {});
     expect(sdk.ref).toHaveBeenCalledWith(db, 'dashboardStatus');

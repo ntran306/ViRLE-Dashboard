@@ -44,16 +44,13 @@ export interface ModuleVisit {
   startedMs: number; endedMs?: number;
   activeSec: number;             // Σ durationSec of its scene visits
   wallSec: number | null;        // endedMs(last) − startedMs(first)
-  completed: boolean; completedSource: CompletedSource;
+  completed: boolean; completedSource: 'headset' | 'computed' | null;
   requiredMissing: string[]; optionalDone: string[];
   pre: Score | null; post: Score | null; deltaPct: number | null;   // post.pct − pre.pct
   gain: number | null;           // normalized gain (post.pct − pre.pct) / (100 − pre.pct); null when pre missing or pre.pct = 100
   replays: number;               // scene visits with sceneAttempt > 1
   lastScene: string;
-  /** Set when a status override replaced `state` (statusOverride.ts); the computed values are kept here. */
-  override?: OverrideMark & { stateOriginal: ModuleState; completedSourceOriginal: CompletedSource };
 }
-export type CompletedSource = 'headset' | 'computed' | 'override' | null;
 /** Who set a value by hand (dashboardStatus/), when (server time, epoch ms) and why. */
 export interface OverrideMark { by: string; atMs: number; note?: string }
 export interface Session {
@@ -64,8 +61,8 @@ export interface Session {
   modules: Partial<Record<ModuleId, ModuleVisit>>;   // a module without scene visits (not_started) is absent
   sceneVisits: SceneVisit[];     // seq order
   lastScene?: string;
-  /** Set when a status override applies (statusOverride.ts); `statusOriginal` only when it replaced `status`. */
-  override?: OverrideMark & { statusOriginal?: SessionStatus };
+  /** Set when a status override replaced `status` (statusOverride.ts); `statusOriginal` is the computed one. */
+  override?: OverrideMark & { statusOriginal: SessionStatus };
 }
 export interface DataWarning { code: WarningCode; path: string; detail: string }
 export interface Dataset { loadedAtMs: number; sessions: Session[]; warnings: DataWarning[] }
