@@ -76,8 +76,8 @@ rules published on 2026-12-10 (`rules/published-2026-12-10.rules.json`: the 2026
 and `dashboardFlagHistory`) plus two nodes, `dashboardStatus` and `dashboardStatusHistory`; `rules/rules-file.test.ts`
 fails unless root, `dashboardReaders`, `dashboardFlags`, `dashboardFlagHistory`, `modules` and `virle` are
 byte-identical to the published file. Status writes follow the flag rules, and also check `status` ∈ completed /
-quit_early / in_progress, `modules/$m` keys M0–M4 with a state ∈ completed / left / in_progress / not_started, and
-either a status or modules, or `cleared: true` with neither. Flag writes need a reader on `dashboardReaders/`, a run that exists in
+quit_early / in_progress, and require `status` unless `cleared == true` (a clear carries no status). There are no
+module-level overrides: any `modules` key is denied. Flag writes need a reader on `dashboardReaders/`, a run that exists in
 `virle/runs`, and non-null data (no deletes); `by` must be the signer's email, `atMs` the server time, `note` ≤ 200
 characters, no other keys; history entries are write-once. `npm run test:rules` runs
 `rules/database.rules.emulator.test.ts` (the 12-case flag matrix of PLAN §12.6 and the status matrix S1–S11, headset writes replayed as unauthenticated
@@ -168,23 +168,20 @@ in effect), `flaggedBy` and `flaggedAtUtc`.
 
 ### Status overrides
 
-Sometimes the headset data is right but the study protocol differs: M4 is currently cut short on purpose (first part,
-then straight to the post-test), so a participant who did everything asked is recorded as "quit early" with M4 not
-completed. On a session page a reader can **Set status**: the overall status (completed / quit early / in progress)
-and, for each module the session reached, its state (completed / quit early / in progress / not started), with an
-optional note. "Mark completed (all modules reached)" fills in what the headset did not record as completed.
+Sometimes the headset data is right but the study protocol differs, so a participant who did everything asked is
+recorded as "quit early". On a session page a reader can **Set status**: the overall session status (completed /
+quit early / in progress), with an optional note; "Mark completed" picks completed. Only the overall status can be set:
+module data (states, completion, scenes, scores) always stays exactly as recorded.
 
-The override lives in `dashboardStatus/<runId>` = `{ status?, modules?, by, atMs, note? }`; **Clear override** writes
+The override lives in `dashboardStatus/<runId>` = `{ status, by, atMs, note? }`; **Clear override** writes
 `{ cleared: true, by, atMs }` (never a delete); every change adds a write-once entry under
 `dashboardStatusHistory/<runId>`, shown as a line under the session header. `src/model/statusOverride.ts`
-(`effectiveStatus`, `effectiveModuleState`, `applyStatusOverrides`) applies it in `getAnalysis` before the study split
-and the filters, so the KPIs, the status filter, V3, V6, the Sessions table, module completion, V15, V20, the module
-tables and the CSVs all count the value set by hand. The recorded values stay on `session.override` /
-`module.override`; a pen marker (tooltip "Set by X on date; recorded as Y") shows next to every overridden value, and
-the Overview's Data checks lists them ("Overridden statuses: N"). A module set to "not started" by hand is left out of
-that module's numbers; an override can't add a module the session never reached. `sessions.csv` gains
-`statusOriginal`, `statusOverride`, `statusSetBy`, `statusSetAtUtc`; `module_visits.csv` gains `stateOriginal`,
-`stateOverride`. Like Change label, Set status stays hidden while signed out and until the rules are published.
+(`effectiveStatus`, `applyStatusOverrides`) applies it in `getAnalysis` before the study split and the filters, so the
+KPIs, the status filter, V3, the Sessions table status column and `sessions.csv` count the status set by hand; module
+numbers (funnel, completion, V6, V15, V20, module tables and CSVs) always use the recorded states. The recorded status
+stays on `session.override`; a pen marker (tooltip "Set by X on date; recorded as Y") shows on the session's status
+badge and in the Sessions table status cell, and the Overview's Data checks lists them ("Overridden statuses: N").
+`sessions.csv` gains `statusOriginal`, `statusOverride`, `statusSetBy`, `statusSetAtUtc`. Like Change label, Set status stays hidden while signed out and until the rules are published.
 
 Per-question pre→post pairs (V10): in M1–M3, pre #N ↔ post #N, whatever the topic after the number in the id (the
 questions are parallel by design). Explicit `questionPairs` entries in `modules.json` win over the numbers: M4's three
