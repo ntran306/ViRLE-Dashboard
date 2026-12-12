@@ -75,8 +75,8 @@ upload), so `src/data/readOnly.test.ts` scans `src/` and fails on:
 
 `src/data/flags.test.ts`, `statusOverrides.test.ts`, `notes.test.ts`, `frozen.test.ts` and `surveys.test.ts` check the
 same writes at runtime with a mocked SDK. The record shapes, limits and parsers of `dashboard/` are in
-`src/data/dashboardRecords.ts` (no Firebase import). Notes, freezing and surveys have no page yet: the writers, rules
-and model are in place for the UI to call.
+`src/data/dashboardRecords.ts` (no Firebase import). Freezing has its UI on the Overview ([Downloads](#downloads));
+notes and surveys have no page yet: the writers, rules and model are in place for the UI to call.
 
 ### Surveys (D4)
 
@@ -167,7 +167,10 @@ the dev server (`import.meta.env.DEV`), never by `vite build`. Don't commit, cop
 | `src/flags/` | Study / dev-trial flags: `FlagsProvider` (live flags, writes through `src/data/flags.ts`), `FlagControl` (badge + Change label dialog), `FlagHistory`. |
 | `src/status/` | Status overrides: `StatusProvider` (live overrides, writes through `src/data/statusOverrides.ts`), `StatusControl` (status badge + Set status dialog), `StatusHistory`. |
 | `database.rules.json`, `rules/` | The database rules to paste in the console, the published baseline, and their tests. |
-| `src/data/notes.ts`, `frozen.ts`, `surveys.ts`, `dashboardRecords.ts` | Writers and record shapes for `dashboard/` (notes, frozen datasets, surveys); no page uses them yet. |
+| `src/data/notes.ts`, `frozen.ts`, `surveys.ts`, `dashboardRecords.ts` | Writers and record shapes for `dashboard/` (notes, frozen datasets, surveys). |
+| `src/model/analysisExport.ts`, `src/frozen/`, `src/components/AnalysisExport.tsx` | B9 analysis export (one row per participant × module) and C5 Freeze dataset (`freeze.ts` builds the record without Firebase, `useFrozen.ts` lists and writes through `src/data/frozen.ts`). |
+| `src/version.ts`, `scripts/buildInfo.ts` | Dashboard version and DATA_RULES.md version, set at build time by `vite.config.ts`. |
+| `DATA_RULES.md`, `docs/data-rules/` | The dated data rules (C4) and a copy of each version. |
 | `src/model/survey.ts` | Survey CSV parsing, personal-data columns, ID normalization, the stored dataset, the survey ↔ session join. |
 | `src/auth/` | Google sign-in (`AuthProvider`, `useAuth()`), and the sign-in / not-on-list screens (`AccessGate`). |
 | `src/pages/`, `src/components/` | UI: one page per route (`/`, `/sessions`, `/sessions/:runId`, `/modules/:moduleId`, `/questions`) under `Layout` (four tabs, a Filters menu, Show dev trials, live indicator). Each page's title is the question it answers. The Overview's collapsible **Data checks** strip (`DataChecks.tsx`, `?checks=1`) replaces the old Health page; the **Raw data** menu on Sessions and Modules (`ExportMenu.tsx`, `?export=1`, the six CSV files) replaces the old Export page. `/health` redirects to `/?checks=1` and `/export` to `/sessions?export=1`, both keeping the filters. |
@@ -188,10 +191,33 @@ Every chart has a **Download** menu (the icon next to Show table) with three for
 - **CSV** of the rows in the chart's table view.
 
 Every table also has a **CSV** button. On the Overview, **Export all** saves one `.zip` with every chart as PNG and CSV,
-every table as CSV, and a `README.txt` that lists the filters, the data time and the counts. All files follow the current
-filters and the Show dev trials toggle, and are named `virle_<page>_<chartId>_<YYYY-MM-DD>_<study|all>.<ext>`, for
-example `virle_overview_v6_2026-12-04_study.png`. CSVs are UTF-8 with a BOM so Excel opens them cleanly. Everything is
-built in the browser; nothing is sent anywhere.
+every table as CSV, and a `README.txt` that lists the filters, the data time, the counts, the dashboard version and the
+DATA_RULES.md version. All files follow the current filters and the Show dev trials toggle, and are named
+`virle_<page>_<chartId>_<YYYY-MM-DD>_<study|all>.<ext>`, for example `virle_overview_v6_2026-12-04_study.png`. CSVs are
+UTF-8 with a BOM so Excel opens them cleanly. Everything is built in the browser; nothing is sent anywhere.
+
+**Version on every export (C5).** The dashboard version is `package.json` version + short git SHA + build date (UTC),
+e.g. `0.3.0+de838d8 2026-12-11` (`+unknown` without git), defined as `__APP_VERSION__` by `vite.config.ts`
+(`scripts/buildInfo.ts`) and shown in the page footer. Every CSV (tables, charts, the six raw-data files, the analysis
+export) ends in a `dashboard_version` column, the Export all `README.txt` has `Dashboard:` and `Rules:` lines, and every
+PNG / SVG caption ends in `Dashboard <version>`.
+
+**Analysis export (B9).** The Overview's **Analysis export** saves `virle_analysis_<YYYY-MM-DD>_<study|all>.csv`: one
+row per participant × module M0–M4 (every participant gets all five rows), for matching to surveys by participant ID.
+Columns: `participant_id, run_ids, module, completed, active_minutes, pre_first_pct, post_first_pct, m4_branch,
+m4_version, end_reason, build, headset_id, personalization, llm_assistant, dashboard_version, data_snapshot_utc`.
+Active minutes = Σ scene-visit durations in the module, **pauses not subtracted**: the headset records pauses per run
+only (`pauseCount`, `pausedTotalSec`, no times), so they can't be put in a module. `build` is the run row's `build`,
+else `1.0`; `headset_id`, `personalization`, `llm_assistant` stay empty until Unity sends them. Built by
+`analysisRows()` in `src/model/analysisExport.ts`; every rule is in [DATA_RULES.md](DATA_RULES.md) §12.
+
+**Freeze dataset (C5).** Next to it, **Freeze dataset** (signed-in readers) writes one write-once record through
+`src/data/frozen.ts`: `dashboard/frozen/<YYYY-MM-DD>_<pushId>` = `{ by, atMs, dashboardVersion, rulesVersion,
+rawSha256, analysisCsv }`, where `analysisCsv` is the analysis export of every study session (no other filters),
+`rulesVersion` the `Version:` line of DATA_RULES.md and `rawSha256` the SHA-256 of the raw `virle` snapshot as JSON with
+sorted keys. The same dialog lists the frozen datasets; each downloads again byte for byte
+(`virle_analysis_frozen_<id>.csv`). Like Change label, it is hidden while signed out and while the database refuses
+to read `dashboard/frozen` (rules not published yet). With fixtures, frozen datasets are kept in memory in the tab.
 
 ## Study sessions and dev trials
 
@@ -243,6 +269,14 @@ badge and in the Sessions table status cell, and the Overview's Data checks list
 `sessions.csv` gains `statusOriginal`, `statusOverride`, `statusSetBy`, `statusSetAtUtc`. Like Change label, Set status stays hidden while signed out and until the rules are published.
 
 ## Counting rules
+
+The dated, citable version of these rules (plus the fields read and the fields planned in Unity) is
+[DATA_RULES.md](DATA_RULES.md); each change adds a dated section there and a copy in `docs/data-rules/`.
+
+**App build.** `Session.build` = the run row's `build` (Unity A7), else `1.0` (every run so far is the first
+iteration); `headsetId`, `personalization` and `llmAssistant` are read the same way and stay empty when missing. App
+build shows on the session page and as a Sessions column; `sessions.csv` gains `build`, `headsetId`,
+`personalization`, `llmAssistant`.
 
 `src/model/normalize.ts`, `aggregate.ts` and `statusOverride.ts` count every session the same way everywhere (KPIs,
 filters, charts, tables, CSVs). The tunables are in `src/config/modules.json`.

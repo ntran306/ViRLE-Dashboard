@@ -1,0 +1,136 @@
+// B9 analysis export (one row per participant × module) and the stable JSON behind rawSha256 (C5), on synthetic runs.
+import { describe, expect, it } from 'vitest';
+import { CASES_NOW, loadFixture, rawAnswer, rawVirle, type RowIn, type RunIn } from '../test/fixtures.ts';
+import {
+  ANALYSIS_COLUMNS, analysisCsv, analysisFileName, analysisRows, endReasonCode, frozenFileName, groupByParticipant, stableJson,
+} from './analysisExport.ts';
+import { defaultConfig as config } from './config.ts';
+import { DEFAULT_BUILD, normalize } from './normalize.ts';
+import type { Session } from './types.ts';
+
+const MIN = 60_000;
+const T0 = Date.UTC(2026, 11, 1, 15, 0, 0);
+const NOW = T0 + 48 * 60 * MIN;
+const VERSION = '0.3.0+abc1234 2026-12-11';
+const SNAP = Date.UTC(2026, 11, 3, 9, 30, 0);
+
+/** Rows 5 min apart, each 4 min long (durationSec 240), from `start`. */
+function rows(steps: [scene: string, module: string, answers?: Record<string, unknown>][], start: number): RowIn[] {
+  return steps.map(([scene, module, answers], i) => ({
+    seq: i + 1, module, scene, status: 'completed', startedAtMs: start + i * 5 * MIN, endedAtMs: start + i * 5 * MIN + 4 * MIN,
+    lastActivityAtMs: start + i * 5 * MIN + 4 * MIN, durationSec: 240, ...(answers ? { answers } : {}),
+  }));
+}
+const M1_FULL: [string, string, Record<string, unknown>?][] = [
+  ['Masonry Pre-Test', 'M1', { q1: rawAnswer('pre', 'a', true), q2: rawAnswer('pre', 'b', false, 2) }],
+  ['M1 - Start', 'M1'], ['M1 - ExoskeletonLearning', 'M1'],
+  ['Drywall Post Test', 'M1', { p1: rawAnswer('post', 'a', true), p2: rawAnswer('post', 'a', true, 2), p3: rawAnswer('post', 'b', false, 3) }],
+];
+
+function build(...runs: RunIn[]): Session[] {
+  return normalize(rawVirle(...runs), config, NOW).sessions;
+}
+
+const sessions = build(
+  // User10: A7 fields recorded, app closed in M1 after the pre-test.
+  {
+    runId: 'r10', participantId: 'User10', status: 'quit_early', startedAtMs: T0, endedAtMs: T0 + 30 * MIN,
+    extra: { endReason: 'app_closed', build: '1.2', headsetId: ' Quest-03 ', personalization: true, llmAssistant: false },
+    rows: rows([['Introduction', 'M0'], ['Masonry Pre-Test', 'M1', { q1: rawAnswer('pre', 'a', true) }]], T0),
+  },
+  // User2: M0 + all of M1, no A7 fields, finished.
+  { runId: 'r2', participantId: 'User2', status: 'quit_early', startedAtMs: T0, endedAtMs: T0 + 40 * MIN, extra: { endReason: 'finished' }, rows: rows([['Introduction', 'M0'], ...M1_FULL], T0) },
+  // "045": two runs (after Unity A1 the typed ID repeats). The first quits in M1 after the pre-test, the second does M1 again.
+  { runId: 'r45a', participantId: '045', status: 'quit_early', startedAtMs: T0, endedAtMs: T0 + 20 * MIN, extra: { build: '1.1' }, rows: rows([['Introduction', 'M0'], ['Masonry Pre-Test', 'M1', { q1: rawAnswer('pre', 'b', false) }]], T0) },
+  { runId: 'r45b', participantId: '045 ', status: 'in_progress', startedAtMs: NOW - 10 * MIN, rows: rows(M1_FULL, NOW - 10 * MIN) },
+);
+const rowsOf = (id: string) => analysisRows({ sessions, dashboardVersion: VERSION, snapshotMs: SNAP }).filter((r) => r.participant_id === id);
+
+describe('analysisRows (B9)', () => {
+  const all = analysisRows({ sessions, dashboardVersion: VERSION, snapshotMs: SNAP });
+
+  it('one row per participant × module M0–M4, participants in natural ID order', () => {
+    expect(all).toHaveLength(3 * 5);
+    expect(all.map((r) => `${r.participant_id}/${r.module}`).slice(0, 6)).toEqual(['045/M0', '045/M1', '045/M2', '045/M3', '045/M4', 'User2/M0']);
+    expect([...new Set(all.map((r) => r.participant_id))]).toEqual(['045', 'User2', 'User10']);
+    for (const r of all) expect(Object.keys(r).sort()).toEqual([...ANALYSIS_COLUMNS].sort());
+  });
+
+  it('completion, active minutes and first-attempt scores per module', () => {
+    const [m0, m1, m2] = rowsOf('User2');
+    expect(m0).toMatchObject({ completed: 'yes', active_minutes: 4, pre_first_pct: null, post_first_pct: null });
+    expect(m1).toMatchObject({ completed: 'yes', active_minutes: 16, pre_first_pct: 50, post_first_pct: 66.7 });
+    expect(m2).toMatchObject({ completed: 'no', active_minutes: null, pre_first_pct: null, m4_branch: null, m4_version: null });
+  });
+
+  it('a participant with several runs: run ids joined, minutes summed, first pre from the earliest run, distinct builds', () => {
+    const [m0, m1] = rowsOf('045');
+    expect(m1).toMatchObject({
+      run_ids: 'r45a;r45b', completed: 'yes', active_minutes: 4 + 16, pre_first_pct: 0, post_first_pct: 66.7,
+      build: '1.1;1.0', end_reason: 'still_running',
+    });
+    expect(m0).toMatchObject({ run_ids: 'r45a;r45b', completed: 'yes', active_minutes: 4 });
+  });
+
+  it('build falls back to 1.0; headset, personalization and LLM stay empty unless recorded', () => {
+    expect(rowsOf('User2')[0]).toMatchObject({ build: DEFAULT_BUILD, headset_id: null, personalization: null, llm_assistant: null, end_reason: 'finished' });
+    expect(rowsOf('User10')[0]).toMatchObject({ build: '1.2', headset_id: 'Quest-03', personalization: 'yes', llm_assistant: 'no', end_reason: 'app_closed' });
+    expect(all.every((r) => r.dashboard_version === VERSION && r.data_snapshot_utc === '2026-12-03T09:30:00.000Z')).toBe(true);
+  });
+
+  it('M4 rows carry the branch and layout; other modules never do', () => {
+    const [s] = build({
+      runId: 'm4', participantId: 'User30', startedAtMs: T0,
+      rows: rows([['SocialIssues', 'M4'], ['EthicalIssues', 'M4', { p1: rawAnswer('post', 'a', true) }]], T0),
+    });
+    const r = analysisRows({ sessions: [s], dashboardVersion: VERSION, snapshotMs: SNAP });
+    expect(r[4]).toMatchObject({ module: 'M4', completed: 'yes', m4_version: 'old', m4_branch: 'both', post_first_pct: 100 });
+    expect(r.slice(0, 4).every((x) => x.m4_branch === null && x.m4_version === null)).toBe(true);
+  });
+});
+
+describe('endReasonCode (B7)', () => {
+  const s = (over: Partial<Session>): Session => ({ ...sessions[0], endReason: undefined, override: undefined, ...over });
+  it.each<[string, Partial<Session>, string]>([
+    ['a recorded reason', { endReason: 'new_participant', status: 'in_progress' }, 'new_participant'],
+    ['in progress, no reason', { status: 'in_progress' }, 'still_running'],
+    ['stale, no reason', { status: 'stale' }, 'no_end_recorded'],
+    ['an override to completed of a running session', { status: 'completed', override: { by: 'a', atMs: 1, statusOriginal: 'in_progress' } }, 'still_running'],
+  ])('%s', (_, over, code) => expect(endReasonCode(s(over))).toBe(code));
+});
+
+describe('analysisCsv', () => {
+  it('header is exactly the §4.6 columns; RFC 4180, CRLF, no BOM; Excel-safe IDs', () => {
+    const text = analysisCsv({ sessions, dashboardVersion: VERSION, snapshotMs: SNAP });
+    const lines = text.split('\r\n');
+    expect(lines[0]).toBe('participant_id,run_ids,module,completed,active_minutes,pre_first_pct,post_first_pct,m4_branch,m4_version,end_reason,build,headset_id,personalization,llm_assistant,dashboard_version,data_snapshot_utc');
+    expect(lines).toHaveLength(1 + 15 + 1);
+    expect(lines.at(-1)).toBe('');
+    expect(text.charCodeAt(0)).not.toBe(0xfeff);
+    expect(lines).toContain('User2,r2,M1,yes,16,50,66.7,,,finished,1.0,,,,0.3.0+abc1234 2026-12-11,2026-12-03T09:30:00.000Z');
+    const [s] = build({ runId: 'x', participantId: '=HYPERLINK("x")', startedAtMs: T0, rows: rows([['Introduction', 'M0']], T0) });
+    expect(analysisCsv({ sessions: [s], dashboardVersion: VERSION, snapshotMs: SNAP }).split('\r\n')[1]).toMatch(/^"'=HYPERLINK\(""x""\)",/);
+  });
+
+  it('cases.json: participants × 5 rows, and the same input gives the same bytes', () => {
+    const cases = normalize(loadFixture('cases'), config, CASES_NOW).sessions;
+    const input = { sessions: cases, dashboardVersion: VERSION, snapshotMs: SNAP };
+    expect(analysisRows(input)).toHaveLength(groupByParticipant(cases).length * 5);
+    expect(analysisCsv(input)).toBe(analysisCsv({ ...input, sessions: [...cases].reverse() }));
+    expect(cases.every((c) => c.build === '1.0')).toBe(true);
+  });
+
+  it('file names', () => {
+    expect(analysisFileName(Date.UTC(2026, 11, 11, 10), false)).toBe('virle_analysis_2026-12-11_study.csv');
+    expect(analysisFileName(Date.UTC(2026, 11, 11, 10), true)).toBe('virle_analysis_2026-12-11_all.csv');
+    expect(frozenFileName('2026-12-11_-Oabc_123')).toBe('virle_analysis_frozen_2026-12-11_-Oabc_123.csv');
+  });
+});
+
+describe('stableJson', () => {
+  it('sorts keys at every depth, keeps array order', () => {
+    expect(stableJson({ b: 1, a: { d: [3, { z: 1, y: 2 }], c: null } })).toBe('{"a":{"c":null,"d":[3,{"y":2,"z":1}]},"b":1}');
+    expect(stableJson({ b: 1, a: 2 })).toBe(stableJson({ a: 2, b: 1 }));
+    expect(stableJson(undefined)).toBe('null');
+  });
+});

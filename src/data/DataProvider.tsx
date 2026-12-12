@@ -5,6 +5,7 @@ import { defaultConfig, normalize } from '../model/index.ts';
 import { dataReducer, INITIAL_DATA_STATE } from './dataState.ts';
 import { toError } from './errors.ts';
 import { createSource } from './index.ts';
+import { rememberRaw } from './rawSnapshot.ts';
 import { DataContext } from './useData.ts';
 
 /**
@@ -29,7 +30,9 @@ export function DataProvider({ children }: { children: ReactNode }) {
           (raw) => {
             if (cancelled) return;
             const now = Date.now();
-            dispatch({ type: 'data', dataset: normalize(raw, defaultConfig, now), atMs: now });
+            const dataset = normalize(raw, defaultConfig, now);
+            rememberRaw(dataset, raw);
+            dispatch({ type: 'data', dataset, atMs: now });
           },
           (error) => {
             if (!cancelled) dispatch({ type: 'error', error });

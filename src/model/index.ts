@@ -7,3 +7,4 @@ export * from './aggregate.ts';
 export * from './filters.ts';
 export * from './csv.ts';
 export * from './exportMeta.ts';
+export * from './analysisExport.ts';
