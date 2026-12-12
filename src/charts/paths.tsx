@@ -21,8 +21,9 @@ const RIGHT = 120;          // room for the sink labels right of the last column
 const NODE_W = 12;
 const PAD = 34;             // vertical gap between nodes in a column: fits the two label lines
 const ROW_H = 72;           // height per node of the fullest column
-const MIN_H = 220, MAX_H = 640;
-const CHAR_W = 6.6;         // ≈ width of one 12 px character, for clipping labels to their column
+const MIN_H = 260, MAX_H = 660;
+const TOP = 12, BOTTOM = 26;  // label room: two lines centred on a node can reach ~20 px past a thin node at an edge
+const CHAR_W = 6.1;         // ≈ width of one 12 px semibold character (measured ≈ 5.7), for clipping labels to their column
 
 type N = SankeyNode<{ id: string; node: PathNode }, { link: PathLink }>;
 type L = SankeyLink<{ id: string; node: PathNode }, { link: PathLink }>;
@@ -35,7 +36,7 @@ function layout(p: PathLinks): Layout {
   const run = (height: number) => sankey<{ id: string; node: PathNode }, { link: PathLink }>()
     .nodeId((d) => d.id).nodeAlign(sankeyJustify).nodeWidth(NODE_W).nodePadding(PAD)
     .nodeSort((a, b) => a.node.order - b.node.order)
-    .extent([[1, 6], [W - RIGHT, height - 6]])({
+    .extent([[1, TOP], [W - RIGHT, height - BOTTOM]])({
       // A node with no forward band (only a back step or a repeat) still gets a height from its visits.
       nodes: p.nodes.map((node) => ({ id: node.id, node, ...(linked.has(node.id) ? {} : { fixedValue: node.visits }) })),
       links: fwd.map((link) => ({ source: link.source, target: link.target, value: link.moves, link })),
