@@ -15,6 +15,7 @@ import { fmtDateTime, fmtPct, fmtPts, fmtSecAsMin, phaseTag } from '../lib/forma
 import { StatusControl } from '../status/StatusControl.tsx';
 import { StatusHistory } from '../status/StatusHistory.tsx';
 import { NotesBox } from '../notes/NotesBox.tsx';
+import { SurveyScoresBlock } from '../surveys/SurveyViews.tsx';
 import { endReason, type EndInfo } from '../model/endReason.ts';
 import { etClock, etDateTime } from '../model/sceneTimeline.ts';
 import { SceneTimelineTable } from './SceneTimelineTable.tsx';
@@ -110,6 +111,7 @@ export function SessionDetailPage() {
       ) : null}
 
       <NotesBox session={s} />
+      <SurveyScoresBlock session={s} />
 
       <div className={ui.stack}>
         {s.sceneVisits.length ? <Timeline session={s} onPick={openVisit} /> : null}

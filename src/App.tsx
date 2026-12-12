@@ -12,6 +12,7 @@ import { OverviewPage } from './pages/OverviewPage.tsx';
 import { QuestionsPage } from './pages/QuestionsPage.tsx';
 import { SessionDetailPage } from './pages/SessionDetailPage.tsx';
 import { SessionsPage } from './pages/SessionsPage.tsx';
+import { SurveysProvider } from './surveys/SurveysProvider.tsx';
 
 // Routes of PLAN.md §5. basename = Vite's base: '/' locally, '/ViRLE-Dashboard/' on GitHub Pages (vite.config.ts),
 // so routes and links stay root-relative.
@@ -27,6 +28,8 @@ const router = createBrowserRouter(
         { path: '/modules/:moduleId', element: <ModulePage /> },
         { path: '/questions', element: <QuestionsPage /> },
         { path: '/live', element: <LivePage /> },
+        // Surveys (D4): its own chunk, so the CSV parser loads only there. Linked from the top-bar icon, not a tab.
+        { path: '/surveys', lazy: () => import('./pages/SurveysPage.tsx').then((m) => ({ Component: m.SurveysPage })) },
         // Retired pages: Health is the Overview's "Data checks" strip, Export a menu on Sessions and Modules.
         { path: '/health', element: <KeepFiltersRedirect to="/" extra={{ checks: '1' }} /> },
         { path: '/export', element: <KeepFiltersRedirect to="/sessions" extra={{ export: '1' }} /> },
@@ -43,7 +46,9 @@ export default function App() {
       <FlagsProvider>
         <StatusProvider>
           <NotesProvider>
-            <RouterProvider router={router} />
+            <SurveysProvider>
+              <RouterProvider router={router} />
+            </SurveysProvider>
           </NotesProvider>
         </StatusProvider>
       </FlagsProvider>

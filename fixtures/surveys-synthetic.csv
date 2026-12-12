@@ -1,0 +1,21 @@
+participant_id,name,email,sus_total,nasa_tlx,group,comments
+User11,Test Sam 11,user11@example.com,60,30,B,"felt dizzy near the scaffold"
+User12,Test Jordan 12,user12@example.com,97.5,67,B,
+User13,Test Riley 13,user13@example.com,87.5,92,A,"liked the exoskeleton part"
+User14,Test Casey 14,user14@example.com,100,21,A,
+User15,Test Taylor 15,user15@example.com,100,6,A,"n/a"
+User16,Test Morgan 16,user16@example.com,2.5,7,B,"headset was loose at the start"
+User17,Test Jamie 17,user17@example.com,92.5,81,B,
+User18,Test Drew 18,user18@example.com,7.5,62,A,
+User19,Test Quinn 19,user19@example.com,20,89,A,"would try again"
+User20,Test Alex 20,user20@example.com,80,15,A,
+User21,Test Sam 21,user21@example.com,72.5,74,B,"felt dizzy near the scaffold"
+User22,Test Jordan 22,user22@example.com,82.5,84,B,
+User23,Test Riley 23,user23@example.com,2.5,34,A,"liked the exoskeleton part"
+User24,Test Casey 24,user24@example.com,65,38,A,
+User25,Test Taylor 25,user25@example.com,80,31,B,"n/a"
+User26,Test Morgan 26,user26@example.com,55,20,A,"headset was loose at the start"
+User27,Test Jamie 27,user27@example.com,57.5,42,A,
+User28,Test Drew 28,user28@example.com,85,60,A,
+User29,Test Quinn 29,user29@example.com,72.5,59,A,"would try again"
+User30,Test Alex 30,user30@example.com,57.5,24,A,

@@ -3,8 +3,8 @@
 //   src/data/statusOverrides.ts dashboardStatus/<runId> + write-once dashboardStatusHistory/<runId>/<entryId>
 //   src/data/notes.ts           write-once dashboard/notes/<runId>/<noteId>                                   (D2)
 //   src/data/frozen.ts          write-once dashboard/frozen/<YYYY-MM-DD>_<pushId>                             (C5)
-//   src/data/surveys.ts         write-once dashboard/surveys/<datasetId> + dashboard/surveyActive/<instrument>
-//                               + write-once dashboard/surveyActiveHistory/<instrument>/<entryId>              (D4)
+//   src/data/surveys.ts         write-once dashboard/surveys/<datasetId> (alone, or + dashboard/surveyActive/
+//                               <instrument> + write-once dashboard/surveyActiveHistory/<instrument>/<entryId>) (D4)
 // each write one root update(). The rules let anyone create rows under virle/ (headsets write without signing in),
 // so nothing on the server stops a buggy dashboard from writing there: this test does. It scans every non-test
 // source file under src/ and fails on
@@ -50,6 +50,7 @@ const WRITERS: Writer[] = [
     nodes: [['SURVEYS_PATH', 'dashboard/surveys'], ['SURVEY_ACTIVE_PATH', 'dashboard/surveyActive'], ['SURVEY_ACTIVE_HISTORY_PATH', 'dashboard/surveyActiveHistory']],
     updates: [
       { pathsFn: 'uploadPaths', entries: [['datasetPath', 'value'], ['activePath', 'pointer'], ['historyPath', 'pointer']] },
+      { pathsFn: 'datasetPaths', entries: [['datasetPath', 'value']] },
       { pathsFn: 'activePaths', entries: [['activePath', 'pointer'], ['historyPath', 'pointer']] },
     ],
   },

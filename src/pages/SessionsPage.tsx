@@ -21,6 +21,7 @@ import { flowBox } from '../model/flow.ts';
 import { applySubset, describeSubset, isEmptySubset, parseSubset, SUBSET_KEYS } from '../model/subset.ts';
 import { useAnalysis } from '../state/AnalysisContext.ts';
 import { describeFilters, useGo, useLinkTo } from '../state/url.ts';
+import { useSurveyColumns } from '../surveys/useSurveyColumns.ts';
 
 const replays = (s: Session): number => s.sceneVisits.filter((v) => v.sceneAttempt > 1).length;
 const STATE_RANK = { not_started: 0, left: 1, moved_on: 2, in_progress: 3, completed: 4 } as const;
@@ -42,6 +43,7 @@ export function SessionsPage() {
     return sub.filter((s) => ids.has(s.runId));
   }, [a.sessions, subset, box]);
   const dev = useDevTrials();
+  const survey = useSurveyColumns();
 
   const columns: Column<Session>[] = [
     { key: 'participant', label: 'Participant', value: (s) => s.participantId, render: (s) => <><DevTrialMark reason={dev.reason(s.runId)} /><Link to={to(`/sessions/${s.runId}`)} className={ui.textLink}>{s.participantId}</Link></> },
@@ -59,6 +61,7 @@ export function SessionsPage() {
     { key: 'replays', label: 'Replays', value: replays, num: true },
     // Env only when the shown rows differ (in the study view every session is a headset session).
     ...(new Set(rows.map((s) => s.environment)).size > 1 ? [{ key: 'env', label: 'Env', value: (s: Session) => s.environment }] : []),
+    ...survey.columns,
     // Run id: muted, monospace, last: for looking a session up, not for reading.
     { key: 'run', label: 'Run id', value: (s) => s.runId, render: (s) => <span className={ui.mono}>{s.runId}{s.orphan ? ' (orphan)' : ''}</span> },
   ];
@@ -81,6 +84,7 @@ export function SessionsPage() {
       <div className={ui.pageHead}>
         <h1>Who took part, and how far did they get?</h1>
         <span className={ui.meta}>{describeFilters(a.filters)} · {rows.length} shown · click a row to open it</span>
+        {survey.picker}
         <ExportMenu />
       </div>
       {!isEmptySubset(subset) || box ? (

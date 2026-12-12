@@ -26,7 +26,7 @@ const sdk = vi.hoisted(() => {
 });
 vi.mock('firebase/database', () => sdk);
 
-const { activePaths, parseSurveys, pointerValue, setActiveSurvey, subscribeSurveys, surveyValue, uploadPaths, uploadSurvey } = await import('./surveys.ts');
+const { activePaths, datasetPaths, parseSurveys, pointerValue, saveSurvey, setActiveSurvey, subscribeSurveys, surveyValue, uploadPaths, uploadSurvey } = await import('./surveys.ts');
 const db = {} as never;
 const PATHS = /^dashboard\/(surveys|surveyActive|surveyActiveHistory)(\/|$)/;
 const DRAFT: SurveyDatasetDraft = {
@@ -94,6 +94,22 @@ describe('uploadSurvey', () => {
     const columns = Object.fromEntries(Array.from({ length: 60 }, (_, i) => [`c${String(i).padStart(2, '0')}`, { label: `Q${i}`, type: 'number' as const }]));
     const rows = Object.fromEntries(Array.from({ length: 2000 }, (_, i) => [`u${i}`, { c59: i }]));
     expect(Object.keys(surveyValue({ ...DRAFT, columns, rows }, 'a@x.org').rows as object)).toHaveLength(2000);
+  });
+});
+
+describe('saveSurvey', () => {
+  it('writes only the dataset, in a single root update (the active pointer is left as it is)', async () => {
+    expect(await saveSurvey(db, DRAFT, 'jane@example.com')).toBe(K1);
+    expect(written()).toEqual({ [`dashboard/surveys/${K1}`]: { ...DRAFT, by: 'jane@example.com', atMs: sdk.TS } });
+    expect(sdk.push).toHaveBeenCalledTimes(1);
+  });
+  it('refuses a bad draft or no email before touching the SDK', async () => {
+    await expect(saveSurvey(db, { ...DRAFT, rows: {} }, 'a@x.org')).rejects.toThrow(/no rows/);
+    await expect(saveSurvey(db, DRAFT, '')).rejects.toThrow(/Sign in/);
+    expect(sdk.push).not.toHaveBeenCalled();
+    expect(sdk.update).not.toHaveBeenCalled();
+    expect(datasetPaths(K1)).toEqual([`dashboard/surveys/${K1}`]);
+    expect(() => datasetPaths('../x')).toThrow();
   });
 });
 

@@ -1,6 +1,6 @@
 // App frame: top bar (brand, tabs, live indicator, theme, account), the global filter row (§4.3), then the page.
 // Pages render only once data is ready; they read it through useAnalysis().
-import { Monitor, Moon, Sun } from 'lucide-react';
+import { ClipboardList, Monitor, Moon, Sun } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Link, Outlet, useLocation, useNavigationType } from 'react-router';
 import { useData } from '../data/useData.ts';
@@ -66,6 +66,9 @@ export function Layout() {
           </nav>
           <div className={styles.right}>
             <LiveIndicator />
+            <Link to={linkTo(search, '/surveys')} className={styles.iconButton} title="Surveys" aria-label="Surveys" aria-current={pathname.startsWith('/surveys') ? 'page' : undefined}>
+              <Icon icon={ClipboardList} />
+            </Link>
             <button type="button" className={styles.iconButton} onClick={cycleTheme} title={THEME_LABEL[theme]} aria-label={THEME_LABEL[theme]}>
               <Icon icon={THEME_ICON[theme]} />
             </button>

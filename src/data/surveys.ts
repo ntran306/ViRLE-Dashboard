@@ -2,8 +2,9 @@
 //   dashboard/surveys/<datasetId>                         a write-once dataset (scores only, no personal data)
 //   dashboard/surveyActive/<instrument>                   which dataset is in use, overwritten on change, never deleted
 //   dashboard/surveyActiveHistory/<instrument>/<entryId>  a write-once entry per change of the pointer
-// An upload writes all three in one root update() (the new dataset becomes the active one); switching back to an
-// older dataset writes the pointer + history in one root update(). push() is called without a value, only to generate
+// An upload writes all three in one root update() (the new dataset becomes the active one); a save writes the
+// dataset alone (the Surveys page then offers "Use this dataset"); switching to a dataset writes the pointer +
+// history in one root update(). push() is called without a value, only to generate
 // ids. Re-uploading never overwrites: it is a new dataset. No set / remove / transactions / onDisconnect;
 // database.rules.json refuses anything else (and a pointer to a dataset of another instrument).
 import { onValue, push, ref, serverTimestamp, update, type Database } from 'firebase/database';
@@ -69,6 +70,12 @@ export function uploadPaths(datasetId: string, instrument: string, entryId: stri
   return [`${SURVEYS_PATH}/${datasetId}`, activePath, historyPath];
 }
 
+/** The one path of a save without activating: the dataset. Throws on an unsafe key. */
+export function datasetPaths(datasetId: string): [string] {
+  if (!PUSH_ID.test(datasetId)) throw new Error(`Not a valid dataset id: ${datasetId}`);
+  return [`${SURVEYS_PATH}/${datasetId}`];
+}
+
 /** The two paths of a pointer change: pointer, history entry. Throws on an unsafe key. */
 export function activePaths(instrument: string, entryId: string): [string, string] {
   if (!INSTRUMENT.test(instrument)) throw new Error(`Not a valid instrument: ${instrument}`);
@@ -89,6 +96,20 @@ export async function uploadSurvey(db: Database, draft: SurveyDatasetDraft, emai
   const [datasetPath, activePath, historyPath] = uploadPaths(datasetId, draft.instrument, entryId);
   const pointer = pointerValue(datasetId, email, note);
   await update(ref(db), { [datasetPath]: value, [activePath]: pointer, [historyPath]: pointer });
+  return datasetId;
+}
+
+/**
+ * Stores `draft` as a new dataset WITHOUT making it active (the active one for its instrument stays as it is), as the
+ * signed-in `email`. Resolves with the new dataset id; rejects with the server's error, and then nothing was written.
+ */
+export async function saveSurvey(db: Database, draft: SurveyDatasetDraft, email: string): Promise<string> {
+  if (!email) throw new Error('Sign in to upload a survey.');
+  const value = surveyValue(draft, email);
+  const datasetId = push(ref(db, SURVEYS_PATH)).key;
+  if (!datasetId) throw new Error('Could not create a dataset id.');
+  const [datasetPath] = datasetPaths(datasetId);
+  await update(ref(db), { [datasetPath]: value });
   return datasetId;
 }
 
