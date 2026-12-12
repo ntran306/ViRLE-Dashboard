@@ -75,8 +75,9 @@ upload), so `src/data/readOnly.test.ts` scans `src/` and fails on:
 
 `src/data/flags.test.ts`, `statusOverrides.test.ts`, `notes.test.ts`, `frozen.test.ts` and `surveys.test.ts` check the
 same writes at runtime with a mocked SDK. The record shapes, limits and parsers of `dashboard/` are in
-`src/data/dashboardRecords.ts` (no Firebase import). Notes, freezing and surveys have no page yet: the writers, rules
-and model are in place for the UI to call.
+`src/data/dashboardRecords.ts` (no Firebase import). Notes have their box on the session page ([Session
+page](#session-page)); freezing and surveys have no page yet: the writers, rules and model are in place for the UI to
+call.
 
 ### Surveys (D4)
 
@@ -165,12 +166,14 @@ the dev server (`import.meta.env.DEV`), never by `vite build`. Don't commit, cop
 | `src/data/` | Data sources (`firebase`, `fixture`) and the React provider that normalizes each snapshot; `useData()` also reports the live connection and error kind. |
 | `src/export/` | Chart and table downloads: `snapshot.ts` (chart DOM → standalone SVG → 2× PNG, in the browser), `tableCsv.ts`, the Export all registry. File names and captions are pure helpers in `src/model/exportMeta.ts`. |
 | `src/flags/` | Study / dev-trial flags: `FlagsProvider` (live flags, writes through `src/data/flags.ts`), `FlagControl` (badge + Change label dialog), `FlagHistory`. |
-| `src/status/` | Status overrides: `StatusProvider` (live overrides, writes through `src/data/statusOverrides.ts`), `StatusControl` (status badge + Set status dialog), `StatusHistory`. |
+| `src/status/` | Status overrides: `StatusProvider` (live overrides, writes through `src/data/statusOverrides.ts`), `StatusControl` (status badge + Set status / Mark complete dialog, required reason), `StatusHistory`. |
+| `src/notes/` | Researcher notes (D2): `NotesProvider` (live notes, writes through `src/data/notes.ts`), `NotesBox` (the session page's list + add box), `notesState.ts`. |
+| `src/model/endReason.ts`, `src/model/sceneTimeline.ts` | B7 end reason (`endReason(session, nowMs)`) and the B2 scene timeline rows with America/New_York ("ET") and UTC times. |
 | `database.rules.json`, `rules/` | The database rules to paste in the console, the published baseline, and their tests. |
-| `src/data/notes.ts`, `frozen.ts`, `surveys.ts`, `dashboardRecords.ts` | Writers and record shapes for `dashboard/` (notes, frozen datasets, surveys); no page uses them yet. |
+| `src/data/notes.ts`, `frozen.ts`, `surveys.ts`, `dashboardRecords.ts` | Writers and record shapes for `dashboard/` (notes, frozen datasets, surveys); only notes have a page so far. |
 | `src/model/survey.ts` | Survey CSV parsing, personal-data columns, ID normalization, the stored dataset, the survey ↔ session join. |
 | `src/auth/` | Google sign-in (`AuthProvider`, `useAuth()`), and the sign-in / not-on-list screens (`AccessGate`). |
-| `src/pages/`, `src/components/` | UI: one page per route (`/`, `/sessions`, `/sessions/:runId`, `/modules/:moduleId`, `/questions`) under `Layout` (four tabs, a Filters menu, Show dev trials, live indicator). Each page's title is the question it answers. The Overview's collapsible **Data checks** strip (`DataChecks.tsx`, `?checks=1`) replaces the old Health page; the **Raw data** menu on Sessions and Modules (`ExportMenu.tsx`, `?export=1`, the six CSV files) replaces the old Export page. `/health` redirects to `/?checks=1` and `/export` to `/sessions?export=1`, both keeping the filters. |
+| `src/pages/`, `src/components/` | UI: one page per route (`/`, `/sessions`, `/sessions/:runId`, `/modules/:moduleId`, `/questions`) under `Layout` (four tabs, a Filters menu, Show dev trials, live indicator). Each page's title is the question it answers. The Overview's collapsible **Data checks** strip (`DataChecks.tsx`, `?checks=1`) replaces the old Health page; the **Raw data** menu on Sessions and Modules (`ExportMenu.tsx`, `?export=1`, the seven CSV files) replaces the old Export page. `/health` redirects to `/?checks=1` and `/export` to `/sessions?export=1`, both keeping the filters. |
 | `src/styles/motion.css` | Short CSS-only motion: 150 ms page fade (only when the tab or session changes by a click; another module, other filters or `?checks=1` swap only the content below the switcher, 120 ms; the switchers' active outline slides in 150 ms), 120 ms hover/focus, 180 ms disclosures. All off under `prefers-reduced-motion: reduce`. |
 | `src/lib/chartDraw.ts`, `src/components/useDrawIn.ts` | Charts draw themselves (Web Animations API on the SVG Plot renders; transform, opacity and stroke-dashoffset only), once per chart per page visit when ≥ 25 % of it scrolls into view, and again at 0.6 × speed after a change of module or filters; never for live data, resizes, exports or under reduced motion. Pointing at a chart mid-draw finishes it; tips and clicks work throughout. Axes and gridlines fade in over 120 ms, then: bars grow from the baseline in 340 ms, 20 ms apart (≤ 210 ms), stacks as one unit, value labels fade in 100 ms after their bar; lines draw in 500 ms, then end dots pop (150 ms); V4 pre dot → connector (320 ms) → post dot → label; box plots open from the median (300 ms), whiskers extend (200 ms), single visits fade (120 ms); V6 cells fade and scale 0.9 → 1 (140 ms, 25 ms per row + 10 ms per column, all in within 500 ms); V21 visits sweep in left to right within 600 ms. Every chart is done within 800 ms of entering view. Timings: `DRAW` in `src/lib/motionTiming.ts`. |
 | `src/lib/motion.ts`, `src/components/useTableMotion.ts` | Table motion (Web Animations API, transform / opacity / background only): rows fade and rise 4 px in 160 ms (+15 ms per row, first 20 rows) on first render and when a filter or Show dev trials changes the rows; a sort slides rows to their new places in 200 ms (tables of ≤ 100 rows); a clickable row shows its pressed state for 80 ms before it opens; completion bars grow over 300 ms on first show; a cell whose value changes in a live update fades a highlight out over 600 ms (at most once per cell every 2 s); the chart/table toggle fades the new view in over 150 ms; downloads show ✓ for 1.2 s. Sort and open state never rely on the motion: `aria-sort` on the header, native `<details>` (expanded state) on the rows that open. Under reduced motion all of it is instant and the cell highlight stays for 1 s without fading. Timings: `MOTION` in `src/lib/motionTiming.ts`. |
@@ -228,9 +231,12 @@ in effect), `flaggedBy` and `flaggedAtUtc`.
 
 Sometimes the headset data is right but the study protocol differs in a way the [counting rules](#counting-rules) don't
 cover (they already count the old M4 layout, where Social was cut short on purpose, as complete). On a session page a
-reader can **Set status**: the overall session status (completed / quit early / in progress), with an optional note;
-"Mark completed" picks completed. Only the overall status can be set: module data (states, completion, scenes, scores)
-always stays exactly as computed from the recorded data.
+reader can **Set status**: the overall session status (completed / quit early / in progress), or **Mark complete** (B1:
+the same dialog with completed picked; shown while the status isn't completed). Every override and every clear needs a
+**reason** of at least 5 characters (`REASON_MIN` in `src/status/statusState.ts`, ≤ 200): without one Save stays
+disabled and `StatusProvider` refuses the write (the rules don't check it). The researcher is the signed-in email
+(`by`). Only the overall status can be set: module data (states, completion, scenes, scores) always stays exactly as
+computed from the recorded data.
 
 The override lives in `dashboardStatus/<runId>` = `{ status, by, atMs, note? }`; **Clear override** writes
 `{ cleared: true, by, atMs }` (never a delete); every change adds a write-once entry under
@@ -238,9 +244,36 @@ The override lives in `dashboardStatus/<runId>` = `{ status, by, atMs, note? }`;
 (`effectiveStatus`, `applyStatusOverrides`) applies it in `getAnalysis` before the study split and the filters, so the
 KPIs, the status filter, V3, the Sessions table status column and `sessions.csv` count the status set by hand; module
 numbers (funnel, completion, V6, V15, V20, module tables and CSVs) always use the computed states. The computed status
-stays on `session.override`; a pen marker (tooltip "Set by X on date; recorded as Y") shows on the session's status
-badge and in the Sessions table status cell, and the Overview's Data checks lists them ("Overridden statuses: N").
-`sessions.csv` gains `statusOriginal`, `statusOverride`, `statusSetBy`, `statusSetAtUtc`. Like Change label, Set status stays hidden while signed out and until the rules are published.
+stays on `session.override`; a **manual** tag (pen + "manual", tooltip "Set by X on date; recorded as Y" + the
+reason) shows wherever an overridden status shows: the session header (with "automatic: <status>" beside it, and
+Automatic / Final status in the page's facts), the Sessions table status cell and the session's V6 row (and V6's table
+view, which gains a Status column). The Overview's Data checks lists them ("Overridden statuses: N").
+`sessions.csv` gains `statusOriginal`, `statusOverride`, `statusSetBy`, `statusSetAtUtc` (and, for the
+[session page](#session-page), `endReasonLabel`, `lastHeartbeatUtc`, `notes`). Like Change label, Set status stays hidden while signed out and until the rules are published.
+
+## Session page
+
+`/sessions/:runId` adds, under the header:
+
+- **End reason** (B7, `src/model/endReason.ts`): "Ended: app closed · last activity 14:32 ET" (or "Still running",
+  "No end recorded"). First match: the run's `endReason` (finished / new participant / app closed / headset off — only
+  when the headset sends `headset_off`; any other value is shown as sent); then, only when the run has
+  `lastHeartbeatAtMs` (Unity A5): heartbeat ≤ 2 min old (`HEARTBEAT_STOP_MS`) → still running, else **crash**; then the
+  computed status `in_progress` → still running; otherwise **no end recorded** (every run before A5). The time is the
+  last heartbeat once the run has one ("last heartbeat 14:32 ET"), else the last activity. `now` is the time the data
+  was loaded, the same as for the session status. Also an **End reason** column on Sessions and `endReasonLabel` in
+  `sessions.csv` (`endReason` stays the headset's raw value).
+- **Scene timeline table** (B2, `src/model/sceneTimeline.ts`) under V21: #, scene, module, attempt, entered, left,
+  minutes, entry, status, one row per scene visit, times in America/New_York with an "ET" suffix (EST or EDT as it
+  applies). A visit without `endedAtMs` shows **no exit logged** and no minutes: nothing is guessed (not from
+  `durationSec` or the next visit). Its CSV button (also in Export all) writes one row per visit with `enteredEt` /
+  `leftEt` ("2026-11-30 17:14:53 ET") and `enteredUtc` / `leftUtc` (ISO 8601).
+- **Researcher notes** (D2, `src/notes/`): the run's notes, oldest first, and an Add note box (1–1000 characters,
+  written by `src/data/notes.ts`; write-once, so a correction is a new note). Notes go into `sessions.csv` (`notes`,
+  `; `-joined) and a new `session_notes.csv` (runId, participantId, atUtc, by, text; one row per note) in the Raw data
+  menu. Like Change label and Set status, the box stays hidden while signed out and until the rules are published (the
+  read of `dashboard/notes` is denied), and the exports then have no notes. With fixtures, notes stay in memory in the
+  tab.
 
 ## Counting rules
 

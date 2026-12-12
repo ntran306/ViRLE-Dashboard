@@ -12,6 +12,7 @@ import { ModuleChip } from '../components/ModuleChip.tsx';
 import { StatusBadge } from '../components/StatusBadge.tsx';
 import { StudyBadge } from '../components/StudyBadge.tsx';
 import { decisionLabel, reasonsText } from '../model/studyFilter.ts';
+import { endReason } from '../model/endReason.ts';
 import ui from '../components/ui.module.css';
 import { fmtDateTime, fmtSecAsMin } from '../lib/format.ts';
 import { STUDY_MODULES, type Session } from '../model/index.ts';
@@ -40,6 +41,7 @@ export function SessionsPage() {
       key: m, label: m, value: (s) => STATE_RANK[s.modules[m]?.state ?? 'not_started'],
       render: (s) => <ModuleChip module={m} state={s.modules[m]?.state ?? 'not_started'} iconOnly />,
     })),
+    { key: 'end', label: 'End reason', title: 'How the session ended (B7): the headset’s end reason, else still running / no end recorded', value: (s) => endReason(s, a.dataset.loadedAtMs).label, render: (s) => <span style={{ whiteSpace: 'nowrap' }}>{endReason(s, a.dataset.loadedAtMs).label}</span> },
     { key: 'branch', label: 'Branch', title: BRANCH_DEF, value: (s) => s.m4Branch ?? '' },
     { key: 'visits', label: 'Scene visits', value: (s) => s.sceneVisits.length, num: true },
     { key: 'replays', label: 'Replays', value: replays, num: true },

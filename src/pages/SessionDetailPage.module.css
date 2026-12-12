@@ -29,3 +29,7 @@
 .histories { display: grid; gap: 2px; margin: -8px 0 16px; }
 .histories > * { margin: 0; }
 .histories:empty { display: none; }
+.noExit { color: var(--text-2); font-style: italic; white-space: nowrap; }
+/* B7: "Ended: app closed · last activity 14:32 ET", one quiet line under the header. */
+.ended { margin: -8px 0 10px; color: var(--text-2); font-size: 13px; }
+.ended strong { color: var(--text); font-weight: 600; }

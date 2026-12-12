@@ -14,9 +14,14 @@ import { FlagHistory } from '../flags/FlagHistory.tsx';
 import { fmtDateTime, fmtPct, fmtPts, fmtSecAsMin, phaseTag } from '../lib/format.ts';
 import { StatusControl } from '../status/StatusControl.tsx';
 import { StatusHistory } from '../status/StatusHistory.tsx';
+import { NotesBox } from '../notes/NotesBox.tsx';
+import { endReason, type EndInfo } from '../model/endReason.ts';
+import { etClock, etDateTime } from '../model/sceneTimeline.ts';
+import { SceneTimelineTable } from './SceneTimelineTable.tsx';
 import { MODULE_IDS, moduleDef, type AnswerRec, type MetricRec, type ModuleVisit, type SceneVisit, type Session, type TaskRec } from '../model/index.ts';
 import { BRANCH_DEF } from '../charts/module.tsx';
 import { statusWord } from '../model/statusOverride.ts';
+import { recordedStatus } from '../status/statusState.ts';
 import { useAnalysis } from '../state/AnalysisContext.ts';
 import { useLinkTo } from '../state/url.ts';
 import styles from './SessionDetailPage.module.css';
@@ -53,6 +58,7 @@ export function SessionDetailPage() {
   const decision = a.study(s.runId);
   const warnings = a.dataset.warnings.filter((w) => w.path.includes(s.runId));
   const modules = MODULE_IDS.flatMap((m) => (s.modules[m] ? [s.modules[m]] : [])) as ModuleVisit[];
+  const end = endReason(s, a.dataset.loadedAtMs);
 
   return (
     <main className={ui.page}>
@@ -69,6 +75,7 @@ export function SessionDetailPage() {
           <FlagControl runId={s.runId} participantId={s.participantId} decision={decision} config={a.config.studyFilter} />
         </span>
       </div>
+      <EndLine end={end} />
       <div className={styles.histories}>
         <StatusHistory runId={s.runId} />
         <FlagHistory runId={s.runId} />
@@ -87,7 +94,10 @@ export function SessionDetailPage() {
         <Stat label="Pauses" value={`${s.pauseCount} · ${fmtSecAsMin(s.pausedTotalSec)}`} />
         <Stat label="Scene visits" value={String(s.sceneVisits.length)} />
         <Stat label="Replays" value={String(s.sceneVisits.filter((v) => v.sceneAttempt > 1).length)} />
+        <Stat label="Automatic status" value={statusWord(recordedStatus(s))} />
+        <Stat label="Final status" value={`${statusWord(s.status)}${s.override ? ' (manual)' : ''}`} />
         {s.recordedStatus ? <Stat label="Recorded by headset" value={statusWord(s.recordedStatus)} /> : null}
+        <Stat label="End reason" value={end.label} />
         <Stat label="Last activity" value={fmtDateTime(s.lastActivityMs)} />
       </div>
       {warnings.length ? (
@@ -97,14 +107,28 @@ export function SessionDetailPage() {
         </div>
       ) : null}
 
+      <NotesBox session={s} />
+
       <div className={ui.stack}>
         {s.sceneVisits.length ? <Timeline session={s} onPick={openVisit} /> : null}
+        {s.sceneVisits.length ? <SceneTimelineTable session={s} onPick={openVisit} /> : null}
         <AnswerGrid session={s} cohort={a.all().questions} smallN={a.config.smallN} />
       </div>
 
       <h2 className={ui.sectionTitle}>Which scenes did they visit?</h2>
       {modules.map((mv) => <ModuleSection key={mv.module} mv={mv} s={s} />)}
     </main>
+  );
+}
+
+/** B7: "Ended: app closed · last activity 14:32 ET" ("last heartbeat" once the run sends one, Unity A5). */
+function EndLine({ end }: { end: EndInfo }) {
+  const head = end.kind === 'running' ? 'Still running' : end.kind === 'no_end' ? 'No end recorded' : end.kind === 'crash' ? 'Ended: crash (heartbeat stopped)' : `Ended: ${end.label}`;
+  return (
+    <p className={styles.ended}>
+      <strong>{head}</strong>
+      {end.lastMs !== undefined ? <> · <span title={etDateTime(end.lastMs)}>last {end.lastSource === 'heartbeat' ? 'heartbeat' : 'activity'} {etClock(end.lastMs)}</span></> : null}
+    </p>
   );
 }
 
