@@ -1,7 +1,8 @@
 // Emulator tests for database.rules.json (PLAN.md §12.6). Run with `npm run test:rules`: it starts the Realtime
 // Database emulator under the demo project `demo-virle` (a demo- project never reaches a real database), loads the
-// rules file and runs the 12-case flag matrix, the status-override matrix (S1–S12) and extra attack cases. Headset writes are replayed as raw REST calls,
-// exactly as ViRLEDataService sends them (unauthenticated PATCH / PUT with an ETag).
+// rules file and runs the 12-case flag matrix, the status-override matrix (S1–S11), the dashboard/ matrices (R flag
+// reason, N notes, F frozen datasets, V surveys, U unchanged) and extra attack cases. Headset writes are replayed as raw
+// REST calls, exactly as ViRLEDataService sends them (unauthenticated PATCH / PUT with an ETag).
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import {
@@ -23,6 +24,21 @@ const RUN_DONE = '20261130T090000Z_cd34';
 const NO_RUN = '20261202T000000Z_ffff';
 const GROUP = 'module4_social_issues';
 const HIST_KEY = '-Oexisting000000001';
+
+/** A 20-character push-style key. */
+const pid = (tag: string) => `-O${tag}`.padEnd(20, '0');
+const NOTE_ID = pid('note1');
+const FROZEN_ID = `2026-12-11_${pid('frozen1')}`;
+const DS = pid('dsSUS1');
+const DS_OLD = pid('dsSUS0');
+const DS_UEQ = pid('dsUEQ1');
+const SHA = 'a'.repeat(64);
+const T0 = 1764500000000;
+const SEEDED_NOTE = { text: 'Participant asked to pause at M2.', by: READER.email, atMs: T0 };
+const SEEDED_FROZEN = { by: READER.email, atMs: T0, dashboardVersion: '0.3.0+abfb319 2026-12-11', rulesVersion: '2026-12-11', rawSha256: SHA, analysisCsv: 'participant,module\nuser12,M0\n' };
+const SURVEY_COLUMNS = { c00: { label: 'SUS total', type: 'number' }, c01: { label: 'Group', type: 'category' } };
+const seededSurvey = (instrument: string, rows: Record<string, unknown>) =>
+  ({ name: `${instrument} wave 1`, instrument, by: READER.email, atMs: T0, columns: SURVEY_COLUMNS, rows });
 
 let env: RulesTestEnvironment;
 let rest: string; // http://host:port
@@ -54,6 +70,17 @@ beforeEach(async () => {
       dashboardFlagHistory: { [RUN]: { [HIST_KEY]: { devTrial: true, by: READER.email, atMs: 1764500000000, note: 'headset test' } } },
       dashboardStatus: { [RUN]: { status: 'completed', by: READER.email, atMs: 1764500000000, note: 'Finished; headset closed early' } },
       dashboardStatusHistory: { [RUN]: { [HIST_KEY]: { status: 'completed', by: READER.email, atMs: 1764500000000, note: 'Finished; headset closed early' } } },
+      dashboard: {
+        notes: { [RUN]: { [NOTE_ID]: SEEDED_NOTE } },
+        frozen: { [FROZEN_ID]: SEEDED_FROZEN },
+        surveys: {
+          [DS_OLD]: seededSurvey('SUS', { user12: { c00: 70 } }),
+          [DS]: seededSurvey('SUS', { user12: { c00: 72.5, c01: 'A' }, '0013': { c00: 40 } }),
+          [DS_UEQ]: seededSurvey('UEQ', { user12: { c00: 1.5 } }),
+        },
+        surveyActive: { SUS: { datasetId: DS, by: READER.email, atMs: T0 } },
+        surveyActiveHistory: { SUS: { [pid('hist1')]: { datasetId: DS, by: READER.email, atMs: T0 } } },
+      },
     });
   });
 });
@@ -453,5 +480,398 @@ describe('S11. the flag feature is unchanged next to the status nodes', () => {
     await assertSucceeds(db(as(READER)).ref().update(flagUpdate(RUN_DONE, valid())));
     await assertFails(db(as(READER)).ref().update(statusUpdate(RUN_DONE, valid())));
     await assertFails(db(as(READER)).ref().update(flagUpdate(RUN_DONE, okStatus(), '-Onew00000000000002')));
+  });
+});
+
+// ---- Flag reason (dashboardFlags/<runId>/reason, C3) ---------------------------------------------------------------
+
+describe('R0. reason is optional: the published flag shape and existing records stay valid', () => {
+  it.each<[string, Record<string, unknown>]>([
+    ['Dev trial with a note', { devTrial: true, by: READER.email, atMs: TS, note: 'headset test' }],
+    ['Dev trial without a note', { devTrial: true, by: READER.email, atMs: TS }],
+    ['Study with a note', { devTrial: false, by: READER.email, atMs: TS, note: 'confirmed' }],
+    ['Study without a note', { devTrial: false, by: READER.email, atMs: TS }],
+  ])('the old shape (no reason), exactly as the current writer sends it, is still writable: %s', async (_, value) => {
+    await assertSucceeds(db(as(READER)).ref().update(flagUpdate(RUN, value)));
+    await assertSucceeds(db(as(READER)).ref().update(flagUpdate(RUN_DONE, value)));
+    const flag = (await serverValue(`dashboardFlags/${RUN}`)) as Record<string, unknown>;
+    expect(flag.reason).toBeUndefined();
+  });
+  it('an existing record without a reason is read back unchanged, and history grows next to it', async () => {
+    const seeded = { devTrial: true, by: READER.email, atMs: 1764500000000, note: 'headset test' };
+    let read: unknown;
+    await assertSucceeds(db(as(READER2)).ref(`dashboardFlags/${RUN}`).once('value').then((snap) => { read = snap.val(); }));
+    expect(read).toEqual(seeded);
+    await assertSucceeds(db(as(READER2)).ref().update(flagUpdate(RUN, valid(READER2.email, { devTrial: true, reason: 'pilot' }), '-Onew00000000000002')));
+    // The old reasonless history entry is untouched; the new one has the reason.
+    expect(await serverValue(`dashboardFlagHistory/${RUN}/${HIST_KEY}`)).toEqual(seeded);
+    expect(await serverValue(`dashboardFlagHistory/${RUN}/-Onew00000000000002`)).toMatchObject({ reason: 'pilot' });
+  });
+  it('a flag with a reason can be replaced by one without (reason is never required)', async () => {
+    await assertSucceeds(db(as(READER)).ref().update(flagUpdate(RUN, valid(READER.email, { devTrial: true, reason: 'duplicate' }))));
+    await assertSucceeds(db(as(READER)).ref().update(flagUpdate(RUN, valid(READER.email, { devTrial: true }), '-Onew00000000000002')));
+    expect(await serverValue(`dashboardFlags/${RUN}/reason`)).toBeNull();
+  });
+});
+
+describe('R1. a dev-trial flag may carry a reason from the enum', () => {
+  it.each(['dev_trial', 'pilot', 'withdrew', 'duplicate'])('reason %s with devTrial: true, flag + history', async (reason) => {
+    await assertSucceeds(db(as(READER)).ref().update(flagUpdate(RUN_DONE, valid(READER.email, { devTrial: true, reason }))));
+    expect(await serverValue(`dashboardFlags/${RUN_DONE}`)).toMatchObject({ devTrial: true, reason });
+  });
+  it('a flag without a reason is still allowed (both labels)', async () => {
+    await assertSucceeds(db(as(READER)).ref().update(flagUpdate(RUN_DONE, valid(READER.email, { devTrial: true }))));
+    await assertSucceeds(db(as(READER)).ref().update(flagUpdate(RUN_DONE, valid(), '-Onew00000000000002')));
+  });
+});
+
+describe('R2. invalid reasons are denied', () => {
+  it.each<[string, Record<string, unknown>]>([
+    ['reason with devTrial: false', valid(READER.email, { reason: 'pilot' })],
+    ['reason not in the enum (other)', valid(READER.email, { devTrial: true, reason: 'other' })],
+    ['reason not in the enum (Pilot, case)', valid(READER.email, { devTrial: true, reason: 'Pilot' })],
+    ['reason empty', valid(READER.email, { devTrial: true, reason: '' })],
+    ['reason not a string', valid(READER.email, { devTrial: true, reason: 1 })],
+    ['reason without devTrial', { by: READER.email, atMs: TS, reason: 'pilot' }],
+  ])('%s', async (_, value) => {
+    await assertFails(db(as(READER)).ref().update(flagUpdate(RUN, value)));
+    await assertFails(db(as(READER)).ref(`dashboardFlags/${RUN_DONE}`).set(value));
+    await assertFails(db(as(READER)).ref(`dashboardFlagHistory/${RUN}/-Onew9`).set(value));
+    expect(await serverValue(`dashboardFlags/${RUN}`)).toMatchObject({ devTrial: true, note: 'headset test' });
+    expect(await serverValue(`dashboardFlags/${RUN_DONE}`)).toBeNull();
+  });
+  it('a reason cannot be added to an existing flag on its own (keeps the old author / time)', async () => {
+    await assertFails(db(as(READER)).ref(`dashboardFlags/${RUN}/reason`).set('pilot'));
+    await assertFails(db(as(READER2)).ref(`dashboardFlags/${RUN}`).update({ reason: 'pilot' }));
+  });
+});
+
+// ---- dashboard/ (notes, frozen datasets, surveys) ------------------------------------------------------------------
+
+const DASHBOARD_PATHS = ['dashboard', 'dashboard/notes', `dashboard/notes/${RUN}`, 'dashboard/frozen', 'dashboard/surveys',
+  `dashboard/surveys/${DS}`, 'dashboard/surveyActive', 'dashboard/surveyActiveHistory'];
+
+describe('D1. readers can read dashboard/; non-readers, unverified and unauthenticated cannot', () => {
+  it.each(DASHBOARD_PATHS)('%s', async (path) => {
+    await assertSucceeds(db(as(READER)).ref(path).once('value'));
+    await assertSucceeds(db(as(READER2)).ref(path).once('value'));
+    await assertFails(db(as(STRANGER)).ref(path).once('value'));
+    await assertFails(db(anon()).ref(path).once('value'));
+    await assertFails(db(as(READER, false)).ref(path).once('value'));
+  });
+});
+
+describe('D2. nothing else under dashboard/ is writable, and dashboard/ cannot be replaced or deleted', () => {
+  it.each<[string, (c: RulesTestContext) => Promise<unknown>]>([
+    ['an unknown child', (c) => db(c).ref('dashboard/labelDefs/x').set({ name: 'x' })],
+    ['a value on dashboard/ itself', (c) => db(c).ref('dashboard').set({ notes: {} })],
+    ['remove() dashboard/', (c) => db(c).ref('dashboard').remove()],
+    ['remove() all notes', (c) => db(c).ref('dashboard/notes').remove()],
+    ['remove() all frozen datasets', (c) => db(c).ref('dashboard/frozen').remove()],
+    ['remove() all surveys', (c) => db(c).ref('dashboard/surveys').remove()],
+    ['remove() all active pointers', (c) => db(c).ref('dashboard/surveyActive').remove()],
+    ['remove() all active history', (c) => db(c).ref('dashboard/surveyActiveHistory').remove()],
+  ])('%s', async (_, write) => {
+    await assertFails(write(as(READER)));
+    expect(await serverValue(`dashboard/notes/${RUN}/${NOTE_ID}`)).toEqual(SEEDED_NOTE);
+    expect(await serverValue(`dashboard/surveyActive/SUS/datasetId`)).toBe(DS);
+  });
+});
+
+// ---- Notes (dashboard/notes/<runId>/<noteId>, D2) ------------------------------------------------------------------
+
+const note = (extra: Record<string, unknown> = {}, email = READER.email) => ({ text: 'Headset slipped during M3.', by: email, atMs: TS, ...extra });
+const NEW_NOTE = pid('note2');
+
+describe('N1. a reader adds a note to an existing run', () => {
+  it.each([['short', 'x'], ['1000 characters', 'x'.repeat(1000)]])('%s', async (_, text) => {
+    await assertSucceeds(db(as(READER2)).ref(`dashboard/notes/${RUN_DONE}/${NEW_NOTE}`).set(note({ text }, READER2.email)));
+    expect(await serverValue(`dashboard/notes/${RUN_DONE}/${NEW_NOTE}`)).toMatchObject({ text, by: READER2.email });
+  });
+  it('through a root update (the writer\'s call), next to the seeded note', async () => {
+    await assertSucceeds(db(as(READER)).ref().update({ [`dashboard/notes/${RUN}/${NEW_NOTE}`]: note() }));
+    expect(Object.keys((await serverValue(`dashboard/notes/${RUN}`)) as object)).toHaveLength(2);
+  });
+});
+
+describe('N2. notes are write-once and never deleted', () => {
+  const path = `dashboard/notes/${RUN}/${NOTE_ID}`;
+  it.each<[string, (c: RulesTestContext) => Promise<unknown>]>([
+    ['overwrite with a valid note', (c) => db(c).ref(path).set(note())],
+    ['overwrite through a root update', (c) => db(c).ref().update({ [path]: note() })],
+    ['edit the text', (c) => db(c).ref(`${path}/text`).set('edited')],
+    ['remove() the note', (c) => db(c).ref(path).remove()],
+    ['update with null', (c) => db(c).ref().update({ [path]: null })],
+    ['remove() the run\'s notes', (c) => db(c).ref(`dashboard/notes/${RUN}`).remove()],
+  ])('%s', async (_, write) => {
+    await assertFails(write(as(READER)));
+    expect(await serverValue(path)).toEqual(SEEDED_NOTE);
+  });
+});
+
+describe('N3. invalid notes are denied', () => {
+  it.each<[string, Record<string, unknown>]>([
+    ['by = someone else', note({}, READER2.email)],
+    ['client time', note({ atMs: Date.now() })],
+    ['text 1001 characters', note({ text: 'x'.repeat(1001) })],
+    ['text empty', note({ text: '' })],
+    ['text not a string', note({ text: 5 })],
+    ['text missing', { by: READER.email, atMs: TS }],
+    ['by missing', { text: 'x', atMs: TS }],
+    ['extra key', note({ participantName: 'Jane' })],
+  ])('%s', async (_, value) => {
+    await assertFails(db(as(READER)).ref(`dashboard/notes/${RUN_DONE}/${NEW_NOTE}`).set(value));
+    expect(await serverValue(`dashboard/notes/${RUN_DONE}`)).toBeNull();
+  });
+  it('a run not in virle/runs, or a key that is not a push id, is denied', async () => {
+    await assertFails(db(as(READER)).ref(`dashboard/notes/${NO_RUN}/${NEW_NOTE}`).set(note()));
+    await assertFails(db(as(READER)).ref(`dashboard/notes/${RUN_DONE}_01/${NEW_NOTE}`).set(note()));
+    await assertFails(db(as(READER)).ref(`dashboard/notes/${RUN_DONE}/short`).set(note()));
+  });
+  it.each<[string, () => RulesTestContext, string]>([
+    ['signed-in non-reader', () => as(STRANGER), STRANGER.email],
+    ['reader with unverified email', () => as(READER, false), READER.email],
+    ['unauthenticated', anon, 'nobody@example.com'],
+  ])('%s cannot add a note', async (_, ctx, email) => {
+    await assertFails(db(ctx()).ref(`dashboard/notes/${RUN_DONE}/${NEW_NOTE}`).set(note({}, email)));
+    expect(await headset('PUT', `dashboard/notes/${RUN_DONE}/${NEW_NOTE}`, note({}, email))).toBe(401);
+    expect(await headset('DELETE', `dashboard/notes/${RUN}/${NOTE_ID}`)).toBe(401);
+    expect(await serverValue(`dashboard/notes/${RUN_DONE}`)).toBeNull();
+  });
+});
+
+// ---- Frozen datasets (dashboard/frozen/<YYYY-MM-DD>_<pushId>, C5) --------------------------------------------------
+
+const frozen = (extra: Record<string, unknown> = {}, email = READER.email) => ({ ...SEEDED_FROZEN, by: email, atMs: TS, ...extra });
+const NEW_FROZEN = `2026-12-12_${pid('frozen2')}`;
+
+describe('F1. a reader freezes a dataset', () => {
+  it('a valid record', async () => {
+    await assertSucceeds(db(as(READER2)).ref().update({ [`dashboard/frozen/${NEW_FROZEN}`]: frozen({}, READER2.email) }));
+    expect(await serverValue(`dashboard/frozen/${NEW_FROZEN}`)).toMatchObject({ by: READER2.email, rawSha256: SHA });
+  });
+  it('a CSV of exactly 2,000,000 characters', async () => {
+    await assertSucceeds(db(as(READER)).ref(`dashboard/frozen/${NEW_FROZEN}`).set(frozen({ analysisCsv: 'x'.repeat(2_000_000) })));
+  });
+});
+
+describe('F2. frozen datasets are write-once and never deleted', () => {
+  const path = `dashboard/frozen/${FROZEN_ID}`;
+  it.each<[string, (c: RulesTestContext) => Promise<unknown>]>([
+    ['overwrite with a valid record', (c) => db(c).ref(path).set(frozen())],
+    ['edit the CSV', (c) => db(c).ref(`${path}/analysisCsv`).set('x')],
+    ['remove() it', (c) => db(c).ref(path).remove()],
+    ['update with null', (c) => db(c).ref().update({ [path]: null })],
+  ])('%s', async (_, write) => {
+    await assertFails(write(as(READER)));
+    expect(await serverValue(path)).toEqual(SEEDED_FROZEN);
+  });
+});
+
+describe('F3. invalid frozen records are denied', () => {
+  it.each<[string, Record<string, unknown>]>([
+    ['by = someone else', frozen({}, READER2.email)],
+    ['client time', frozen({ atMs: Date.now() })],
+    ['CSV 2,000,001 characters', frozen({ analysisCsv: 'x'.repeat(2_000_001) })],
+    ['CSV empty', frozen({ analysisCsv: '' })],
+    ['rawSha256 upper case', frozen({ rawSha256: 'A'.repeat(64) })],
+    ['rawSha256 63 characters', frozen({ rawSha256: 'a'.repeat(63) })],
+    ['dashboardVersion 101 characters', frozen({ dashboardVersion: 'v'.repeat(101) })],
+    ['rulesVersion missing', { ...frozen(), rulesVersion: null }],
+    ['extra key (the raw JSON)', frozen({ raw: '{}' })],
+  ])('%s', async (_, value) => {
+    await assertFails(db(as(READER)).ref(`dashboard/frozen/${NEW_FROZEN}`).set(value));
+    expect(await serverValue(`dashboard/frozen/${NEW_FROZEN}`)).toBeNull();
+  });
+  it.each(['2026-12-12', pid('frozen2'), `26-12-12_${pid('frozen2')}`, `2026-12-12_short`])('id %s is denied', async (id) => {
+    await assertFails(db(as(READER)).ref(`dashboard/frozen/${id}`).set(frozen()));
+  });
+  it.each<[string, () => RulesTestContext, string]>([
+    ['signed-in non-reader', () => as(STRANGER), STRANGER.email],
+    ['unauthenticated', anon, 'nobody@example.com'],
+  ])('%s cannot freeze', async (_, ctx, email) => {
+    await assertFails(db(ctx()).ref(`dashboard/frozen/${NEW_FROZEN}`).set(frozen({}, email)));
+    expect(await headset('PUT', `dashboard/frozen/${NEW_FROZEN}`, frozen({}, email))).toBe(401);
+    expect(await headset('DELETE', `dashboard/frozen/${FROZEN_ID}`)).toBe(401);
+  });
+});
+
+// ---- Surveys (dashboard/surveys/<datasetId>, dashboard/surveyActive/<instrument> + history, D4) --------------------
+
+const NEW_DS = pid('dsSUS2');
+const survey = (extra: Record<string, unknown> = {}, email = READER.email) => ({
+  name: 'SUS wave 2', instrument: 'SUS', by: email, atMs: TS, columns: SURVEY_COLUMNS,
+  rows: { user12: { c00: 80, c01: 'B' }, user13: { c00: 65 }, '0013': { c01: 'A' } }, ...extra,
+});
+const pointer = (datasetId: string, extra: Record<string, unknown> = {}, email = READER.email) => ({ datasetId, by: email, atMs: TS, ...extra });
+/** The upload the writer makes (src/data/surveys.ts): dataset + active pointer + history entry in one update. */
+const uploadUpdate = (dsId: string, ds: Record<string, unknown>, instrument = 'SUS', entryId = pid('hist2'), email = READER.email) => ({
+  [`dashboard/surveys/${dsId}`]: ds,
+  [`dashboard/surveyActive/${instrument}`]: pointer(dsId, {}, email),
+  [`dashboard/surveyActiveHistory/${instrument}/${entryId}`]: pointer(dsId, {}, email),
+});
+const activateUpdate = (dsId: string, instrument = 'SUS', entryId = pid('hist2'), extra: Record<string, unknown> = {}) => ({
+  [`dashboard/surveyActive/${instrument}`]: pointer(dsId, extra),
+  [`dashboard/surveyActiveHistory/${instrument}/${entryId}`]: pointer(dsId, extra),
+});
+
+describe('V1. a reader uploads a survey dataset and makes it active', () => {
+  it('dataset + active pointer + history in one update', async () => {
+    await assertSucceeds(db(as(READER2)).ref().update(uploadUpdate(NEW_DS, survey({}, READER2.email), 'SUS', pid('hist2'), READER2.email)));
+    expect(await serverValue('dashboard/surveyActive/SUS')).toMatchObject({ datasetId: NEW_DS, by: READER2.email });
+    expect(await serverValue(`dashboard/surveys/${NEW_DS}/rows/user12`)).toEqual({ c00: 80, c01: 'B' });
+    expect(Object.keys((await serverValue('dashboard/surveyActiveHistory/SUS')) as object)).toHaveLength(2);
+  });
+  it('a new instrument (first upload creates its pointer)', async () => {
+    await assertSucceeds(db(as(READER)).ref().update(uploadUpdate(NEW_DS, survey({ instrument: 'NASA-TLX' }), 'NASA-TLX')));
+  });
+  it('a dataset alone (not made active)', async () => {
+    await assertSucceeds(db(as(READER)).ref(`dashboard/surveys/${NEW_DS}`).set(survey()));
+    expect(await serverValue('dashboard/surveyActive/SUS/datasetId')).toBe(DS);
+  });
+  it('60 columns (c00–c59), 40-character categories, a note on the pointer', async () => {
+    const columns = Object.fromEntries(Array.from({ length: 60 }, (_, i) => [`c${String(i).padStart(2, '0')}`, { label: `Q${i + 1}`, type: i === 59 ? 'category' : 'number' }]));
+    const row = Object.fromEntries(Object.keys(columns).map((k, i) => [k, i === 59 ? 'x'.repeat(40) : i]));
+    await assertSucceeds(db(as(READER)).ref().update({
+      [`dashboard/surveys/${NEW_DS}`]: survey({ columns, rows: { user12: row } }),
+      [`dashboard/surveyActive/SUS`]: pointer(NEW_DS, { note: 'n'.repeat(200) }),
+      [`dashboard/surveyActiveHistory/SUS/${pid('hist2')}`]: pointer(NEW_DS, { note: 'n'.repeat(200) }),
+    }));
+  });
+  it('switching back to an older dataset of the same instrument (pointer + history)', async () => {
+    await assertSucceeds(db(as(READER)).ref().update(activateUpdate(DS_OLD)));
+    expect(await serverValue('dashboard/surveyActive/SUS/datasetId')).toBe(DS_OLD);
+  });
+});
+
+describe('V2. datasets, pointers and history are never overwritten in place or deleted', () => {
+  it.each<[string, (c: RulesTestContext) => Promise<unknown>]>([
+    ['overwrite a dataset', (c) => db(c).ref(`dashboard/surveys/${DS}`).set(survey())],
+    ['re-upload under the same id', (c) => db(c).ref().update(uploadUpdate(DS, survey()))],
+    ['add a row to a dataset', (c) => db(c).ref(`dashboard/surveys/${DS}/rows/user99`).set({ c00: 1 })],
+    ['change one cell', (c) => db(c).ref(`dashboard/surveys/${DS}/rows/user12/c00`).set(1)],
+    ['rename a dataset', (c) => db(c).ref(`dashboard/surveys/${DS}/name`).set('renamed')],
+    ['remove() a dataset', (c) => db(c).ref(`dashboard/surveys/${DS}`).remove()],
+    ['remove() one row', (c) => db(c).ref(`dashboard/surveys/${DS}/rows/user12`).remove()],
+    ['remove() the active pointer', (c) => db(c).ref('dashboard/surveyActive/SUS').remove()],
+    ['update the pointer with null', (c) => db(c).ref().update({ 'dashboard/surveyActive/SUS': null })],
+    ['overwrite a history entry', (c) => db(c).ref(`dashboard/surveyActiveHistory/SUS/${pid('hist1')}`).set(pointer(DS_OLD))],
+    ['remove() a history entry', (c) => db(c).ref(`dashboard/surveyActiveHistory/SUS/${pid('hist1')}`).remove()],
+    ['partial pointer write keeping the old author / time', (c) => db(c).ref('dashboard/surveyActive/SUS/datasetId').set(DS_OLD)],
+  ])('%s', async (_, write) => {
+    await assertFails(write(as(READER)));
+    expect(await serverValue(`dashboard/surveys/${DS}/rows/user12`)).toEqual({ c00: 72.5, c01: 'A' });
+    expect(await serverValue('dashboard/surveyActive/SUS/datasetId')).toBe(DS);
+    expect(await serverValue(`dashboard/surveyActiveHistory/SUS/${pid('hist1')}/datasetId`)).toBe(DS);
+  });
+});
+
+describe('V3. invalid datasets are denied', () => {
+  it.each<[string, Record<string, unknown>]>([
+    ['by = someone else', survey({}, READER2.email)],
+    ['client time', survey({ atMs: Date.now() })],
+    ['extra key (an email column)', survey({ emails: { user12: 'a@b.c' } })],
+    ['name empty', survey({ name: '' })],
+    ['name 81 characters', survey({ name: 'n'.repeat(81) })],
+    ['instrument with a space', survey({ instrument: 'NASA TLX' })],
+    ['instrument 33 characters', survey({ instrument: 'I'.repeat(33) })],
+    ['no columns', survey({ columns: null })],
+    ['no rows', survey({ rows: null })],
+    ['column key c60 (a 61st column)', survey({ columns: { ...SURVEY_COLUMNS, c60: { label: 'x', type: 'number' } } })],
+    ['column key named after the header', survey({ columns: { email: { label: 'Email', type: 'category' } } })],
+    ['column type text', survey({ columns: { c00: { label: 'Comments', type: 'text' } } })],
+    ['column label 81 characters', survey({ columns: { c00: { label: 'l'.repeat(81), type: 'number' } } })],
+    ['column with an extra key', survey({ columns: { c00: { label: 'SUS', type: 'number', header: 'x' } } })],
+    ['category cell 41 characters', survey({ rows: { user12: { c01: 'x'.repeat(41) } } })],
+    ['category cell empty', survey({ rows: { user12: { c01: '' } } })],
+    ['text in a number column', survey({ rows: { user12: { c00: '80' } } })],
+    ['number in a category column', survey({ rows: { user12: { c01: 1 } } })],
+    ['boolean cell', survey({ rows: { user12: { c00: true } } })],
+    ['nested cell', survey({ rows: { user12: { c00: { v: 1 } } } })],
+    ['cell for a column that is not defined', survey({ rows: { user12: { c05: 1 } } })],
+    ['row key with upper case (not normalized)', survey({ rows: { User12: { c00: 1 } } })],
+    ['row key with a space', survey({ rows: { 'user 12': { c00: 1 } } })],
+    ['row key 65 characters', survey({ rows: { ['u'.repeat(65)]: { c00: 1 } } })],
+  ])('%s', async (_, value) => {
+    await assertFails(db(as(READER)).ref().update(uploadUpdate(NEW_DS, value)));
+    await assertFails(db(as(READER)).ref(`dashboard/surveys/${NEW_DS}`).set(value));
+    expect(await serverValue(`dashboard/surveys/${NEW_DS}`)).toBeNull();
+    expect(await serverValue('dashboard/surveyActive/SUS/datasetId')).toBe(DS);
+  });
+  it('a dataset id that is not a push id is denied', async () => {
+    await assertFails(db(as(READER)).ref('dashboard/surveys/sus-wave-2').set(survey()));
+  });
+});
+
+describe('V4. invalid active pointers are denied', () => {
+  it.each<[string, string, Record<string, unknown>, string?]>([
+    ['a dataset that does not exist', pid('missing'), {}],
+    ['a dataset of another instrument', DS_UEQ, {}],
+    ['forged by', DS_OLD, { by: READER2.email }],
+    ['client time', DS_OLD, { atMs: Date.now() }],
+    ['extra key', DS_OLD, { archived: true }],
+    ['note 201 characters', DS_OLD, { note: 'n'.repeat(201) }],
+    ['datasetId not a string', DS_OLD, { datasetId: 5 }],
+    ['instrument key with a space', DS_OLD, {}, 'NASA TLX'],
+  ])('%s: pointer + history, pointer alone, history alone', async (_, dsId, extra, instrument = 'SUS') => {
+    const value = pointer(dsId, extra);
+    await assertFails(db(as(READER)).ref().update({ [`dashboard/surveyActive/${instrument}`]: value, [`dashboard/surveyActiveHistory/${instrument}/${pid('hist2')}`]: value }));
+    await assertFails(db(as(READER)).ref(`dashboard/surveyActive/${instrument}`).set(value));
+    await assertFails(db(as(READER)).ref(`dashboard/surveyActiveHistory/${instrument}/${pid('hist2')}`).set(value));
+    expect(await serverValue('dashboard/surveyActive/SUS/datasetId')).toBe(DS);
+  });
+  it('an upload whose pointer sits under another instrument is denied', async () => {
+    await assertFails(db(as(READER)).ref().update(uploadUpdate(NEW_DS, survey(), 'UEQ')));
+    await assertFails(db(as(READER)).ref().update({ [`dashboard/surveys/${NEW_DS}`]: survey(), 'dashboard/surveyActive/UEQ': pointer(NEW_DS) }));
+    await assertFails(db(as(READER)).ref().update({ [`dashboard/surveys/${NEW_DS}`]: survey(), [`dashboard/surveyActiveHistory/UEQ/${pid('hist2')}`]: pointer(NEW_DS) }));
+  });
+  it('a history key that is not a push id is denied', async () => {
+    await assertFails(db(as(READER)).ref().update(activateUpdate(DS_OLD, 'SUS', 'h1')));
+    await assertFails(db(as(READER)).ref('dashboard/surveyActiveHistory/SUS/h1').set(pointer(DS_OLD)));
+  });
+  it('the update is atomic: a bad dataset also rejects the pointer and history', async () => {
+    await assertFails(db(as(READER)).ref().update(uploadUpdate(NEW_DS, survey({ rows: { user12: { c00: 'bad' } } }))));
+    expect(await serverValue('dashboard/surveyActive/SUS/datasetId')).toBe(DS);
+    expect(Object.keys((await serverValue('dashboard/surveyActiveHistory/SUS')) as object)).toHaveLength(1);
+  });
+});
+
+describe('V5. non-readers and unauthenticated cannot upload or switch surveys', () => {
+  it.each<[string, () => RulesTestContext, string]>([
+    ['signed-in non-reader', () => as(STRANGER), STRANGER.email],
+    ['reader with unverified email', () => as(READER, false), READER.email],
+    ['unauthenticated', anon, 'nobody@example.com'],
+  ])('%s', async (_, ctx, email) => {
+    await assertFails(db(ctx()).ref().update(uploadUpdate(NEW_DS, survey({}, email), 'SUS', pid('hist2'), email)));
+    await assertFails(db(ctx()).ref(`dashboard/surveys/${NEW_DS}`).set(survey({}, email)));
+    await assertFails(db(ctx()).ref('dashboard/surveyActive/SUS').set(pointer(DS_OLD, {}, email)));
+    expect(await headset('PUT', `dashboard/surveys/${NEW_DS}`, survey({}, email))).toBe(401);
+    expect(await headset('PATCH', 'dashboard/surveyActive/SUS', { datasetId: DS_OLD })).toBe(401);
+    expect(await headset('DELETE', `dashboard/surveys/${DS}`)).toBe(401);
+    expect(await serverValue(`dashboard/surveys/${NEW_DS}`)).toBeNull();
+  });
+});
+
+// ---- Unchanged next to dashboard/ ----------------------------------------------------------------------------------
+
+describe('U1. headsets and the existing dashboard writes are unaffected by dashboard/', () => {
+  it('headset PATCH of a run and a scene row, and the counter PUT, are still allowed', async () => {
+    const id = '20261211T120000Z_0e0f';
+    expect(await headset('PATCH', `virle/runs/${id}`, { runId: id, participantId: 'User41', environment: 'device', status: 'in_progress', schemaVersion: 2 })).toBe(200);
+    expect(await headset('PATCH', `virle/${GROUP}/${id}_01`, { runId: id, scene: 'SocialIssues', status: 'in_progress', schemaVersion: 2 })).toBe(200);
+    expect(await headset('PATCH', `virle/runs/${RUN}`, { lastActivityUtc: '2026-12-11T12:01:00Z' })).toBe(200);
+    expect(await headset('PUT', 'virle/userCounter', 30)).toBe(200);
+    expect(await serverValue('virle/userCounter')).toBe(30);
+    expect(await serverValue(`dashboard/notes/${RUN}/${NOTE_ID}`)).toEqual(SEEDED_NOTE);
+  });
+  it('a flag and a status override are still allowed', async () => {
+    await assertSucceeds(db(as(READER)).ref().update(flagUpdate(RUN_DONE, valid())));
+    await assertSucceeds(db(as(READER)).ref().update(statusUpdate(RUN_DONE, okStatus())));
+  });
+  it('a dashboard/ write cannot carry a virle/ or another node\'s write in the same update', async () => {
+    await assertFails(db(as(READER)).ref().update({ [`dashboard/notes/${RUN_DONE}/${NEW_NOTE}`]: note(), [`virle/runs/${RUN_DONE}/status`]: 'quit_early' }));
+    await assertFails(db(as(READER)).ref().update({ ...uploadUpdate(NEW_DS, survey()), 'dashboardReaders/mallory@example,com': true }));
+    expect(await serverValue(`dashboard/notes/${RUN_DONE}`)).toBeNull();
+    expect(await serverValue(`virle/runs/${RUN_DONE}/status`)).toBe('completed');
   });
 });
