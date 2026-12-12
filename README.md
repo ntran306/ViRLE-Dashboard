@@ -147,6 +147,7 @@ has no `database` target, so `firebase deploy` can't publish them either.
 |---|---|---|
 | `fixtures/cases.json` | Hand-written runs, one per edge case: full M0→M4, quit in M2, SocialIssues replay, editor run, orphan row, stale run, `pending` participant, one optional M1 trade, M2 retries + pre/post gain, unpaired question, unknown scene, bad row. Written against "now" = 2026-12-02T12:00Z. | yes |
 | `fixtures/synthetic-200.json` | 200 simulated runs (~4.9 MB), `npm run fixture` (= `tsx scripts/make-fixture.ts --sessions 200 --seed 1`). Deterministic for a given seed. | no, generated |
+| `fixtures/synthetic-live.json` | 4 runs in progress **now** (one fine, one amber + long scene, one red heartbeat, one editor run) and one finished, for the Live page: `npm run fixture:live`, then `VITE_FIXTURE=synthetic-live` in `.env.fixture.local` and `npm run dev:fixture`. The times are relative to when it was generated: regenerate it after 30 min. | no, generated |
 
 Both files hold `{ "virle": { … } }` in the exact schemaVersion-2 shape the headsets write. Never put real data
 exports in `fixtures/` itself: `fixtures/local/` and `*.export.json` are git-ignored.
@@ -164,13 +165,17 @@ the dev server (`import.meta.env.DEV`), never by `vite build`. Don't commit, cop
 | `src/config/modules.json` | Scene lists per module (required / optional / untracked, `optionalMin`, M4's `legacy` layout) and tunables (`staleAfterHours` = the activity window, `smallN`, `itemAnalysisMinN`, `questionPairs`, `studyFilter`). Update by hand when ModuleMenuConfig changes in Unity. See [Counting rules](#counting-rules). |
 | `src/data/` | Data sources (`firebase`, `fixture`) and the React provider that normalizes each snapshot; `useData()` also reports the live connection and error kind. |
 | `src/export/` | Chart and table downloads: `snapshot.ts` (chart DOM → standalone SVG → 2× PNG, in the browser), `tableCsv.ts`, the Export all registry. File names and captions are pure helpers in `src/model/exportMeta.ts`. |
-| `src/flags/` | Study / dev-trial flags: `FlagsProvider` (live flags, writes through `src/data/flags.ts`), `FlagControl` (badge + Change label dialog), `FlagHistory`. |
+| `src/flags/` | Study / dev-trial flags: `FlagsProvider` (live flags, writes through `src/data/flags.ts`), `FlagControl` (badge + Change label dialog, with the optional exclusion reason), `FlagHistory`. |
+| `src/model/flow.ts`, `src/charts/flow.tsx` | Participant flow chart V26 (C3): `flowCounts()` and its plain-SVG CONSORT drawing. See [Participant flow chart](#participant-flow-chart-v26). |
+| `src/model/live.ts`, `src/pages/LivePage.tsx` | Live page (D1): `liveRows()`, the alert rules and their tunables (`LIVE`). |
+| `src/model/quality.ts`, `src/charts/quality.tsx` | Question quality table (D3) on the Questions page. |
+| `src/components/SummaryPrint.tsx` | Summary PDF (D6): the one-page print sheet and its print stylesheet. |
 | `src/status/` | Status overrides: `StatusProvider` (live overrides, writes through `src/data/statusOverrides.ts`), `StatusControl` (status badge + Set status dialog), `StatusHistory`. |
 | `database.rules.json`, `rules/` | The database rules to paste in the console, the published baseline, and their tests. |
 | `src/data/notes.ts`, `frozen.ts`, `surveys.ts`, `dashboardRecords.ts` | Writers and record shapes for `dashboard/` (notes, frozen datasets, surveys); no page uses them yet. |
 | `src/model/survey.ts` | Survey CSV parsing, personal-data columns, ID normalization, the stored dataset, the survey ↔ session join. |
 | `src/auth/` | Google sign-in (`AuthProvider`, `useAuth()`), and the sign-in / not-on-list screens (`AccessGate`). |
-| `src/pages/`, `src/components/` | UI: one page per route (`/`, `/sessions`, `/sessions/:runId`, `/modules/:moduleId`, `/questions`) under `Layout` (four tabs, a Filters menu, Show dev trials, live indicator). Each page's title is the question it answers. The Overview's collapsible **Data checks** strip (`DataChecks.tsx`, `?checks=1`) replaces the old Health page; the **Raw data** menu on Sessions and Modules (`ExportMenu.tsx`, `?export=1`, the six CSV files) replaces the old Export page. `/health` redirects to `/?checks=1` and `/export` to `/sessions?export=1`, both keeping the filters. |
+| `src/pages/`, `src/components/` | UI: one page per route (`/`, `/sessions`, `/sessions/:runId`, `/modules/:moduleId`, `/questions`, `/live`) under `Layout` (five tabs, a Filters menu, Show dev trials, live indicator). Each page's title is the question it answers. The Overview's collapsible **Data checks** strip (`DataChecks.tsx`, `?checks=1`) replaces the old Health page; the **Raw data** menu on Sessions and Modules (`ExportMenu.tsx`, `?export=1`, the six CSV files) replaces the old Export page. `/health` redirects to `/?checks=1` and `/export` to `/sessions?export=1`, both keeping the filters. |
 | `src/styles/motion.css` | Short CSS-only motion: 150 ms page fade (only when the tab or session changes by a click; another module, other filters or `?checks=1` swap only the content below the switcher, 120 ms; the switchers' active outline slides in 150 ms), 120 ms hover/focus, 180 ms disclosures. All off under `prefers-reduced-motion: reduce`. |
 | `src/lib/chartDraw.ts`, `src/components/useDrawIn.ts` | Charts draw themselves (Web Animations API on the SVG Plot renders; transform, opacity and stroke-dashoffset only), once per chart per page visit when ≥ 25 % of it scrolls into view, and again at 0.6 × speed after a change of module or filters; never for live data, resizes, exports or under reduced motion. Pointing at a chart mid-draw finishes it; tips and clicks work throughout. Axes and gridlines fade in over 120 ms, then: bars grow from the baseline in 340 ms, 20 ms apart (≤ 210 ms), stacks as one unit, value labels fade in 100 ms after their bar; lines draw in 500 ms, then end dots pop (150 ms); V4 pre dot → connector (320 ms) → post dot → label; box plots open from the median (300 ms), whiskers extend (200 ms), single visits fade (120 ms); V6 cells fade and scale 0.9 → 1 (140 ms, 25 ms per row + 10 ms per column, all in within 500 ms); V21 visits sweep in left to right within 600 ms. Every chart is done within 800 ms of entering view. Timings: `DRAW` in `src/lib/motionTiming.ts`. |
 | `src/lib/motion.ts`, `src/components/useTableMotion.ts` | Table motion (Web Animations API, transform / opacity / background only): rows fade and rise 4 px in 160 ms (+15 ms per row, first 20 rows) on first render and when a filter or Show dev trials changes the rows; a sort slides rows to their new places in 200 ms (tables of ≤ 100 rows); a clickable row shows its pressed state for 80 ms before it opens; completion bars grow over 300 ms on first show; a cell whose value changes in a live update fades a highlight out over 600 ms (at most once per cell every 2 s); the chart/table toggle fades the new view in over 150 ms; downloads show ✓ for 1.2 s. Sort and open state never rely on the motion: `aria-sort` on the header, native `<details>` (expanded state) on the rows that open. Under reduced motion all of it is instant and the cell highlight stays for 1 s without fading. Timings: `MOTION` in `src/lib/motionTiming.ts`. |
@@ -209,6 +214,12 @@ rule both ways, and is never deleted ("unflag" = set the other label); every cha
 `dashboardFlagHistory/<runId>`, shown as one line under the session header. No flag = the automatic rule; no session
 is backfilled.
 
+When Dev trial is picked, an optional **reason** says why the run is excluded: Dev trial, Pilot, Withdrew consent or
+Duplicate run (`reason` in the flag record; the rules allow it only with `devTrial: true`). Without one, and for every
+run the automatic rule excludes, the flow chart counts it as "Dev trial", with the rule's reasons (editor run, before
+the start, below User<n>) listed under that box. The reason shows in the flag history line ("Flagged as dev trial
+(pilot) by …").
+
 Change label appears once `database.rules.json` is published. Until then the database refuses to read
 `dashboardFlags/`, and the session page shows only the automatic label, with no control, history or error text.
 
@@ -241,6 +252,67 @@ numbers (funnel, completion, V6, V15, V20, module tables and CSVs) always use th
 stays on `session.override`; a pen marker (tooltip "Set by X on date; recorded as Y") shows on the session's status
 badge and in the Sessions table status cell, and the Overview's Data checks lists them ("Overridden statuses: N").
 `sessions.csv` gains `statusOriginal`, `statusOverride`, `statusSetBy`, `statusSetAtUtc`. Like Change label, Set status stays hidden while signed out and until the rules are published.
+
+## Participant flow chart (V26)
+
+On the Overview, "How many people got from enrolment to analysis?" is computed live by `flowCounts(analysis, flags,
+surveys?)` (`src/model/flow.ts`): one pass over the sessions `getAnalysis` built, memoized on the Analysis object
+(one per dataset + filters) and the flags. Nothing is stored or typed in. Each box counts **participants**
+(de-duplicated by the normalized participant ID; "pending", "unknown" and blank IDs count once per run) and, in
+brackets, **runs**:
+
+| Box | Participants | Runs |
+|---|---|---|
+| Enrolled | distinct IDs of the runs that pass the filters (∪ survey IDs, once surveys are passed in) | runs that pass the filters |
+| No scene visit (shown only when > 0) | IDs none of whose runs has a scene visit | runs with no scene row |
+| Started | IDs with ≥ 1 run that has a scene visit | those runs |
+| Excluded: Dev trial / Pilot / Withdrew consent / Duplicate run | started IDs whose **every** started run is a dev trial, under the highest-priority reason of those runs (withdrew > duplicate > pilot > dev trial); a run's reason = its flag's `reason`, else Dev trial | started dev-trial runs with that reason |
+| Included | Started − Excluded (IDs with ≥ 1 started study run) | started study runs |
+| Completed M0…M4 | included IDs with an included run whose module state is `completed` (the counting rules above) | those runs |
+| Analyzed M0…M4 | included IDs with an included run in that module's paired set | those runs |
+| Surveys only (side note) | survey IDs with no run at all (a hint to check the IDs) | 0 |
+
+Started = Included + Excluded holds for participants and runs. It follows the global filters (study and dev trials
+alike are filtered). With **Show dev trials** on, the excluded boxes are still counted but marked "kept" (dashed) and
+not subtracted, so Included = Started = the population the other charts then show. Included (runs) is always the
+Overview's session count minus runs with no scene visit. Until Unity sends a typed participant ID (A1) every run has
+its own `User<n>`, so participants equal runs except for repeated test IDs.
+
+It is plain SVG (vertical CONSORT layout, grey and black, so the PNG/SVG doubles as a paper draft); its Download menu
+gives PNG, SVG and the CSV of its table view (one row per box). Every box opens the Sessions list narrowed to its runs
+(`/sessions?flow=<box key>`, shown as "Only sessions: flow chart · …"); excluded boxes also turn on Show dev trials.
+No page loads survey data yet (that UI is WP6), so the surveys-only note does not show.
+
+## Live page
+
+`/live` ("Who is in a headset right now?") lists every session in progress (status `in_progress` and last activity
+inside the 30 min window, re-checked on every tick), dev trials included and marked, whatever the filters: the
+participant, the current scene (the newest visit with no `endedUtc`), time in that scene and time since the last
+activity. The data is live through `onValue`; the timers re-render every 15 s. Rules (`LIVE` in `src/model/live.ts`,
+tunable):
+
+| Alert | Rule | Shown as |
+|---|---|---|
+| no activity | now − last activity > 2 min | amber "No activity > 2 min"; red "Heartbeat stopped > 2 min" once the run has `lastHeartbeatAtMs` (Unity A5) |
+| long scene | time in the current scene > 20 min | red "In this scene > 20 min" |
+
+With nobody in progress it says "Nobody is in a session right now."
+
+## Question quality
+
+The Questions page's "Which questions work?" table has one row per graded question (following the page's module and
+phase): % correct of the first answer per session, n, discrimination (V13's point-biserial against the rest of the
+same module + phase; "–" below `itemAnalysisMinN` = 10 or without variance), the most-picked wrong answer with its
+share, and every option's count (correct ✓, top wrong answer underlined). It has a CSV button; clicking a question
+shows its choice breakdown (V9) at the top.
+
+## Summary PDF
+
+**Summary PDF** on the Overview prints one US Letter page (in Chrome: Save as PDF): the date, the dashboard version
+(once the build defines `__APP_VERSION__`), the filters and data time, enrolled / included / excluded / completed
+counts, completion by module (V2), pre → post by module over paired sessions (V4) and the flow chart (V26). It uses
+`window.print()` and a print stylesheet (no library); the sheet is in light colours whatever the theme, and is capped
+at 10 in so it never spills onto a second page.
 
 ## Counting rules
 
