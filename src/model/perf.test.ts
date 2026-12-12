@@ -2,6 +2,8 @@
 // Each pass normalizes from the raw object again (what the app does on every Firebase snapshot). The budget
 // is checked on the best of 3 passes so a cold JIT on a slow CI runner doesn't make the test flaky; all
 // three timings are logged.
+// `npm test` runs this file on its own after the rest of the suite: with ~30 test files in parallel the CPU
+// contention alone pushed it over the budget (about 160 ms in the full run, about 53 ms alone, 2026-12-11).
 import { describe, expect, it } from 'vitest';
 import { loadFixture } from '../test/fixtures.ts';
 import { aggregateAll } from './aggregate.ts';
