@@ -25,7 +25,7 @@ describe('csv', () => {
   it('toCsv: header + CRLF rows', () => {
     expect(toCsv(['a', 'b'], [{ a: 1, b: 'x' }, { a: 2 }])).toBe('a,b\r\n1,x\r\n2,\r\n');
   });
-  it('six files with one row per record (cases.json)', () => {
+  it('seven files with one row per record (cases.json)', () => {
     const rows = csvRows(cases);
     const visits = cases.flatMap((s) => s.sceneVisits);
     expect(rows['sessions.csv']).toHaveLength(10);
@@ -35,14 +35,14 @@ describe('csv', () => {
     expect(rows['tasks.csv']).toHaveLength(visits.reduce((n, v) => n + v.tasks.length, 0));
     expect(rows['metrics.csv']).toHaveLength(visits.reduce((n, v) => n + v.metrics.length, 0));
     const files = buildCsvFiles(cases);
-    expect(Object.keys(files)).toEqual(['sessions.csv', 'module_visits.csv', 'scene_visits.csv', 'answers.csv', 'tasks.csv', 'metrics.csv']);
+    expect(Object.keys(files)).toEqual(['sessions.csv', 'module_visits.csv', 'scene_visits.csv', 'answers.csv', 'tasks.csv', 'metrics.csv', 'session_notes.csv']);
     for (const [name, text] of Object.entries(files)) {
       const lines = text.split('\r\n').filter((l) => l !== '');
       // no embedded newlines in cases.json values, so lines = header + rows
       expect(lines.length, name).toBe(rows[name as keyof typeof rows].length + 1);
     }
     expect(files['sessions.csv'].split('\r\n')[0]).toBe(
-      'runId,participantId,environment,status,endReason,orphan,startedUtc,endedUtc,startedMs,endedMs,durationSec,pauseCount,pausedTotalSec,sceneVisits,lastScene,M0_state,M1_state,M2_state,M3_state,M4_state,recordedStatus,lastActivityUtc,m4Version,m4Branch,missingRows,devTrial,flaggedBy,flaggedAtUtc,statusOriginal,statusOverride,statusSetBy,statusSetAtUtc');
+      'runId,participantId,environment,status,endReason,orphan,startedUtc,endedUtc,startedMs,endedMs,durationSec,pauseCount,pausedTotalSec,sceneVisits,lastScene,M0_state,M1_state,M2_state,M3_state,M4_state,recordedStatus,lastActivityUtc,m4Version,m4Branch,missingRows,devTrial,flaggedBy,flaggedAtUtc,statusOriginal,statusOverride,statusSetBy,statusSetAtUtc,endReasonLabel,lastHeartbeatUtc,notes');
     expect(files['module_visits.csv'].split('\r\n')[0]).toMatch(/,lastScene,m4Version,m4Branch$/);
     const c001 = cases.find((s) => s.runId.endsWith('c001'));
     expect(rows['sessions.csv'].find((r) => r.runId === c001?.runId)).toMatchObject({ recordedStatus: 'completed', m4Version: 'old', m4Branch: 'both', missingRows: 0 });
@@ -64,5 +64,30 @@ describe('csv', () => {
   it('retries are JSON-encoded on the answer row', () => {
     const a = csvRows(cases)['answers.csv'].find((r) => r.questionId === 'm2_pre1_sensor_types' && r.attempts === 2);
     expect(csvCell(a?.retries)).toContain('""attempt"":1');
+  });
+});
+
+describe('csv: end reason (B7) and researcher notes (D2)', () => {
+  const [s1, s2] = cases;
+  const note = (id: string, text: string, atMs: number) => ({ id, text, by: 'jane@x.org', atMs });
+  it('sessions.csv has the end reason label for every session', () => {
+    const rows = csvRows(cases, undefined, { nowMs: CASES_NOW })['sessions.csv'];
+    expect(rows.every((r) => typeof r.endReasonLabel === 'string' && r.endReasonLabel !== '')).toBe(true);
+    for (const r of rows) if (r.endReason === 'app_closed') expect(r.endReasonLabel).toBe('app closed');
+  });
+  it('notes: "; "-joined in sessions.csv, one row per note in session_notes.csv', () => {
+    const notes = new Map([[s1.runId, [note('-Na', 'first note', Date.UTC(2026, 11, 3, 9)), note('-Nb', 'second, with comma', Date.UTC(2026, 11, 3, 10))]]]);
+    const rows = csvRows([s1, s2], undefined, { notes });
+    expect(rows['sessions.csv'].map((r) => r.notes)).toEqual(['first note; second, with comma', undefined]);
+    expect(rows['session_notes.csv']).toEqual([
+      { runId: s1.runId, participantId: s1.participantId, atUtc: '2026-12-03T09:00:00.000Z', by: 'jane@x.org', text: 'first note' },
+      { runId: s1.runId, participantId: s1.participantId, atUtc: '2026-12-03T10:00:00.000Z', by: 'jane@x.org', text: 'second, with comma' },
+    ]);
+    const files = buildCsvFiles([s1, s2], undefined, { notes });
+    expect(files['session_notes.csv'].split('\r\n')[0]).toBe('runId,participantId,atUtc,by,text');
+  });
+  it('no notes (read denied, or none yet): empty column and a header-only session_notes.csv', () => {
+    const files = buildCsvFiles([s1]);
+    expect(files['session_notes.csv']).toBe('runId,participantId,atUtc,by,text\r\n');
   });
 });

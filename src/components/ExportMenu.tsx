@@ -1,4 +1,4 @@
-// "Raw data" menu on Sessions and Modules (was the /export page, PLAN.md §5): the six CSVs of the sessions that pass
+// "Raw data" menu on Sessions and Modules (was the /export page, PLAN.md §5): the raw-data CSVs of the sessions that pass
 // the current filters, built in the browser from src/model/csv.ts. `?export=1` opens it (the old /export redirects).
 // The files are built only once the menu is open.
 import { Database } from 'lucide-react';
@@ -7,6 +7,7 @@ import { fmtBytes } from '../lib/format.ts';
 import { buildCsvFiles, csvRows, type CsvName } from '../model/index.ts';
 import { csvBlob, saveBlob } from '../export/download.ts';
 import { useExportMeta } from '../export/useExportMeta.ts';
+import { useNotes } from '../notes/NotesContext.ts';
 import { useAnalysis } from '../state/AnalysisContext.ts';
 import { useParam } from '../state/url.ts';
 import styles from './ExportMenu.module.css';
@@ -21,6 +22,7 @@ const ABOUT: Record<CsvName, string> = {
   'answers.csv': 'one row per answer record',
   'tasks.csv': 'one row per task record',
   'metrics.csv': 'one row per metric value (non-scalar values as JSON)',
+  'session_notes.csv': 'one row per researcher note (also “; ”-joined in sessions.csv)',
 };
 const NAMES = Object.keys(ABOUT) as CsvName[];
 
@@ -28,7 +30,12 @@ export function ExportMenu() {
   const a = useAnalysis();
   const [param, setParam] = useParam('export');
   const open = param === '1';
-  const built = useMemo(() => (open ? { rows: csvRows(a.sessions, a.study), files: buildCsvFiles(a.sessions, a.study) } : null), [open, a.sessions, a.study]);
+  const { notes } = useNotes();
+  const built = useMemo(() => {
+    if (!open) return null;
+    const opts = { nowMs: a.dataset.loadedAtMs, notes };
+    return { rows: csvRows(a.sessions, a.study, opts), files: buildCsvFiles(a.sessions, a.study, opts) };
+  }, [open, a.sessions, a.study, a.dataset.loadedAtMs, notes]);
   const meta = useExportMeta();
   const menu = useRef<HTMLDetailsElement>(null);
   usePopoverClose(menu);
@@ -36,7 +43,7 @@ export function ExportMenu() {
 
   return (
     <details ref={menu} className={styles.menu} data-popover open={open} onToggle={(e) => setParam(e.currentTarget.open ? '1' : null)}>
-      <summary className={styles.trigger} title="The six raw-data CSV files of the sessions that pass the filters"><Icon icon={Database} />Raw data</summary>
+      <summary className={styles.trigger} title="The raw-data CSV files of the sessions that pass the filters"><Icon icon={Database} />Raw data</summary>
       <div className={styles.panel}>
         <p className={ui.note}>
           The {a.sessions.length.toLocaleString()} sessions that pass the current filters. Per-participant study data: keep the files inside the team.
@@ -56,7 +63,7 @@ export function ExportMenu() {
           ))}
         </ul>
         <button type="button" className={styles.primary} onClick={() => NAMES.forEach((n, i) => setTimeout(() => save(n), i * 300))}>
-          Download all 6
+          Download all {NAMES.length}
         </button>
       </div>
     </details>

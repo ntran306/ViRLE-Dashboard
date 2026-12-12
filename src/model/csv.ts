@@ -1,5 +1,6 @@
 // CSV export of the filtered data (PLAN.md §5 /export): one row per record, ids as join keys,
 // non-scalar values JSON-encoded. RFC 4180 quoting, CRLF line ends. Pure: the download/BOM lives in the UI.
+import { endReason } from './endReason.ts';
 import type { StudyDecision } from './studyFilter.ts';
 import type { Session } from './types.ts';
 import { STUDY_MODULES } from './types.ts';
@@ -7,7 +8,14 @@ import { STUDY_MODULES } from './types.ts';
 /** Study / dev-trial decision per run (Analysis.study); without it every session is exported as study data. */
 export type StudyLookup = (runId: string) => StudyDecision;
 
-export type CsvName = 'sessions.csv' | 'module_visits.csv' | 'scene_visits.csv' | 'answers.csv' | 'tasks.csv' | 'metrics.csv';
+export type CsvName = 'sessions.csv' | 'module_visits.csv' | 'scene_visits.csv' | 'answers.csv' | 'tasks.csv' | 'metrics.csv' | 'session_notes.csv';
+/** A researcher note (dashboard/notes/<runId>/<noteId>, D2); the same fields as src/data/dashboardRecords.ts `Note`. */
+export interface CsvNote { text: string; by: string; atMs: number }
+/**
+ * `nowMs`: when the status was computed (Dataset.loadedAtMs), for the B7 end reason; without it a stopped heartbeat
+ * always reads as a crash. `notes`: researcher notes by runId, oldest first (none when the notes can't be read).
+ */
+export interface CsvOptions { nowMs?: number; notes?: ReadonlyMap<string, readonly CsvNote[]> }
 export type CsvRow = Record<string, unknown>;
 
 /** Spreadsheet formula prefixes; a string cell starting with one is prefixed with ' so Excel won't evaluate it. */
@@ -37,6 +45,7 @@ export const CSV_COLUMNS: Record<CsvName, readonly string[]> = {
     'durationSec', 'pauseCount', 'pausedTotalSec', 'sceneVisits', 'lastScene', ...STUDY_MODULES.map((m) => `${m}_state`),
     'recordedStatus', 'lastActivityUtc', 'm4Version', 'm4Branch', 'missingRows',
     'devTrial', 'flaggedBy', 'flaggedAtUtc', 'statusOriginal', 'statusOverride', 'statusSetBy', 'statusSetAtUtc',
+    'endReasonLabel', 'lastHeartbeatUtc', 'notes',
   ],
   'module_visits.csv': [
     'runId', 'module', 'state', 'completed', 'completedSource', 'startedUtc', 'endedUtc', 'activeSec', 'wallSec',
@@ -54,6 +63,7 @@ export const CSV_COLUMNS: Record<CsvName, readonly string[]> = {
   ],
   'tasks.csv': ['runId', 'sceneVisitId', 'module', 'scene', 'taskId', 'durationSec', 'success', 'attempts', 'order', 'tSec', 'extra'],
   'metrics.csv': ['runId', 'sceneVisitId', 'module', 'scene', 'key', 'value'],
+  'session_notes.csv': ['runId', 'participantId', 'atUtc', 'by', 'text'],
 };
 
 /**
@@ -64,14 +74,20 @@ export const CSV_COLUMNS: Record<CsvName, readonly string[]> = {
  * `statusSetAtUtc` who set it. Module columns always carry the recorded values (there are no module overrides).
  * `recordedStatus` is the headset's own run status (B4); `m4Version` / `m4Branch` the M4 layout and branch (B3, M4 rows
  * only in module_visits.csv); `missingRows` the scene rows missing for the run (C2).
+ * `endReason` is the headset's raw value, `endReasonLabel` the B7 label (endReason.ts: finished, app closed, no end
+ * recorded, still running, …). `notes` joins the run's researcher notes with "; " (D2); session_notes.csv has one row
+ * per note (no note id: push ids start with "-", which the formula guard would turn into "'-…").
  */
-export function csvRows(sessions: readonly Session[], study?: StudyLookup): Record<CsvName, CsvRow[]> {
+export function csvRows(sessions: readonly Session[], study?: StudyLookup, opts: CsvOptions = {}): Record<CsvName, CsvRow[]> {
   const out: Record<CsvName, CsvRow[]> = {
     'sessions.csv': [], 'module_visits.csv': [], 'scene_visits.csv': [], 'answers.csv': [], 'tasks.csv': [], 'metrics.csv': [],
+    'session_notes.csv': [],
   };
+  const nowMs = opts.nowMs ?? Number.POSITIVE_INFINITY;
   for (const s of sessions) {
     const d = study?.(s.runId);
     const flag = d?.source === 'flag' ? d.flag : undefined;
+    const notes = opts.notes?.get(s.runId) ?? [];
     out['sessions.csv'].push({
       runId: s.runId, participantId: s.participantId, environment: s.environment, status: s.status, endReason: s.endReason,
       orphan: s.orphan, startedUtc: iso(s.startedMs), endedUtc: iso(s.endedMs), startedMs: s.startedMs, endedMs: s.endedMs,
@@ -84,7 +100,12 @@ export function csvRows(sessions: readonly Session[], study?: StudyLookup): Reco
       statusOriginal: s.override?.statusOriginal ?? s.status,
       statusOverride: s.override ? s.status : undefined,
       statusSetBy: s.override?.by, statusSetAtUtc: iso(s.override?.atMs),
+      endReasonLabel: endReason(s, nowMs).label, lastHeartbeatUtc: iso(s.lastHeartbeatMs),
+      notes: notes.length ? notes.map((n) => n.text).join('; ') : undefined,
     });
+    for (const n of notes) {
+      out['session_notes.csv'].push({ runId: s.runId, participantId: s.participantId, atUtc: iso(n.atMs), by: n.by, text: n.text });
+    }
     for (const mv of Object.values(s.modules)) {
       if (!mv) continue;
       out['module_visits.csv'].push({
@@ -127,9 +148,9 @@ export function csvRows(sessions: readonly Session[], study?: StudyLookup): Reco
   return out;
 }
 
-/** The six export files as CSV text. */
-export function buildCsvFiles(sessions: readonly Session[], study?: StudyLookup): Record<CsvName, string> {
-  const rows = csvRows(sessions, study);
+/** The export files as CSV text. */
+export function buildCsvFiles(sessions: readonly Session[], study?: StudyLookup, opts?: CsvOptions): Record<CsvName, string> {
+  const rows = csvRows(sessions, study, opts);
   const files = {} as Record<CsvName, string>;
   for (const name of Object.keys(CSV_COLUMNS) as CsvName[]) files[name] = toCsv(CSV_COLUMNS[name], rows[name]);
   return files;
