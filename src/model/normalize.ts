@@ -256,6 +256,8 @@ interface RunRow {
   pauseCount: number; pausedTotalSec: number; modulesCompleted: Set<string>;
   /** Unity A7 run-row fields (planned): app build, headset name, condition flags. */
   build?: string; headsetId?: string; personalization?: boolean; llmAssistant?: boolean;
+  /** Run-row `site` / `course` (D7 subgroup filters; not sent yet). */
+  site?: string; course?: string;
   /** Run-row `<module>Version` values, e.g. { M4: "old" } from `m4Version` (B3). */
   versions: Partial<Record<ModuleId, unknown>>;
   /** runs/<id>/scenes entries: seq, scene and the row path they point at (C2). */
@@ -296,6 +298,8 @@ function parseRun(runId: string, v: unknown, w: Warnings): RunRow | null {
     headsetId: str(typeof v.headsetId === 'string' ? v.headsetId.trim() : undefined),
     personalization: typeof v.personalization === 'boolean' ? v.personalization : undefined,
     llmAssistant: typeof v.llmAssistant === 'boolean' ? v.llmAssistant : undefined,
+    site: str(typeof v.site === 'string' ? v.site.trim() : undefined),
+    course: str(typeof v.course === 'string' ? v.course.trim() : undefined),
     versions: Object.fromEntries(STUDY_MODULES.flatMap((m) => {
       const val = v[`${m.toLowerCase()}Version`];
       return val === undefined ? [] : [[m, val]];
@@ -531,6 +535,8 @@ function buildSession(runId: string, run: RunRow | undefined, rows: SceneVisit[]
     ...(run?.headsetId !== undefined ? { headsetId: run.headsetId } : {}),
     ...(run?.personalization !== undefined ? { personalization: run.personalization } : {}),
     ...(run?.llmAssistant !== undefined ? { llmAssistant: run.llmAssistant } : {}),
+    ...(run?.site !== undefined ? { site: run.site } : {}),
+    ...(run?.course !== undefined ? { course: run.course } : {}),
     modules,
     sceneVisits: rows,
     ...(rows.length ? { lastScene: rows[rows.length - 1].scene } : {}),

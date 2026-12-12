@@ -1,6 +1,9 @@
 // Writes a synthetic `virle` export in the exact schemaVersion-2 shape (PLAN.md §2).
 //   npx tsx scripts/make-fixture.ts --sessions 200 --seed 1        → fixtures/synthetic-200.json
 //   options: --out <path>  --pretty
+//   --builds 1.0,1.1   round-robin app builds (D7 filters). The first build is left off the run row (as every run before
+//                      Unity A7: normalize reads it as "1.0"); runs of the other builds also get the A7 fields
+//                      headsetId, personalization and llmAssistant. Without it the output is unchanged.
 // Deterministic for a given (sessions, seed). Synthetic data only: never put real exports in fixtures/.
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
@@ -23,6 +26,7 @@ const SESSIONS = Number(arg('sessions') ?? 200);
 const SEED = Number(arg('seed') ?? 1);
 const OUT = resolve(ROOT, arg('out') ?? `fixtures/synthetic-${SESSIONS}.json`);
 const PRETTY = process.argv.includes('--pretty');
+const BUILDS = arg('builds')?.split(',').map((b) => b.trim()).filter(Boolean) ?? [];
 if (!Number.isInteger(SESSIONS) || SESSIONS < 1 || !Number.isInteger(SEED)) {
   console.error('usage: make-fixture.ts --sessions <n ≥ 1> --seed <int> [--out path] [--pretty]');
   process.exit(1);
@@ -218,6 +222,10 @@ function simulateRun(rng: Rng, index: number, virle: Obj): void {
     pauseCount, pausedTotalSec, segmentCount: 1,
     modulesCompleted: flagged,
   }, rows);
+  if (BUILDS.length > 1 && index % BUILDS.length > 0) {
+    // Index-based, not rng-based: the rest of the fixture stays identical to a run without --builds.
+    Object.assign(run, { build: BUILDS[index % BUILDS.length], headsetId: `Quest-0${(index % 3) + 1}`, personalization: (index >> 1) % 2 === 0, llmAssistant: index % 3 === 1 });
+  }
   addRows(virle, runId, run, rows);
 }
 

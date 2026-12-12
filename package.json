@@ -20,10 +20,12 @@
     "test:rules": "firebase emulators:exec --only database --project demo-virle \"vitest run --config vitest.rules.config.ts\"",
     "test:watch": "vitest",
     "fixture": "tsx scripts/make-fixture.ts --sessions 200 --seed 1",
-    "fixture:live": "tsx scripts/make-live-fixture.ts"
+    "fixture:live": "tsx scripts/make-live-fixture.ts",
+    "fixture:builds": "tsx scripts/make-fixture.ts --sessions 200 --seed 1 --builds 1.0,1.1 --out fixtures/synthetic-builds.json"
   },
   "dependencies": {
     "@observablehq/plot": "^0.6.19",
+    "d3-sankey": "0.12.3",
     "fflate": "^0.8.3",
     "firebase": "^13.4.0",
     "lucide-react": "1.89.0",
@@ -34,6 +36,7 @@
   },
   "devDependencies": {
     "@firebase/rules-unit-testing": "^6.0.0",
+    "@types/d3-sankey": "0.12.5",
     "@types/node": "^26.6.11",
     "@types/papaparse": "5.5.2",
     "@types/react": "^19.3.3",

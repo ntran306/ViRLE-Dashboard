@@ -2,7 +2,7 @@
 // Paths are root-relative: the router's basename (import.meta.env.BASE_URL) adds /ViRLE-Dashboard/ on GitHub Pages.
 import { useCallback, useMemo } from 'react';
 import { useLocation, useNavigate, useSearchParams, type To } from 'react-router';
-import { parseFilters, serializeFilters, type Filters } from '../model/index.ts';
+import { FACET_LABELS, FACETS, facetValueLabel, parseFilters, serializeFilters, type Filters } from '../model/index.ts';
 
 /**
  * The global filters as the app uses them: the model's Filters plus `dev` (show dev trials, `?dev=1`).
@@ -26,7 +26,7 @@ export function serializeView(f: ViewFilters): string {
 }
 
 /** Query keys owned by the global filter bar; every other key is page-local and dropped when leaving a page. */
-export const FILTER_KEYS = ['env', 'dev', 'from', 'to', 'status', 'q'] as const;
+export const FILTER_KEYS = ['env', 'dev', 'from', 'to', 'status', 'q', ...FACETS] as const;
 
 /** Only the global-filter part of a query string. */
 export function filterSearch(search: string | URLSearchParams): URLSearchParams {
@@ -93,5 +93,11 @@ export function describeFilters(f: ViewFilters): string {
   if (f.from || f.to) parts.push(f.from && f.to && f.from === f.to ? f.from : `${f.from ?? '…'} to ${f.to ?? '…'}`);
   if (f.status?.length) parts.push(f.status.map((s) => s.replace('_', ' ')).join(', '));
   if (f.q) parts.push(`“${f.q}”`);
+  for (const k of FACETS) { const v = f.facets?.[k]; if (v) parts.push(facetText(k, v)); }
   return parts.join(' · ');
+}
+
+/** "App build 1.1", "LLM assistant off", "Site not recorded". */
+export function facetText(k: (typeof FACETS)[number], value: string): string {
+  return `${FACET_LABELS[k]} ${facetValueLabel(k, value)}`;
 }

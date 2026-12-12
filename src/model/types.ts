@@ -84,6 +84,8 @@ export interface Session {
   build: string;
   /** Unity A7 run-row fields; absent when not recorded (every run so far). */
   headsetId?: string; personalization?: boolean; llmAssistant?: boolean;
+  /** Run-row `site` / `course` (DEV_TASKS D7; Unity A1/A7, not sent yet): where and in which course the run took place. */
+  site?: string; course?: string;
   modules: Partial<Record<ModuleId, ModuleVisit>>;   // a module without scene visits (not_started) is absent
   sceneVisits: SceneVisit[];     // seq order
   lastScene?: string;
