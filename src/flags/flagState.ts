@@ -1,6 +1,6 @@
 // Pure helpers behind the flag UI: which flags to show while a write is pending, whether editing is possible,
 // and the text of errors and history lines. No React, no Firebase.
-import type { FlagRecord } from '../data/flagRecord.ts';
+import { FLAG_REASONS, type FlagReason, type FlagRecord } from '../data/flagRecord.ts';
 
 /**
  * Flags to show: the server's, except runs with a write in flight keep their value from before the write. The SDK
@@ -74,7 +74,14 @@ export function flagErrorMessage(err: unknown): string {
   return message || 'Unknown error.';
 }
 
-/** "Flagged as dev trial by X on <date>" / "Confirmed as study by X on <date>". */
+/** Exclusion reasons (C3) as the Change label dialog and the history show them, in FLAG_REASONS order. */
+export const FLAG_REASON_LABELS: Record<FlagReason, string> = {
+  dev_trial: 'Dev trial', pilot: 'Pilot', withdrew: 'Withdrew consent', duplicate: 'Duplicate run',
+};
+export const FLAG_REASON_OPTIONS: readonly { value: FlagReason; label: string }[] = FLAG_REASONS.map((value) => ({ value, label: FLAG_REASON_LABELS[value] }));
+
+/** "Flagged as dev trial (pilot) by X on <date>" / "Confirmed as study by X on <date>". */
 export function historyText(e: FlagRecord, fmt: (ms: number) => string): string {
-  return `${e.devTrial ? 'Flagged as dev trial' : 'Confirmed as study'} by ${e.by} on ${fmt(e.atMs)}`;
+  const reason = e.devTrial && e.reason && e.reason !== 'dev_trial' ? ` (${FLAG_REASON_LABELS[e.reason].toLowerCase()})` : '';
+  return `${e.devTrial ? 'Flagged as dev trial' : 'Confirmed as study'}${reason} by ${e.by} on ${fmt(e.atMs)}`;
 }

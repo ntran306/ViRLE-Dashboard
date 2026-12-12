@@ -3,6 +3,7 @@ import { X } from 'lucide-react';
 import { useMemo } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { BRANCH_DEF } from '../charts/module.tsx';
+import { useFlowCounts } from '../charts/useFlowCounts.ts';
 import { DataTable, type Column } from '../components/DataTable.tsx';
 import { DevTrialMark } from '../components/DevTrialMark.tsx';
 import { useDevTrials } from '../components/devTrials.ts';
@@ -15,6 +16,7 @@ import { decisionLabel, reasonsText } from '../model/studyFilter.ts';
 import ui from '../components/ui.module.css';
 import { fmtDateTime, fmtSecAsMin } from '../lib/format.ts';
 import { STUDY_MODULES, type Session } from '../model/index.ts';
+import { flowBox } from '../model/flow.ts';
 import { applySubset, describeSubset, isEmptySubset, parseSubset, SUBSET_KEYS } from '../model/subset.ts';
 import { useAnalysis } from '../state/AnalysisContext.ts';
 import { describeFilters, useGo, useLinkTo } from '../state/url.ts';
@@ -28,7 +30,16 @@ export function SessionsPage() {
   const to = useLinkTo();
   const [params, setParams] = useSearchParams();
   const subset = useMemo(() => parseSubset(params), [params]);
-  const rows = useMemo(() => applySubset(a.sessions, subset), [a.sessions, subset]);
+  // `?flow=<box>` (V26 click-through): only the runs behind that flow-chart box.
+  const flowKey = params.get('flow');
+  const flow = useFlowCounts(a);
+  const box = flowKey ? flowBox(flow, flowKey) : undefined;
+  const rows = useMemo(() => {
+    const sub = applySubset(a.sessions, subset);
+    if (!box) return sub;
+    const ids = new Set(box.runIds);
+    return sub.filter((s) => ids.has(s.runId));
+  }, [a.sessions, subset, box]);
   const dev = useDevTrials();
 
   const columns: Column<Session>[] = [
@@ -58,6 +69,7 @@ export function SessionsPage() {
   const clearSubset = () => setParams((prev) => {
     const next = new URLSearchParams(prev);
     for (const k of SUBSET_KEYS) next.delete(k);
+    next.delete('flow');
     return next;
   }, { replace: true });
 
@@ -68,10 +80,10 @@ export function SessionsPage() {
         <span className={ui.meta}>{describeFilters(a.filters)} · {rows.length} shown · click a row to open it</span>
         <ExportMenu />
       </div>
-      {!isEmptySubset(subset) ? (
+      {!isEmptySubset(subset) || box ? (
         <div className={ui.chipRow}>
           <span className={ui.filterChip}>
-            Only sessions: {describeSubset(subset)}
+            Only sessions: {[box ? `flow chart · ${box.label}` : '', describeSubset(subset)].filter(Boolean).join(' · ')}
             <button type="button" onClick={clearSubset} aria-label="Show all sessions" title="Show all sessions"><Icon icon={X} size={14} /></button>
           </span>
         </div>
