@@ -10,6 +10,7 @@ import { useExportMeta } from '../export/useExportMeta.ts';
 import { useNotes } from '../notes/NotesContext.ts';
 import { useAnalysis } from '../state/AnalysisContext.ts';
 import { useParam } from '../state/url.ts';
+import { APP_VERSION } from '../version.ts';
 import styles from './ExportMenu.module.css';
 import { Icon } from './Icon.tsx';
 import ui from './ui.module.css';
@@ -34,7 +35,7 @@ export function ExportMenu() {
   const built = useMemo(() => {
     if (!open) return null;
     const opts = { nowMs: a.dataset.loadedAtMs, notes };
-    return { rows: csvRows(a.sessions, a.study, opts), files: buildCsvFiles(a.sessions, a.study, opts) };
+    return { rows: csvRows(a.sessions, a.study, opts), files: buildCsvFiles(a.sessions, a.study, opts, APP_VERSION) };
   }, [open, a.sessions, a.study, a.dataset.loadedAtMs, notes]);
   const meta = useExportMeta();
   const menu = useRef<HTMLDetailsElement>(null);

@@ -43,6 +43,7 @@ export function SessionsPage() {
     })),
     { key: 'end', label: 'End reason', title: 'How the session ended (B7): the headset’s end reason, else still running / no end recorded', value: (s) => endReason(s, a.dataset.loadedAtMs).label, render: (s) => <span style={{ whiteSpace: 'nowrap' }}>{endReason(s, a.dataset.loadedAtMs).label}</span> },
     { key: 'branch', label: 'Branch', title: BRANCH_DEF, value: (s) => s.m4Branch ?? '' },
+    { key: 'build', label: 'App build', title: 'The app build the run recorded; runs without one are the first iteration, 1.0', value: (s) => s.build },
     { key: 'visits', label: 'Scene visits', value: (s) => s.sceneVisits.length, num: true },
     { key: 'replays', label: 'Replays', value: replays, num: true },
     // Env only when the shown rows differ (in the study view every session is a headset session).

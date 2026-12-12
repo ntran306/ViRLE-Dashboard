@@ -63,13 +63,14 @@ describe('exportStamp and exportReadme', () => {
   it('writes filters, data time, counts and files, CRLF line ends', () => {
     const text = exportReadme({
       page: 'Overview', filters: { dev: false, env: 'device' }, datasetMs: DEC_4, exportedMs: DEC_4 + 60_000, source: 'fixture',
-      counts: { shown: 16, study: 16, dev: 47 },
+      counts: { shown: 16, study: 16, dev: 47 }, dashboardVersion: '0.3.0+abc1234 2026-12-11', rulesVersion: '2026-12-11',
       files: [{ name: 'virle_overview_v2_2026-12-04_study.png', title: 'How far do people get?' }],
     });
     expect(text).toContain('Exported:  2026-12-04 08:36 (local time)\r\n');
     expect(text).toContain('Data:      fixture, data as of 2026-12-04 08:35 (local time)\r\n');
     expect(text).toContain('Filters:   Study only · Headsets only\r\n');
     expect(text).toContain('Sessions:  16 shown · 16 study sessions · 47 dev trials hidden\r\n');
+    expect(text).toContain('Dashboard: 0.3.0+abc1234 2026-12-11\r\nRules:     DATA_RULES.md version 2026-12-11\r\n');
     expect(text).toContain('  virle_overview_v2_2026-12-04_study.png  How far do people get?\r\n');
     expect(text.endsWith('\r\n')).toBe(true);
     expect(text.replace(/\r\n/g, '')).not.toContain('\n');

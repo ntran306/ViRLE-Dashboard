@@ -46,6 +46,7 @@ export const CSV_COLUMNS: Record<CsvName, readonly string[]> = {
     'recordedStatus', 'lastActivityUtc', 'm4Version', 'm4Branch', 'missingRows',
     'devTrial', 'flaggedBy', 'flaggedAtUtc', 'statusOriginal', 'statusOverride', 'statusSetBy', 'statusSetAtUtc',
     'endReasonLabel', 'lastHeartbeatUtc', 'notes',
+    'build', 'headsetId', 'personalization', 'llmAssistant',
   ],
   'module_visits.csv': [
     'runId', 'module', 'state', 'completed', 'completedSource', 'startedUtc', 'endedUtc', 'activeSec', 'wallSec',
@@ -77,6 +78,8 @@ export const CSV_COLUMNS: Record<CsvName, readonly string[]> = {
  * `endReason` is the headset's raw value, `endReasonLabel` the B7 label (endReason.ts: finished, app closed, no end
  * recorded, still running, …). `notes` joins the run's researcher notes with "; " (D2); session_notes.csv has one row
  * per note (no note id: push ids start with "-", which the formula guard would turn into "'-…").
+ * `build` is the run's app build ("1.0" when not recorded); `headsetId`, `personalization`, `llmAssistant` are
+ * empty until Unity A7 sends them.
  */
 export function csvRows(sessions: readonly Session[], study?: StudyLookup, opts: CsvOptions = {}): Record<CsvName, CsvRow[]> {
   const out: Record<CsvName, CsvRow[]> = {
@@ -102,6 +105,7 @@ export function csvRows(sessions: readonly Session[], study?: StudyLookup, opts:
       statusSetBy: s.override?.by, statusSetAtUtc: iso(s.override?.atMs),
       endReasonLabel: endReason(s, nowMs).label, lastHeartbeatUtc: iso(s.lastHeartbeatMs),
       notes: notes.length ? notes.map((n) => n.text).join('; ') : undefined,
+      build: s.build, headsetId: s.headsetId, personalization: s.personalization, llmAssistant: s.llmAssistant,
     });
     for (const n of notes) {
       out['session_notes.csv'].push({ runId: s.runId, participantId: s.participantId, atUtc: iso(n.atMs), by: n.by, text: n.text });
@@ -148,10 +152,22 @@ export function csvRows(sessions: readonly Session[], study?: StudyLookup, opts:
   return out;
 }
 
-/** The export files as CSV text. */
-export function buildCsvFiles(sessions: readonly Session[], study?: StudyLookup, opts?: CsvOptions): Record<CsvName, string> {
+/** Last column of every CSV the dashboard writes (C5): the dashboard build that wrote it. */
+export const VERSION_COLUMN = 'dashboard_version';
+
+/** `columns` and `rows` with a last `dashboard_version` column holding `version` on every row. */
+export function withVersion(columns: readonly string[], rows: readonly CsvRow[], version: string): [string[], CsvRow[]] {
+  return [[...columns, VERSION_COLUMN], rows.map((r) => ({ ...r, [VERSION_COLUMN]: version }))];
+}
+
+/** The export files as CSV text; with `dashboardVersion`, each gets a last `dashboard_version` column. */
+export function buildCsvFiles(sessions: readonly Session[], study?: StudyLookup, opts?: CsvOptions, dashboardVersion?: string): Record<CsvName, string> {
   const rows = csvRows(sessions, study, opts);
   const files = {} as Record<CsvName, string>;
-  for (const name of Object.keys(CSV_COLUMNS) as CsvName[]) files[name] = toCsv(CSV_COLUMNS[name], rows[name]);
+  for (const name of Object.keys(CSV_COLUMNS) as CsvName[]) {
+    files[name] = dashboardVersion === undefined
+      ? toCsv(CSV_COLUMNS[name], rows[name])
+      : toCsv(...withVersion(CSV_COLUMNS[name], rows[name], dashboardVersion));
+  }
   return files;
 }

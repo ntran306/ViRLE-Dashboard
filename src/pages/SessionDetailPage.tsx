@@ -88,6 +88,8 @@ export function SessionDetailPage() {
       ) : null}
       <div className={ui.stats}>
         <Stat label="Environment" value={s.environment} />
+        <Stat label="App build" value={s.build} />
+        {s.headsetId ? <Stat label="Headset" value={s.headsetId} /> : null}
         <Stat label="Start" value={fmtDateTime(s.startedMs)} />
         <Stat label="End" value={fmtDateTime(s.endedMs)} />
         <Stat label="Duration" value={fmtSecAsMin(s.durationSec)} />

@@ -14,6 +14,11 @@ export const ANSWER_PICK: AnswerPick = 'first';
 export interface NormalizeOptions { answerPick?: AnswerPick }
 
 const HOUR_MS = 3_600_000;
+/**
+ * App build when the run row has no `build` (Unity A7 is not sent yet): every run so far is the first iteration of the
+ * app (Nathan, 2026-12-11). A recorded `build` always wins.
+ */
+export const DEFAULT_BUILD = '1.0';
 
 // ---------------------------------------------------------------------------------------------------------------
 // Defensive coercion
@@ -249,6 +254,8 @@ interface RunRow {
   runId: string; participantId?: string; environment?: Env; rawStatus: RawStatus; endReason?: string;
   startedMs?: number; endedMs?: number; durationSec?: number; lastActivityMs?: number; lastHeartbeatMs?: number;
   pauseCount: number; pausedTotalSec: number; modulesCompleted: Set<string>;
+  /** Unity A7 run-row fields (planned): app build, headset name, condition flags. */
+  build?: string; headsetId?: string; personalization?: boolean; llmAssistant?: boolean;
   /** Run-row `<module>Version` values, e.g. { M4: "old" } from `m4Version` (B3). */
   versions: Partial<Record<ModuleId, unknown>>;
   /** runs/<id>/scenes entries: seq, scene and the row path they point at (C2). */
@@ -284,6 +291,11 @@ function parseRun(runId: string, v: unknown, w: Warnings): RunRow | null {
     pauseCount: num(v.pauseCount) ?? 0,
     pausedTotalSec: num(v.pausedTotalSec) ?? 0,
     modulesCompleted,
+    // A build may come as a number (1.1); keep it as text, trimmed.
+    build: str(typeof v.build === 'number' && Number.isFinite(v.build) ? String(v.build) : typeof v.build === 'string' ? v.build.trim() : undefined),
+    headsetId: str(typeof v.headsetId === 'string' ? v.headsetId.trim() : undefined),
+    personalization: typeof v.personalization === 'boolean' ? v.personalization : undefined,
+    llmAssistant: typeof v.llmAssistant === 'boolean' ? v.llmAssistant : undefined,
     versions: Object.fromEntries(STUDY_MODULES.flatMap((m) => {
       const val = v[`${m.toLowerCase()}Version`];
       return val === undefined ? [] : [[m, val]];
@@ -515,6 +527,10 @@ function buildSession(runId: string, run: RunRow | undefined, rows: SceneVisit[]
     ...(durationSec !== undefined ? { durationSec } : {}),
     pauseCount: run?.pauseCount ?? 0,
     pausedTotalSec: run?.pausedTotalSec ?? 0,
+    build: run?.build ?? DEFAULT_BUILD,
+    ...(run?.headsetId !== undefined ? { headsetId: run.headsetId } : {}),
+    ...(run?.personalization !== undefined ? { personalization: run.personalization } : {}),
+    ...(run?.llmAssistant !== undefined ? { llmAssistant: run.llmAssistant } : {}),
     modules,
     sceneVisits: rows,
     ...(rows.length ? { lastScene: rows[rows.length - 1].scene } : {}),
