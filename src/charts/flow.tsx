@@ -8,6 +8,8 @@ import { ChartCard } from '../components/ChartCard.tsx';
 import type { Column } from '../components/DataTable.tsx';
 import { flowRows, type FlowBox, type FlowCounts, type FlowRow } from '../model/flow.ts';
 import { reasonLabel } from '../model/studyFilter.ts';
+import type { DevTrialReason } from '../model/studyFilter.ts';
+import { runsTextDefault, type FlowText } from './flowText.ts';
 import type { StudyFilterConfig } from '../model/types.ts';
 import { useAnalysis } from '../state/AnalysisContext.ts';
 import { useLinkTo } from '../state/url.ts';
@@ -23,7 +25,6 @@ const COL_GAP = 10;
 const COL_W = (W - 2 - COL_GAP * 4) / 5;
 const LINE = 15;
 
-const runsText = (b: { participants: number; runs: number }) => `${b.participants.toLocaleString()} (${b.runs.toLocaleString()} run${b.runs === 1 ? '' : 's'})`;
 
 interface Hit { box: FlowBox; dev: boolean }
 
@@ -64,7 +65,9 @@ function Arrow({ x1, y1, x2, y2 }: { x1: number; y1: number; x2: number; y2: num
 }
 
 /** The SVG alone (also used by the one-page summary). `onOpen` absent = no links (print). */
-export function FlowSvg({ flow, config, onOpen, width }: { flow: FlowCounts; config: StudyFilterConfig | null | undefined; onOpen?: (h: Hit) => void; width?: number }) {
+export function FlowSvg({ flow, config, onOpen, width, text }: { flow: FlowCounts; config: StudyFilterConfig | null | undefined; onOpen?: (h: Hit) => void; width?: number; text?: FlowText }) {
+  const runsText = text?.box ?? runsTextDefault;
+  const ruleText = text?.rule ?? ((r: { reason: DevTrialReason; runs: number }) => `${reasonLabel(r.reason, config)}: ${r.runs} run${r.runs === 1 ? '' : 's'}`);
   const mainCx = MAIN_X + MAIN_W / 2;
   let y = 0;
   const parts: ReactNode[] = [];
@@ -78,7 +81,7 @@ export function FlowSvg({ flow, config, onOpen, width }: { flow: FlowCounts; con
   y += BOX_H + GAP;
 
   // No scene visit (side), only when there is one.
-  if (flow.notStarted.runs > 0) {
+  if (flow.notStarted.runs > 0 || Number.isNaN(flow.notStarted.runs)) { // NaN: suppressed in the viewer summary
     const ySide = y - GAP / 2 - BOX_H / 2 + 6;
     parts.push(<line key="ns-l" x1={mainCx} x2={SIDE_X} y1={ySide + BOX_H / 2} y2={ySide + BOX_H / 2} className={styles.connector} />);
     parts.push(<BoxShape key="ns" x={SIDE_X} y={ySide} w={SIDE_W} h={BOX_H} side title="No scene visit" lines={[runsText(flow.notStarted)]} hit={{ box: flow.notStarted, dev: false }} onOpen={onOpen} />);
@@ -92,8 +95,9 @@ export function FlowSvg({ flow, config, onOpen, width }: { flow: FlowCounts; con
   y += BOX_H + GAP / 2;
 
   // Excluded, one row per reason, in a side group.
-  const total = flow.excluded.reduce((n, b) => ({ participants: n.participants + b.participants, runs: n.runs + b.runs }), { participants: 0, runs: 0 });
-  const rows = flow.excluded.map((b) => ({ b, extra: b.ruleReasons.map((r) => `${reasonLabel(r.reason, config)}: ${r.runs} run${r.runs === 1 ? '' : 's'}`) }));
+  // Not kept: the model's excluded total (the viewer summary has one even when some reasons are suppressed).
+  const total = flow.kept ? flow.excluded.reduce((n, b) => ({ participants: n.participants + b.participants, runs: n.runs + b.runs }), { participants: 0, runs: 0 }) : flow.excludedTotal;
+  const rows = flow.excluded.map((b) => ({ b, extra: b.ruleReasons.map(ruleText) }));
   const head = 44;
   const groupH = head + rows.reduce((h, r) => h + 34 + r.extra.length * 13, 0) + 4;
   const yGroup = y;

@@ -11,6 +11,8 @@
     "predev:fixture": "node -e \"process.exit(require('fs').existsSync('fixtures/synthetic-200.json') ? 0 : 1)\" || npm run fixture",
     "dev:fixture": "vite --mode fixture",
     "dev:export": "vite --mode export",
+    "predev:viewer": "node -e \"process.exit(require('fs').existsSync('fixtures/synthetic-200.json') ? 0 : 1)\" || npm run fixture",
+    "dev:viewer": "vite --mode viewer",
     "build": "tsc -b && vite build",
     "build:pages": "tsc -b && vite build --mode pages && tsx scripts/check-pages-build.ts dist",
     "preview": "vite preview",

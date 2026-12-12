@@ -15,6 +15,7 @@ Status: milestones M0 (scaffold + fixtures), M1 (model), M2 (Google sign-in + li
 ```sh
 npm ci
 npm run dev:fixture      # http://localhost:5173/sessions, reads fixtures/synthetic-200.json, no sign-in
+npm run dev:viewer       # what a viewer account sees (D5): the summary of the fixture, no sign-in
 npm test                 # Vitest (generates fixtures/synthetic-200.json first if missing)
 npm run build            # type-check (tsc -b) + production build into dist/ (served from /)
 npm run build:pages      # the GitHub Pages build: base /ViRLE-Dashboard/, 404.html fallback, then checks dist/
@@ -24,7 +25,7 @@ npm run test:rules       # database.rules.json on the Realtime Database emulator
 
 `npm run dev` uses the live Firebase source: sign in with a Google account listed under `dashboardReaders/` in the
 database (key = email lower-cased, every `.` replaced by `,`, value `true`). Other accounts see a "not on the reader
-list" screen.
+list" screen. Accounts under `dashboardViewers/` get the viewer page instead ([Viewer accounts](#viewer-accounts-d5)).
 
 To view the hand-written edge cases instead of the synthetic data, set `VITE_FIXTURE=cases` in `.env.fixture`
 (or in a local `.env.fixture.local`, which git ignores).
@@ -58,22 +59,24 @@ records, each feature from one file, each write one root `update()`, never `virl
 | `src/data/notes.ts` | write-once `dashboard/notes/<runId>/<noteId>` | researcher note `{ text ≤ 1000, by, atMs }` (D2) |
 | `src/data/frozen.ts` | write-once `dashboard/frozen/<YYYY-MM-DD>_<pushId>` | frozen dataset `{ by, atMs, dashboardVersion, rulesVersion, rawSha256, analysisCsv }` (C5) |
 | `src/data/surveys.ts` | write-once `dashboard/surveys/<datasetId>` (alone, or with the pointer); `dashboard/surveyActive/<instrument>` + write-once `dashboard/surveyActiveHistory/<instrument>/<entryId>` | survey dataset and the one in use per instrument (D4) |
+| `src/data/summary.ts` | `dashboard/summary/latest` + write-once `dashboard/summaryHistory/<pushId>` | aggregate summary for viewers `{ by, atMs, dashboardVersion, rulesVersion, schema: 1, json }` (D5) |
 
 The rules can't stop a buggy client from writing `virle/` (anyone may create rows there, which is how the headsets
 upload), so `src/data/readOnly.test.ts` scans `src/` and fails on:
 
 - any `firebase/database` write API (`set`, `update`, `push`, `remove`, `runTransaction`, `setWithPriority`,
-  `setPriority`, `onDisconnect`, `serverTimestamp`, `increment`) outside those five files; each may import only
+  `setPriority`, `onDisconnect`, `serverTimestamp`, `increment`) outside those six files; each may import only
   `update`, `serverTimestamp` and `push`, call `push(ref)` only without a value, and call `update()` only on the root,
-  only in the listed shapes (flags, status, notes, frozen: one each; surveys: upload = dataset + pointer + history,
-  save = dataset alone, switch = pointer + history), with the paths from its own paths function (`flagPaths()`,
-  `statusPaths()`, `notePaths()`, `frozenPaths()`, `uploadPaths()` / `datasetPaths()` / `activePaths()`); allowed prefixes: `dashboardFlags/`,
-  `dashboardFlagHistory/`, `dashboardStatus/`, `dashboardStatusHistory/`, `dashboard/notes/`, `dashboard/frozen/`,
-  `dashboard/surveys/`, `dashboard/surveyActive/`, `dashboard/surveyActiveHistory/`, each file only its own;
+  only in the listed shapes (flags, status, notes, frozen, summary: one each; surveys: upload = dataset + pointer +
+  history, save = dataset alone, switch = pointer + history), with the paths from its own paths function
+  (`flagPaths()`, `statusPaths()`, `notePaths()`, `frozenPaths()`, `uploadPaths()` / `datasetPaths()` / `activePaths()`,
+  `summaryPaths()`); allowed prefixes: `dashboardFlags/`, `dashboardFlagHistory/`, `dashboardStatus/`,
+  `dashboardStatusHistory/`, `dashboard/notes/`, `dashboard/frozen/`, `dashboard/surveys/`, `dashboard/surveyActive/`,
+  `dashboard/surveyActiveHistory/`, `dashboard/summary/`, `dashboard/summaryHistory/`, each file only its own;
 - a namespace or dynamic import of `firebase/database`, any other Firebase module (Firestore, Storage, compat, …),
   raw HTTP (`fetch`, XHR, `sendBeacon`, PUT/POST/PATCH/DELETE) or a database URL outside `src/firebaseConfig.ts`.
 
-`src/data/flags.test.ts`, `statusOverrides.test.ts`, `notes.test.ts`, `frozen.test.ts` and `surveys.test.ts` check the
+`src/data/flags.test.ts`, `statusOverrides.test.ts`, `notes.test.ts`, `frozen.test.ts`, `surveys.test.ts` and `summary.test.ts` check the
 same writes at runtime with a mocked SDK. The record shapes, limits and parsers of `dashboard/` are in
 `src/data/dashboardRecords.ts` (no Firebase import). Notes have their box on the session page ([Session
 page](#session-page)), freezing has its UI on the Overview ([Downloads](#downloads)) and surveys have the Surveys
@@ -134,12 +137,14 @@ everything is in memory in the tab. To try it: `npm run dev:fixture`, open Surve
 
 `database.rules.json` is the full rules file to paste in the Firebase console (Realtime Database → Rules). It is the
 rules published on 2026-12-10 (`rules/published-2026-12-10.rules.json`: the 2026-12-04 rules plus `dashboardFlags`
-and `dashboardFlagHistory`) plus three nodes, `dashboardStatus`, `dashboardStatusHistory` and `dashboard`, and one
-optional `reason` line in each of the two flag nodes. `rules/rules-file.test.ts` fails unless (a) the file is
-byte-identical to `rules/base-2026-12-11.rules.json` (main's rules after the status rework: the 2026-12-10 rules plus
-the two status nodes) once `dashboard` and the two `reason` lines are cut out, and (b) that base is byte-identical to
-the published file once the two status nodes are cut out. So root, `dashboardReaders`, the rest of the flag rules,
-the status nodes, `modules` and `virle` are unchanged.
+and `dashboardFlagHistory`) plus four nodes, `dashboardStatus`, `dashboardStatusHistory`, `dashboard` and
+`dashboardViewers`, and one optional `reason` line in each of the two flag nodes. `rules/rules-file.test.ts` fails
+unless (a) the file is byte-identical to `rules/base-2026-12-11.rules.json` (main's rules after the status rework: the
+2026-12-10 rules plus the two status nodes) once `dashboard`, `dashboardViewers` and the two `reason` lines are cut
+out, (b) that base is byte-identical to the published file once the two status nodes are cut out, and (c) the file is
+byte-identical to `rules/base-2026-12-11-wp4.rules.json` (main's rules before the viewer work) once `dashboardViewers`
+and `dashboard/summary` + `dashboard/summaryHistory` are cut out. So root, `dashboardReaders`, the rest of the flag
+rules, the status nodes, the rest of `dashboard`, `modules` and `virle` are unchanged.
 
 - Flags: a reader on `dashboardReaders/`, a run that exists in `virle/runs`, non-null data (no deletes); `by` must be
   the signer's email, `atMs` the server time, `note` ≤ 200 characters, `reason` ∈ dev_trial / pilot / withdrew /
@@ -156,11 +161,20 @@ the status nodes, `modules` and `virle` are unchanged.
   column. `surveyActive/<instrument>` = `{ datasetId, by, atMs, note? ≤ 200 }` must point at a dataset (existing or
   written in the same update) whose instrument is that key; it can be replaced, never deleted; its history is
   write-once. The 2,000-row limit is checked by the client (rules can't count children).
+- Viewers (D5): `dashboardViewers/<key>` is console-only (`.write: false`); a signed-in, verified user may read
+  exactly their own entry (`dashboardViewers/<their key>`), nothing else of the list, so the app can tell whether they
+  are a viewer. `dashboard/summary` and `dashboard/summaryHistory` add a `.read` for readers **or** viewers
+  (`isViewer` = the `isReader` expression with `dashboardViewers` in place of `dashboardReaders`); no other rule
+  mentions viewers, so a viewer reads nothing else and writes nothing. `summary/latest` is written by a reader
+  (replaced, never deleted); `summaryHistory/<pushId>` is write-once; both are `{ by, atMs, dashboardVersion 1–100,
+  rulesVersion 1–100, schema: 1, json: 2–200,000 characters }`, no other keys.
 
 `npm run test:rules` runs `rules/database.rules.emulator.test.ts` on the Realtime Database emulator under the demo
 project `demo-virle`, so it never reaches the real database: the 12-case flag matrix of PLAN §12.6, the status matrix
 S1–S11, and the `dashboard/` matrices R0–R2 (flag reason; R0: the published shape without a reason still works), D1–D2 (read access, closed elsewhere), N1–N3 (notes), F1–F3
-(frozen), V1–V5 (surveys) and U1 (headsets, flags and status unaffected), with headset writes replayed as
+(frozen), V1–V5 (surveys), U1 (headsets, flags and status unaffected) and the viewer matrix W1–W9 (a viewer reads the
+summary, its history and their own entry and nothing else, writes nothing; readers publish; history write-once;
+invalid records; users on neither list denied; removing the entry revokes; headsets unaffected), with headset writes replayed as
 unauthenticated REST PATCH / PUT. Nothing here publishes rules: that is done by hand in the console. `firebase.json`
 has no `database` target, so `firebase deploy` can't publish them either.
 
@@ -172,10 +186,63 @@ has no `database` target, so `firebase deploy` can't publish them either.
 3. Paste the whole `database.rules.json`, **Publish**.
 4. Rules Playground spot checks (authenticated, provider Google, with `email` and `email_verified: true` in the
    token): read `dashboard` as a reader → allowed, as a non-reader → denied; write `null` to
-   `dashboardFlags/<a flagged runId>` and to `dashboard/surveyActive/SUS` → denied.
+   `dashboardFlags/<a flagged runId>` and to `dashboard/surveyActive/SUS` → denied. As a viewer (an email under
+   `dashboardViewers/`): read `dashboard/summary/latest` → allowed; read `virle`, `dashboard/notes` → denied.
 5. Play one scene in the editor and one on a headset, and confirm both rows arrive (headset writes unchanged).
 6. Copy the published text to `rules/published-<date>.rules.json`, point `rules/rules-file.test.ts` at it as the new
-   baseline (it replaces both `published-2026-12-10` and `base-2026-12-11`), and commit. Roll back, if needed, from the console's rules history.
+   baseline (it replaces `published-2026-12-10`, `base-2026-12-11` and `base-2026-12-11-wp4`), and commit. Roll back, if needed, from the console's rules history.
+
+## Viewer accounts (D5)
+
+A viewer (an advisor, an NSF evaluator) sees the Overview's totals and charts and nothing about any one participant.
+Hiding pages is not enough, since anyone who can read `virle/` can download it, so viewers are kept out by the
+**database rules**: they have no read on `virle/`, `dashboardFlags*`, `dashboardStatus*` or any other `dashboard/`
+node, only on the published summary.
+
+**Adding a viewer** (console, no rule change, after the rules below are published): Firebase console → Realtime
+Database → Data → add `dashboardViewers/<email lower-cased, every "." replaced by ",">` = `true` (e.g.
+`Ada.Lovelace@Uni.edu` → `ada,lovelace@uni,edu`). They sign in with that Google account. Deleting the key (or setting
+anything but `true`) revokes access on their next read. Don't also add them to `dashboardReaders/`: a reader gets the
+full app.
+
+**Publishing the summary** (a reader, Overview → **Publish summary for viewers**, next to Freeze dataset; the button
+shows when it was last published): builds `src/model/summary.ts` `buildSummary()` over every study session with no
+other filters (the Overview's default view) and writes it as one JSON string to `dashboard/summary/latest`, plus a
+write-once copy under `dashboard/summaryHistory/`. Viewers see it as of that moment; publish again after new
+sessions. What it holds:
+
+- totals: participants, sessions, completed sessions and %, median session length, mean pre / post (paired visits);
+- per module: started, completed, completion %, median active time, mean pre / post with the 95 % CI, Δ, learning gain;
+- the flow chart counts (V26) and % correct per graded question; the first and last day with a session.
+
+No run ID, participant ID, email or time finer than a day (`summary.test.ts` checks every key and string on both
+fixtures; the low-number rule's label "below User11" becomes a generic one). Every figure carries its n (the n the
+dashboard's small-n marks use: a count is its own n; completion uses the module's started sessions; a mean, median
+or % its values); 0 < n < `smallN` (3) is stored as `{ value: null, n: null, suppressed: true }` and shows as "< 3".
+When exactly one exclusion reason is hidden, the next smallest is hidden too. Differences across levels (e.g. Started
+− Included) are not protected further. Size ≤ 200,000 characters (the rules check it; the synthetic data gives
+≈ 10,000).
+
+**What a viewer sees** (`src/viewer/`): `AccessGate` asks the database (`src/viewer/role.ts`): readable `virle/` →
+the full app; refused, and the user's own `dashboardViewers/` entry is `true` → the viewer app; otherwise the
+"not on the reader list" screen. A user on both lists gets the full app; a refused viewer-entry read (rules not yet
+published) counts as "not a viewer". The viewer app has one page: KPI tiles, how far people get, pre → post by module,
+the flow chart, the module table and % correct per question, "as of <publish date>". No Sessions, Modules,
+Questions, Live, session pages, raw data, analysis export, freeze or Export all; every other URL (and any query
+string) redirects to `/`. Charts download as PNG / SVG only (`ChartCard csv={false}`); the tables have no CSV.
+`npm run dev:viewer` shows this page on the fixture's summary (`.env.viewer`; put `VITE_FIXTURE=local/virle-export`
+in `.env.viewer.local` for real data, dev server only).
+
+**Combined publish diff** (what Nathan pastes once; `git diff --no-index rules/published-2026-12-10.rules.json
+database.rules.json`): **+141 lines, −0**, every published rule unchanged:
+
+| Node | Lines | From |
+|---|---|---|
+| `dashboardStatus`, `dashboardStatusHistory` | +28 | status overrides |
+| `dashboard/` notes, frozen, surveys, surveyActive (+ history), `.read` | +79 | WP4 (D2, C5, D4) |
+| `dashboard/summary`, `dashboard/summaryHistory` | +28 | D5 viewers |
+| `dashboardViewers` | +4 | D5 viewers |
+| `reason` in `dashboardFlags/$runId` and `dashboardFlagHistory/$runId/$entryId` | +2 | C3 |
 
 ## Fixtures
 
@@ -217,7 +284,8 @@ the dev server (`import.meta.env.DEV`), never by `vite build`. Don't commit, cop
 | `DATA_RULES.md`, `docs/data-rules/` | The dated data rules (C4) and a copy of each version. |
 | `src/model/survey.ts` | Survey CSV parsing, personal-data columns, ID normalization, the stored dataset, the survey ↔ session join. |
 | `src/model/surveyUpload.ts`, `surveyScores.ts`, `correlation.ts`, `src/surveys/`, `src/pages/SurveysPage.tsx` | Surveys UI (D4): upload choices, scores per participant, unmatched lists, `survey_scores.csv`, the correlation table; `useSurveys()` provider with its IndexedDB cache. |
-| `src/auth/` | Google sign-in (`AuthProvider`, `useAuth()`), and the sign-in / not-on-list screens (`AccessGate`). |
+| `src/auth/` | Google sign-in (`AuthProvider`, `useAuth()`), and the sign-in / not-on-list screens (`AccessGate`, which also picks reader / viewer / not on the list). |
+| `src/model/summary.ts`, `src/data/summary.ts`, `src/data/viewerRole.ts`, `src/viewer/`, `src/components/PublishSummary.tsx` | Viewer accounts (D5): the aggregate summary with small-n suppression, its writer, the own-entry read, the role table (`role.ts`), the viewer app and page, and the Publish button. See [Viewer accounts](#viewer-accounts-d5). |
 | `src/pages/`, `src/components/` | UI: one page per route (`/`, `/sessions`, `/sessions/:runId`, `/modules/:moduleId`, `/questions`, `/live`, `/surveys`) under `Layout` (five tabs, a Filters menu, Show dev trials, live indicator, the Surveys icon). Each page's title is the question it answers. The Overview's collapsible **Data checks** strip (`DataChecks.tsx`, `?checks=1`) replaces the old Health page; the **Raw data** menu on Sessions and Modules (`ExportMenu.tsx`, `?export=1`, the seven CSV files, plus `survey_scores.csv` when a survey dataset is in use) replaces the old Export page. `/health` redirects to `/?checks=1` and `/export` to `/sessions?export=1`, both keeping the filters. |
 | `src/styles/motion.css` | Short CSS-only motion: 150 ms page fade (only when the tab or session changes by a click; another module, other filters or `?checks=1` swap only the content below the switcher, 120 ms; the switchers' active outline slides in 150 ms), 120 ms hover/focus, 180 ms disclosures. All off under `prefers-reduced-motion: reduce`. |
 | `src/lib/chartDraw.ts`, `src/components/useDrawIn.ts` | Charts draw themselves (Web Animations API on the SVG Plot renders; transform, opacity and stroke-dashoffset only), once per chart per page visit when ≥ 25 % of it scrolls into view, and again at 0.6 × speed after a change of module or filters; never for live data, resizes, exports or under reduced motion. Pointing at a chart mid-draw finishes it; tips and clicks work throughout. Axes and gridlines fade in over 120 ms, then: bars grow from the baseline in 340 ms, 20 ms apart (≤ 210 ms), stacks as one unit, value labels fade in 100 ms after their bar; lines draw in 500 ms, then end dots pop (150 ms); V4 pre dot → connector (320 ms) → post dot → label; box plots open from the median (300 ms), whiskers extend (200 ms), single visits fade (120 ms); V6 cells fade and scale 0.9 → 1 (140 ms, 25 ms per row + 10 ms per column, all in within 500 ms); V21 visits sweep in left to right within 600 ms. Every chart is done within 800 ms of entering view. Timings: `DRAW` in `src/lib/motionTiming.ts`. |

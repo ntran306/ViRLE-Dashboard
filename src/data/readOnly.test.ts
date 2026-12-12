@@ -5,6 +5,7 @@
 //   src/data/frozen.ts          write-once dashboard/frozen/<YYYY-MM-DD>_<pushId>                             (C5)
 //   src/data/surveys.ts         write-once dashboard/surveys/<datasetId> (alone, or + dashboard/surveyActive/
 //                               <instrument> + write-once dashboard/surveyActiveHistory/<instrument>/<entryId>) (D4)
+//   src/data/summary.ts         dashboard/summary/latest + write-once dashboard/summaryHistory/<pushId>         (D5)
 // each write one root update(). The rules let anyone create rows under virle/ (headsets write without signing in),
 // so nothing on the server stops a buggy dashboard from writing there: this test does. It scans every non-test
 // source file under src/ and fails on
@@ -27,6 +28,7 @@ const WRITE_APIS = ['set', 'update', 'push', 'remove', 'runTransaction', 'setWit
 const ALLOWED_PREFIXES = [
   'dashboardFlags/', 'dashboardFlagHistory/', 'dashboardStatus/', 'dashboardStatusHistory/',
   'dashboard/notes/', 'dashboard/frozen/', 'dashboard/surveys/', 'dashboard/surveyActive/', 'dashboard/surveyActiveHistory/',
+  'dashboard/summary/', 'dashboard/summaryHistory/',
 ];
 
 /** One allowed update(): the function that builds its paths, and [path variable, value variable] per path, in order. */
@@ -54,6 +56,7 @@ const WRITERS: Writer[] = [
       { pathsFn: 'activePaths', entries: [['activePath', 'pointer'], ['historyPath', 'pointer']] },
     ],
   },
+  { file: 'src/data/summary.ts', nodes: [['SUMMARY_PATH', 'dashboard/summary'], ['SUMMARY_HISTORY_PATH', 'dashboard/summaryHistory']], updates: recordAndHistory('summaryPaths', 'latestPath') },
 ];
 const WRITER_FILES = WRITERS.map((w) => w.file);
 const FLAGS_FILE = WRITERS[0].file;
@@ -238,8 +241,8 @@ describe('read-only guarantee', () => {
     expect(new Set(dbImports(file))).toEqual(new Set(['onValue', 'ref', 'update', 'serverTimestamp', 'push']));
   });
 
-  it('exactly five files write, and only under the nine allowed prefixes', () => {
-    expect(WRITER_FILES).toEqual(['src/data/flags.ts', 'src/data/statusOverrides.ts', 'src/data/notes.ts', 'src/data/frozen.ts', 'src/data/surveys.ts']);
+  it('exactly six files write, and only under the eleven allowed prefixes', () => {
+    expect(WRITER_FILES).toEqual(['src/data/flags.ts', 'src/data/statusOverrides.ts', 'src/data/notes.ts', 'src/data/frozen.ts', 'src/data/surveys.ts', 'src/data/summary.ts']);
     expect(WRITERS.flatMap((w) => w.nodes.map(([, n]) => `${n}/`))).toEqual(ALLOWED_PREFIXES);
     // Nothing under virle/, and the new nodes only under dashboard/.
     for (const p of ALLOWED_PREFIXES) expect(p.startsWith('virle')).toBe(false);

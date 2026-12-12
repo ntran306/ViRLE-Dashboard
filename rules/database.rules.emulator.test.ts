@@ -1,7 +1,7 @@
 // Emulator tests for database.rules.json (PLAN.md §12.6). Run with `npm run test:rules`: it starts the Realtime
 // Database emulator under the demo project `demo-virle` (a demo- project never reaches a real database), loads the
 // rules file and runs the 12-case flag matrix, the status-override matrix (S1–S11), the dashboard/ matrices (R flag
-// reason, N notes, F frozen datasets, V surveys, U unchanged) and extra attack cases. Headset writes are replayed as raw
+// reason, N notes, F frozen datasets, V surveys, U unchanged), the D5 viewer matrix (W1–W9) and extra attack cases. Headset writes are replayed as raw
 // REST calls, exactly as ViRLEDataService sends them (unauthenticated PATCH / PUT with an ETag).
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -18,6 +18,9 @@ const TS = { '.sv': 'timestamp' } as const; // what serverTimestamp() sends
 const READER = { uid: 'reader', email: 'jane.q.doe@example.com' }; // key jane,q,doe@example,com (every "." replaced)
 const READER2 = { uid: 'reader2', email: 'sam@uni.edu' };
 const STRANGER = { uid: 'stranger', email: 'mallory@example.com' };
+// D5: on dashboardViewers/ only (key ada,lovelace@uni,edu: lower-cased, every "." replaced).
+const VIEWER = { uid: 'viewer', email: 'Ada.Lovelace@Uni.edu' };
+const VIEWER_KEY = 'ada,lovelace@uni,edu';
 
 const RUN = '20261201T101500Z_ab12';
 const RUN_DONE = '20261130T090000Z_cd34';
@@ -36,6 +39,9 @@ const SHA = 'a'.repeat(64);
 const T0 = 1764500000000;
 const SEEDED_NOTE = { text: 'Participant asked to pause at M2.', by: READER.email, atMs: T0 };
 const SEEDED_FROZEN = { by: READER.email, atMs: T0, dashboardVersion: '0.3.0+abfb319 2026-12-11', rulesVersion: '2026-12-11', rawSha256: SHA, analysisCsv: 'participant,module\nuser12,M0\n' };
+const SUMMARY_JSON = JSON.stringify({ schema: 1, totals: { participants: { value: 16, n: 16, suppressed: false } } });
+const SEEDED_SUMMARY = { by: READER.email, atMs: T0, dashboardVersion: '0.3.0+f6f0c9b 2026-12-11', rulesVersion: '2026-12-11', schema: 1, json: SUMMARY_JSON };
+const SUMMARY_HIST = pid('sum1');
 const SURVEY_COLUMNS = { c00: { label: 'SUS total', type: 'number' }, c01: { label: 'Group', type: 'category' } };
 const seededSurvey = (instrument: string, rows: Record<string, unknown>) =>
   ({ name: `${instrument} wave 1`, instrument, by: READER.email, atMs: T0, columns: SURVEY_COLUMNS, rows });
@@ -56,6 +62,7 @@ beforeEach(async () => {
   await env.withSecurityRulesDisabled(async (ctx) => {
     await ctx.database().ref().set({
       dashboardReaders: { 'jane,q,doe@example,com': true, 'sam@uni,edu': true },
+      dashboardViewers: { [VIEWER_KEY]: true, 'someone,else@uni,edu': true },
       virle: {
         userCounter: 29,
         runs: {
@@ -71,6 +78,8 @@ beforeEach(async () => {
       dashboardStatus: { [RUN]: { status: 'completed', by: READER.email, atMs: 1764500000000, note: 'Finished; headset closed early' } },
       dashboardStatusHistory: { [RUN]: { [HIST_KEY]: { status: 'completed', by: READER.email, atMs: 1764500000000, note: 'Finished; headset closed early' } } },
       dashboard: {
+        summary: { latest: SEEDED_SUMMARY },
+        summaryHistory: { [SUMMARY_HIST]: SEEDED_SUMMARY },
         notes: { [RUN]: { [NOTE_ID]: SEEDED_NOTE } },
         frozen: { [FROZEN_ID]: SEEDED_FROZEN },
         surveys: {
@@ -872,6 +881,179 @@ describe('U1. headsets and the existing dashboard writes are unaffected by dashb
     await assertFails(db(as(READER)).ref().update({ [`dashboard/notes/${RUN_DONE}/${NEW_NOTE}`]: note(), [`virle/runs/${RUN_DONE}/status`]: 'quit_early' }));
     await assertFails(db(as(READER)).ref().update({ ...uploadUpdate(NEW_DS, survey()), 'dashboardReaders/mallory@example,com': true }));
     expect(await serverValue(`dashboard/notes/${RUN_DONE}`)).toBeNull();
+    expect(await serverValue(`virle/runs/${RUN_DONE}/status`)).toBe('completed');
+  });
+});
+
+// ---- D5 viewer accounts (dashboardViewers/, dashboard/summary/latest, dashboard/summaryHistory/<pushId>) ----------
+
+const summary = (extra: Record<string, unknown> = {}, email = READER.email) => ({ ...SEEDED_SUMMARY, by: email, atMs: TS, ...extra });
+const NEW_SUMMARY_HIST = pid('sum2');
+/** The one write of "Publish summary for viewers" (src/data/summary.ts): latest + a history entry in one root update. */
+const publishUpdate = (value: Record<string, unknown>, entryId = NEW_SUMMARY_HIST) => ({
+  'dashboard/summary/latest': value, [`dashboard/summaryHistory/${entryId}`]: value,
+});
+const SUMMARY_PATHS = ['dashboard/summary', 'dashboard/summary/latest', 'dashboard/summary/latest/json', 'dashboard/summaryHistory', `dashboard/summaryHistory/${SUMMARY_HIST}`];
+
+describe('W1. viewers and readers read the summary and its history; a viewer reads their own entry', () => {
+  it.each(SUMMARY_PATHS)('%s', async (path) => {
+    await assertSucceeds(db(as(VIEWER)).ref(path).once('value'));
+    await assertSucceeds(db(as(READER)).ref(path).once('value'));
+    await assertSucceeds(db(as(READER2)).ref(path).once('value'));
+  });
+  it('the viewer reads back the published record unchanged', async () => {
+    const snap = await db(as(VIEWER)).ref('dashboard/summary/latest').once('value');
+    expect(snap.val()).toEqual(SEEDED_SUMMARY);
+  });
+  it('own dashboardViewers entry: true for the viewer, null (allowed) for anyone else signed in and verified', async () => {
+    expect((await assertSucceeds(db(as(VIEWER)).ref(`dashboardViewers/${VIEWER_KEY}`).once('value'))).val()).toBe(true);
+    expect((await assertSucceeds(db(as(READER)).ref('dashboardViewers/jane,q,doe@example,com').once('value'))).val()).toBeNull();
+    expect((await assertSucceeds(db(as(STRANGER)).ref('dashboardViewers/mallory@example,com').once('value'))).val()).toBeNull();
+  });
+});
+
+describe('W2. a viewer is denied every participant-level and team node', () => {
+  it.each([
+    'virle', 'virle/runs', `virle/runs/${RUN}`, `virle/runs/${RUN}/participantId`, `virle/${GROUP}`, `virle/${GROUP}/${RUN_DONE}_01`,
+    'dashboardFlags', `dashboardFlags/${RUN}`, 'dashboardFlagHistory', `dashboardFlagHistory/${RUN}`,
+    'dashboardStatus', `dashboardStatus/${RUN}`, 'dashboardStatusHistory', `dashboardStatusHistory/${RUN}`,
+    'dashboard', 'dashboard/notes', `dashboard/notes/${RUN}`, `dashboard/notes/${RUN}/${NOTE_ID}`,
+    'dashboard/surveys', `dashboard/surveys/${DS}`, `dashboard/surveys/${DS}/rows`, 'dashboard/surveyActive', 'dashboard/surveyActiveHistory',
+    'dashboard/frozen', `dashboard/frozen/${FROZEN_ID}`, `dashboard/frozen/${FROZEN_ID}/analysisCsv`,
+    'dashboardReaders', 'dashboardViewers', 'dashboardViewers/someone,else@uni,edu', 'modules',
+  ])('%s', async (path) => {
+    await assertFails(db(as(VIEWER)).ref(path).once('value'));
+  });
+});
+
+describe('W3. a viewer cannot write anything of the dashboard\'s', () => {
+  it.each<[string, (c: RulesTestContext) => Promise<unknown>]>([
+    ['publish a summary (latest + history)', (c) => db(c).ref().update(publishUpdate(summary({}, VIEWER.email)))],
+    ['replace latest', (c) => db(c).ref('dashboard/summary/latest').set(summary({}, VIEWER.email))],
+    ['a history entry alone', (c) => db(c).ref(`dashboard/summaryHistory/${NEW_SUMMARY_HIST}`).set(summary({}, VIEWER.email))],
+    ['delete latest', (c) => db(c).ref('dashboard/summary/latest').remove()],
+    ['their own viewer entry', (c) => db(c).ref(`dashboardViewers/${VIEWER_KEY}`).set(false)],
+    ['add themselves as a reader', (c) => db(c).ref('dashboardReaders/ada,lovelace@uni,edu').set(true)],
+    ['a note', (c) => db(c).ref(`dashboard/notes/${RUN}/${pid('noteV')}`).set({ text: 'x', by: VIEWER.email, atMs: TS })],
+    ['a flag', (c) => db(c).ref().update(flagUpdate(RUN, valid(VIEWER.email)))],
+    ['a status override', (c) => db(c).ref().update(statusUpdate(RUN, okStatus({}, VIEWER.email)))],
+  ])('%s', async (_, write) => {
+    await assertFails(write(as(VIEWER)));
+    expect(await serverValue('dashboard/summary/latest')).toEqual(SEEDED_SUMMARY);
+    expect(await serverValue(`dashboardViewers/${VIEWER_KEY}`)).toBe(true);
+    expect(await serverValue('dashboardReaders/ada,lovelace@uni,edu')).toBeNull();
+  });
+});
+
+describe('W4. a reader publishes the summary', () => {
+  it('latest + history in one root update (the writer\'s call); the older history entry stays', async () => {
+    const json = JSON.stringify({ schema: 1, totals: { participants: { value: 18, n: 18, suppressed: false } } });
+    await assertSucceeds(db(as(READER2)).ref().update(publishUpdate(summary({ json }, READER2.email))));
+    expect(await serverValue('dashboard/summary/latest')).toMatchObject({ by: READER2.email, json });
+    expect(await serverValue(`dashboard/summaryHistory/${NEW_SUMMARY_HIST}`)).toMatchObject({ by: READER2.email, json });
+    expect(await serverValue(`dashboard/summaryHistory/${SUMMARY_HIST}`)).toEqual(SEEDED_SUMMARY);
+    // and the viewer sees the new one
+    expect((await db(as(VIEWER)).ref('dashboard/summary/latest/json').once('value')).val()).toBe(json);
+  });
+  it('a JSON of exactly 200,000 characters', async () => {
+    await assertSucceeds(db(as(READER)).ref().update(publishUpdate(summary({ json: 'x'.repeat(200_000) }))));
+  });
+});
+
+describe('W5. history is write-once; latest and history are never deleted', () => {
+  const path = `dashboard/summaryHistory/${SUMMARY_HIST}`;
+  it.each<[string, (c: RulesTestContext) => Promise<unknown>]>([
+    ['overwrite a history entry with a valid record', (c) => db(c).ref(path).set(summary())],
+    ['edit a history entry\'s JSON', (c) => db(c).ref(`${path}/json`).set('{}')],
+    ['remove() a history entry', (c) => db(c).ref(path).remove()],
+    ['publish over an existing history key', (c) => db(c).ref().update(publishUpdate(summary(), SUMMARY_HIST))],
+    ['remove() latest', (c) => db(c).ref('dashboard/summary/latest').remove()],
+    ['update latest with null', (c) => db(c).ref().update({ 'dashboard/summary/latest': null })],
+    ['remove() dashboard/summary', (c) => db(c).ref('dashboard/summary').remove()],
+    ['remove() dashboard/summaryHistory', (c) => db(c).ref('dashboard/summaryHistory').remove()],
+    ['set dashboard/summary as a whole', (c) => db(c).ref('dashboard/summary').set({ latest: summary() })],
+  ])('%s', async (_, write) => {
+    await assertFails(write(as(READER)));
+    expect(await serverValue(path)).toEqual(SEEDED_SUMMARY);
+    expect(await serverValue('dashboard/summary/latest')).toEqual(SEEDED_SUMMARY);
+  });
+});
+
+describe('W6. invalid summary records are denied (latest and history alike)', () => {
+  it.each<[string, Record<string, unknown>]>([
+    ['by = someone else', summary({}, READER2.email)],
+    ['client time', summary({ atMs: Date.now() })],
+    ['JSON 200,001 characters', summary({ json: 'x'.repeat(200_001) })],
+    ['JSON 1 character', summary({ json: '{' })],
+    ['JSON not a string', summary({ json: 42 })],
+    ['schema 2', summary({ schema: 2 })],
+    ['dashboardVersion 101 characters', summary({ dashboardVersion: 'v'.repeat(101) })],
+    ['rulesVersion missing', { ...summary(), rulesVersion: null }],
+    ['extra key (participant rows)', summary({ rows: { user12: 1 } })],
+  ])('%s', async (_, value) => {
+    await assertFails(db(as(READER)).ref().update(publishUpdate(value)));
+    await assertFails(db(as(READER)).ref('dashboard/summary/latest').set(value));
+    await assertFails(db(as(READER)).ref(`dashboard/summaryHistory/${NEW_SUMMARY_HIST}`).set(value));
+    expect(await serverValue('dashboard/summary/latest')).toEqual(SEEDED_SUMMARY);
+    expect(await serverValue(`dashboard/summaryHistory/${NEW_SUMMARY_HIST}`)).toBeNull();
+  });
+  it.each(['2026-12-12', 'short', `${pid('sum3')}x`])('history key %s is denied', async (key) => {
+    await assertFails(db(as(READER)).ref(`dashboard/summaryHistory/${key}`).set(summary()));
+  });
+  it('the update is atomic: a bad history entry also rejects latest', async () => {
+    await assertFails(db(as(READER)).ref().update({ 'dashboard/summary/latest': summary({ json: '{"a":1}' }), [`dashboard/summaryHistory/${NEW_SUMMARY_HIST}`]: summary({ schema: 2 }) }));
+    expect(await serverValue('dashboard/summary/latest')).toEqual(SEEDED_SUMMARY);
+  });
+});
+
+describe('W7. a user on neither list, unauthenticated, or a viewer with an unverified email is denied everything', () => {
+  it.each([...SUMMARY_PATHS, 'virle', 'dashboard', 'dashboardViewers', `dashboardViewers/${VIEWER_KEY}`])('read %s', async (path) => {
+    await assertFails(db(as(STRANGER)).ref(path).once('value'));
+    await assertFails(db(anon()).ref(path).once('value'));
+    await assertFails(db(as(VIEWER, false)).ref(path).once('value'));
+  });
+  it.each<[string, () => RulesTestContext, string]>([
+    ['signed-in non-reader', () => as(STRANGER), STRANGER.email],
+    ['unauthenticated', anon, 'nobody@example.com'],
+  ])('%s cannot publish, add themselves as a viewer, or delete', async (_, ctx, email) => {
+    await assertFails(db(ctx()).ref().update(publishUpdate(summary({}, email))));
+    await assertFails(db(ctx()).ref('dashboardViewers/mallory@example,com').set(true));
+    expect(await headset('PUT', 'dashboard/summary/latest', summary({}, email))).toBe(401);
+    expect(await headset('PUT', 'dashboardViewers/mallory@example,com', true)).toBe(401);
+    expect(await headset('DELETE', `dashboard/summaryHistory/${SUMMARY_HIST}`)).toBe(401);
+    expect(await headset('DELETE', 'dashboardViewers')).toBe(401);
+    expect(await serverValue('dashboardViewers')).toEqual({ [VIEWER_KEY]: true, 'someone,else@uni,edu': true });
+  });
+});
+
+describe('W8. removing the viewer entry (console) revokes the summary read', () => {
+  it('denied once the key is gone or not true', async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => { await ctx.database().ref(`dashboardViewers/${VIEWER_KEY}`).set('yes'); });
+    await assertFails(db(as(VIEWER)).ref('dashboard/summary/latest').once('value'));
+    await env.withSecurityRulesDisabled(async (ctx) => { await ctx.database().ref(`dashboardViewers/${VIEWER_KEY}`).remove(); });
+    await assertFails(db(as(VIEWER)).ref('dashboard/summary/latest').once('value'));
+  });
+});
+
+describe('W9. headsets and the existing dashboard writes are unaffected by the viewer nodes', () => {
+  it('headset PATCH of a run and a scene row, and the counter PUT, are still allowed', async () => {
+    const id = '20261212T120000Z_0f10';
+    expect(await headset('PATCH', `virle/runs/${id}`, { runId: id, participantId: 'User42', environment: 'device', status: 'in_progress', schemaVersion: 2 })).toBe(200);
+    expect(await headset('PATCH', `virle/${GROUP}/${id}_01`, { runId: id, scene: 'SocialIssues', status: 'in_progress', schemaVersion: 2 })).toBe(200);
+    expect(await headset('PUT', 'virle/userCounter', 30)).toBe(200);
+    expect(await serverValue('virle/userCounter')).toBe(30);
+  });
+  it('readers still read everything; a flag, a status override, a note still work', async () => {
+    for (const path of ['virle', 'dashboardFlags', 'dashboardStatus', 'dashboard']) await assertSucceeds(db(as(READER)).ref(path).once('value'));
+    await assertSucceeds(db(as(READER)).ref().update(flagUpdate(RUN_DONE, valid())));
+    await assertSucceeds(db(as(READER)).ref().update(statusUpdate(RUN_DONE, okStatus())));
+    await assertSucceeds(db(as(READER)).ref(`dashboard/notes/${RUN_DONE}/${pid('noteW')}`).set({ text: 'x', by: READER.email, atMs: TS }));
+  });
+  it('a summary publish cannot carry a virle/, reader-list or viewer-list write in the same update', async () => {
+    await assertFails(db(as(READER)).ref().update({ ...publishUpdate(summary()), [`virle/runs/${RUN_DONE}/status`]: 'quit_early' }));
+    await assertFails(db(as(READER)).ref().update({ ...publishUpdate(summary()), 'dashboardViewers/mallory@example,com': true }));
+    await assertFails(db(as(READER)).ref().update({ ...publishUpdate(summary()), 'dashboardReaders/mallory@example,com': true }));
+    expect(await serverValue(`dashboard/summaryHistory/${NEW_SUMMARY_HIST}`)).toBeNull();
     expect(await serverValue(`virle/runs/${RUN_DONE}/status`)).toBe('completed');
   });
 });
