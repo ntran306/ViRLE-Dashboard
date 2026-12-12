@@ -57,7 +57,7 @@ records, each feature from one file, each write one root `update()`, never `virl
 | `src/data/statusOverrides.ts` | `dashboardStatus/<runId>` + write-once `dashboardStatusHistory/<runId>/<entryId>` | status override (below) |
 | `src/data/notes.ts` | write-once `dashboard/notes/<runId>/<noteId>` | researcher note `{ text ≤ 1000, by, atMs }` (D2) |
 | `src/data/frozen.ts` | write-once `dashboard/frozen/<YYYY-MM-DD>_<pushId>` | frozen dataset `{ by, atMs, dashboardVersion, rulesVersion, rawSha256, analysisCsv }` (C5) |
-| `src/data/surveys.ts` | write-once `dashboard/surveys/<datasetId>`; `dashboard/surveyActive/<instrument>` + write-once `dashboard/surveyActiveHistory/<instrument>/<entryId>` | survey dataset and the one in use per instrument (D4) |
+| `src/data/surveys.ts` | write-once `dashboard/surveys/<datasetId>` (alone, or with the pointer); `dashboard/surveyActive/<instrument>` + write-once `dashboard/surveyActiveHistory/<instrument>/<entryId>` | survey dataset and the one in use per instrument (D4) |
 
 The rules can't stop a buggy client from writing `virle/` (anyone may create rows there, which is how the headsets
 upload), so `src/data/readOnly.test.ts` scans `src/` and fails on:
@@ -66,8 +66,8 @@ upload), so `src/data/readOnly.test.ts` scans `src/` and fails on:
   `setPriority`, `onDisconnect`, `serverTimestamp`, `increment`) outside those five files; each may import only
   `update`, `serverTimestamp` and `push`, call `push(ref)` only without a value, and call `update()` only on the root,
   only in the listed shapes (flags, status, notes, frozen: one each; surveys: upload = dataset + pointer + history,
-  switch = pointer + history), with the paths from its own paths function (`flagPaths()`, `statusPaths()`,
-  `notePaths()`, `frozenPaths()`, `uploadPaths()` / `activePaths()`); allowed prefixes: `dashboardFlags/`,
+  save = dataset alone, switch = pointer + history), with the paths from its own paths function (`flagPaths()`,
+  `statusPaths()`, `notePaths()`, `frozenPaths()`, `uploadPaths()` / `datasetPaths()` / `activePaths()`); allowed prefixes: `dashboardFlags/`,
   `dashboardFlagHistory/`, `dashboardStatus/`, `dashboardStatusHistory/`, `dashboard/notes/`, `dashboard/frozen/`,
   `dashboard/surveys/`, `dashboard/surveyActive/`, `dashboard/surveyActiveHistory/`, each file only its own;
 - a namespace or dynamic import of `firebase/database`, any other Firebase module (Firestore, Storage, compat, …),
@@ -76,8 +76,8 @@ upload), so `src/data/readOnly.test.ts` scans `src/` and fails on:
 `src/data/flags.test.ts`, `statusOverrides.test.ts`, `notes.test.ts`, `frozen.test.ts` and `surveys.test.ts` check the
 same writes at runtime with a mocked SDK. The record shapes, limits and parsers of `dashboard/` are in
 `src/data/dashboardRecords.ts` (no Firebase import). Notes have their box on the session page ([Session
-page](#session-page)) and freezing has its UI on the Overview ([Downloads](#downloads)); surveys have no page yet:
-the writers, rules and model are in place for the UI to call.
+page](#session-page)), freezing has its UI on the Overview ([Downloads](#downloads)) and surveys have the Surveys
+page ([below](#surveys-d4)).
 
 ### Surveys (D4)
 
@@ -91,9 +91,44 @@ keys `c00`–`c59` (≤ 60), with the header as the label, one row per **normali
 lower case, leading zeros kept: ` User12 ` → `user12`, `0013` stays `0013`); IDs that can't be keys (anything but
 a–z, 0–9, `_`, `-`; > 64 characters), blank or repeated IDs, non-numbers in a number column and categories over 40
 characters are left out and listed in its report. ≤ 2,000 rows. `joinSurvey` joins the rows to sessions on the
-normalized ID and returns both unmatched lists. Each upload is a new dataset and becomes the active one for its
-instrument (dataset + pointer + history in one update); an older dataset can be made active again; nothing is
-overwritten or deleted.
+normalized ID and returns both unmatched lists. Each upload is a new dataset; nothing is overwritten or deleted.
+`saveSurvey()` writes the dataset alone (the page's Save), `setActiveSurvey()` makes a dataset the one in use for its
+instrument (pointer + history in one update), and `uploadSurvey()` does both at once.
+
+**Surveys page** (`/surveys`, the clipboard icon in the top bar, not a tab; its own chunk, so only this page loads
+the CSV parser):
+
+- **Upload**: pick a CSV (≤ 5 MB) → the column list (participant ID radio, Store checkbox, detected kind, filled
+  cells, number / category) and the first 10 rows → dataset name + instrument (free text, suggestions SUS, UEQ, IMI,
+  presence, NASA-TLX, Leppink, SAM) → **Save dataset** → **Use this dataset for <instrument>**. Personal-data columns
+  are locked off with the reason and masked (•••) in the preview; free text is unticked; a summary lists the rows and
+  columns to store, how many IDs match a session, and every skipped row or cell. Choices: `src/model/surveyUpload.ts`.
+- **Datasets**: name, instrument, rows, matched IDs (with any run), columns, by, date, active; **Use** sets the
+  active one; **Archive** hides a dataset **in this browser only** (localStorage): the rules have no archive node, so
+  archiving is not shared between accounts. Nothing is ever deleted. The active dataset can't be archived.
+- **Correlations**: for each (minutes in module, post %, normalized gain) × module × number score column of the
+  active datasets: n, Pearson r and Spearman ρ (average ranks for ties); "—" when n < 3, greyed "small n" when
+  n < `smallN`. Participants = the sessions passing the filters, per module the participant's earliest run that
+  visited it; gain only for paired participants. `src/model/correlation.ts`.
+- **Unmatched IDs**, per active dataset: survey IDs with no run at all, and participants (current filters) with no
+  survey row.
+- **survey_scores.csv**: `participantId, instrument, column, value, dashboard_version`, one row per participant ×
+  filled score of the active datasets (page button: everyone; the Sessions **Raw data** menu: the participants
+  passing the filters).
+
+Scores next to participants: the session page has a **Surveys** block (each active dataset's columns for that
+participant, or "No <instrument> row"), and Sessions has a **Survey columns** menu (off by default; the picked columns
+stay in the URL as `?scores=SUS.c00,…`). Lookups, the unmatched lists and the CSV rows are `src/model/surveyScores.ts`
+(types only from `survey.ts`, so those pages don't load the parser).
+
+Where the data lives (`src/surveys/SurveysProvider.tsx`, `useSurveys()`): signed in, `dashboard/surveys` and
+`dashboard/surveyActive` are read live, and the last snapshot is cached in IndexedDB (`virle-dashboard` →
+`surveys`, per account) so the page paints before the read answers. While the read is **refused (rules not
+published)** the page says "Survey storage isn't switched on yet (database rules not published)", the cache is
+dropped, and uploads and Use choices are kept in this browser only (IndexedDB), marked **not saved**. With fixtures
+everything is in memory in the tab. To try it: `npm run dev:fixture`, open Surveys, upload
+`fixtures/surveys-synthetic.csv` (fake IDs User11–User30, SUS and NASA-TLX 0–100, plus `name`, `email` and free-text
+`comments` columns to show the locks), type `SUS`, Save, Use.
 
 ## Database rules
 
@@ -148,6 +183,7 @@ has no `database` target, so `firebase deploy` can't publish them either.
 |---|---|---|
 | `fixtures/cases.json` | Hand-written runs, one per edge case: full M0→M4, quit in M2, SocialIssues replay, editor run, orphan row, stale run, `pending` participant, one optional M1 trade, M2 retries + pre/post gain, unpaired question, unknown scene, bad row. Written against "now" = 2026-12-02T12:00Z. | yes |
 | `fixtures/synthetic-200.json` | 200 simulated runs (~4.9 MB), `npm run fixture` (= `tsx scripts/make-fixture.ts --sessions 200 --seed 1`). Deterministic for a given seed. | no, generated |
+| `fixtures/surveys-synthetic.csv` | A fake survey export for the Surveys page: User11–User30 (User14 has no run in synthetic-200), `sus_total` and `nasa_tlx` 0–100, a `group` code, free-text `comments`, and fake `name` / `email` columns that the upload locks off. | yes |
 | `fixtures/synthetic-live.json` | 4 runs in progress **now** (one fine, one amber + long scene, one red heartbeat, one editor run) and one finished, for the Live page: `npm run fixture:live`, then `VITE_FIXTURE=synthetic-live` in `.env.fixture.local` and `npm run dev:fixture`. The times are relative to when it was generated: regenerate it after 30 min. | no, generated |
 
 Both files hold `{ "virle": { … } }` in the exact schemaVersion-2 shape the headsets write. Never put real data
@@ -180,8 +216,9 @@ the dev server (`import.meta.env.DEV`), never by `vite build`. Don't commit, cop
 | `src/version.ts`, `scripts/buildInfo.ts` | Dashboard version and DATA_RULES.md version, set at build time by `vite.config.ts`. |
 | `DATA_RULES.md`, `docs/data-rules/` | The dated data rules (C4) and a copy of each version. |
 | `src/model/survey.ts` | Survey CSV parsing, personal-data columns, ID normalization, the stored dataset, the survey ↔ session join. |
+| `src/model/surveyUpload.ts`, `surveyScores.ts`, `correlation.ts`, `src/surveys/`, `src/pages/SurveysPage.tsx` | Surveys UI (D4): upload choices, scores per participant, unmatched lists, `survey_scores.csv`, the correlation table; `useSurveys()` provider with its IndexedDB cache. |
 | `src/auth/` | Google sign-in (`AuthProvider`, `useAuth()`), and the sign-in / not-on-list screens (`AccessGate`). |
-| `src/pages/`, `src/components/` | UI: one page per route (`/`, `/sessions`, `/sessions/:runId`, `/modules/:moduleId`, `/questions`, `/live`) under `Layout` (five tabs, a Filters menu, Show dev trials, live indicator). Each page's title is the question it answers. The Overview's collapsible **Data checks** strip (`DataChecks.tsx`, `?checks=1`) replaces the old Health page; the **Raw data** menu on Sessions and Modules (`ExportMenu.tsx`, `?export=1`, the seven CSV files) replaces the old Export page. `/health` redirects to `/?checks=1` and `/export` to `/sessions?export=1`, both keeping the filters. |
+| `src/pages/`, `src/components/` | UI: one page per route (`/`, `/sessions`, `/sessions/:runId`, `/modules/:moduleId`, `/questions`, `/live`, `/surveys`) under `Layout` (five tabs, a Filters menu, Show dev trials, live indicator, the Surveys icon). Each page's title is the question it answers. The Overview's collapsible **Data checks** strip (`DataChecks.tsx`, `?checks=1`) replaces the old Health page; the **Raw data** menu on Sessions and Modules (`ExportMenu.tsx`, `?export=1`, the seven CSV files, plus `survey_scores.csv` when a survey dataset is in use) replaces the old Export page. `/health` redirects to `/?checks=1` and `/export` to `/sessions?export=1`, both keeping the filters. |
 | `src/styles/motion.css` | Short CSS-only motion: 150 ms page fade (only when the tab or session changes by a click; another module, other filters or `?checks=1` swap only the content below the switcher, 120 ms; the switchers' active outline slides in 150 ms), 120 ms hover/focus, 180 ms disclosures. All off under `prefers-reduced-motion: reduce`. |
 | `src/lib/chartDraw.ts`, `src/components/useDrawIn.ts` | Charts draw themselves (Web Animations API on the SVG Plot renders; transform, opacity and stroke-dashoffset only), once per chart per page visit when ≥ 25 % of it scrolls into view, and again at 0.6 × speed after a change of module or filters; never for live data, resizes, exports or under reduced motion. Pointing at a chart mid-draw finishes it; tips and clicks work throughout. Axes and gridlines fade in over 120 ms, then: bars grow from the baseline in 340 ms, 20 ms apart (≤ 210 ms), stacks as one unit, value labels fade in 100 ms after their bar; lines draw in 500 ms, then end dots pop (150 ms); V4 pre dot → connector (320 ms) → post dot → label; box plots open from the median (300 ms), whiskers extend (200 ms), single visits fade (120 ms); V6 cells fade and scale 0.9 → 1 (140 ms, 25 ms per row + 10 ms per column, all in within 500 ms); V21 visits sweep in left to right within 600 ms. Every chart is done within 800 ms of entering view. Timings: `DRAW` in `src/lib/motionTiming.ts`. |
 | `src/lib/motion.ts`, `src/components/useTableMotion.ts` | Table motion (Web Animations API, transform / opacity / background only): rows fade and rise 4 px in 160 ms (+15 ms per row, first 20 rows) on first render and when a filter or Show dev trials changes the rows; a sort slides rows to their new places in 200 ms (tables of ≤ 100 rows); a clickable row shows its pressed state for 80 ms before it opens; completion bars grow over 300 ms on first show; a cell whose value changes in a live update fades a highlight out over 600 ms (at most once per cell every 2 s); the chart/table toggle fades the new view in over 150 ms; downloads show ✓ for 1.2 s. Sort and open state never rely on the motion: `aria-sort` on the header, native `<details>` (expanded state) on the rows that open. Under reduced motion all of it is instant and the cell highlight stays for 1 s without fading. Timings: `MOTION` in `src/lib/motionTiming.ts`. |
@@ -340,7 +377,8 @@ its own `User<n>`, so participants equal runs except for repeated test IDs.
 It is plain SVG (vertical CONSORT layout, grey and black, so the PNG/SVG doubles as a paper draft); its Download menu
 gives PNG, SVG and the CSV of its table view (one row per box). Every box opens the Sessions list narrowed to its runs
 (`/sessions?flow=<box key>`, shown as "Only sessions: flow chart · …"); excluded boxes also turn on Show dev trials.
-No page loads survey data yet (that UI is WP6), so the surveys-only note does not show.
+The active survey datasets' IDs are passed in (`useFlowCounts`), so with a survey in use Enrolled counts survey IDs
+too and the "Surveys only" side note shows the IDs with no run (with `fixtures/surveys-synthetic.csv`: User14).
 
 ## Live page
 
