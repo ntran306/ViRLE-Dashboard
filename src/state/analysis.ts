@@ -3,7 +3,7 @@
 // Population first: study data only unless `dev` (show dev trials); then the model's global filters.
 // Status overrides (dashboardStatus/) are applied before anything else, so every count, filter, chart, table and CSV
 // sees the effective overall status; the computed one stays on `session.override`. Module data is never overridden.
-import { aggregateAll, applyFilters, defaultConfig, type AllAggregates, type Dataset, type ModulesConfig, type Session } from '../model/index.ts';
+import { aggregateAll, applyFilters, defaultConfig, facetOptions, visibleFacets, type AllAggregates, type Dataset, type Facet, type FacetOption, type ModulesConfig, type Session } from '../model/index.ts';
 import { applyStatusOverrides, type StatusOverride } from '../model/statusOverride.ts';
 import { classifySessions, type DevTrialFlag, type StudyDecision } from '../model/studyFilter.ts';
 import { serializeView, type ViewFilters } from './url.ts';
@@ -21,6 +21,8 @@ export interface Analysis {
   devCount: number;
   /** Size of the population the filters apply to (studyCount, or all sessions with `dev`). */
   poolCount: number;
+  /** The subgroup filters (D7) worth showing: more than one value in the population, or set in the URL. */
+  facetChoices(): FacetChoice[];
   /** All §4.1/§5a.8 aggregates over `sessions`, computed on first use. */
   all(): AllAggregates;
   /** Unfiltered lookup by runId (a session page opens even if the filters or the study rule hide that run). */
@@ -28,6 +30,9 @@ export interface Analysis {
   /** Study or dev trial, and why. */
   study(runId: string): StudyDecision;
 }
+
+/** One subgroup filter control: its values and their session counts in the population (before any filter). */
+export interface FacetChoice { facet: Facet; options: FacetOption[] }
 
 interface Split { decisions: Map<string, StudyDecision>; all: Session[]; study: Session[] }
 
@@ -60,11 +65,13 @@ export function getAnalysis(dataset: Dataset, filters: ViewFilters, config: Modu
   const sessions = applyFilters(pool, filters);
   let all: AllAggregates | undefined;
   let index: Map<string, Session> | undefined;
+  let facets: FacetChoice[] | undefined;
   const a: Analysis = {
     dataset, filters, config, sessions, allSessions: sp.all,
     studyCount: sp.study.length,
     devCount: dataset.sessions.length - sp.study.length,
     poolCount: pool.length,
+    facetChoices: () => (facets ??= visibleFacets(pool, filters).map((facet) => ({ facet, options: facetOptions(pool, facet) }))),
     all: () => (all ??= aggregateAll(sessions, config)),
     byRunId: (runId) => (index ??= new Map(sp.all.map((s) => [s.runId, s]))).get(runId),
     study: (runId) => sp.decisions.get(runId) ?? STUDY,

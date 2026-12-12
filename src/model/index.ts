@@ -8,3 +8,4 @@ export * from './filters.ts';
 export * from './csv.ts';
 export * from './exportMeta.ts';
 export * from './analysisExport.ts';
+export * from './paths.ts';

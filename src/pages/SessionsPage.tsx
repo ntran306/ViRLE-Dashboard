@@ -18,6 +18,7 @@ import ui from '../components/ui.module.css';
 import { fmtDateTime, fmtSecAsMin } from '../lib/format.ts';
 import { STUDY_MODULES, type Session } from '../model/index.ts';
 import { flowBox } from '../model/flow.ts';
+import { findPath } from '../model/paths.ts';
 import { applySubset, describeSubset, isEmptySubset, parseSubset, SUBSET_KEYS } from '../model/subset.ts';
 import { useAnalysis } from '../state/AnalysisContext.ts';
 import { describeFilters, useGo, useLinkTo } from '../state/url.ts';
@@ -35,12 +36,15 @@ export function SessionsPage() {
   const flowKey = params.get('flow');
   const flow = useFlowCounts(a);
   const box = flowKey ? flowBox(flow, flowKey) : undefined;
+  // `?path=<key>` (V27 click-through): only the runs that made that step.
+  const pathParam = params.get('path');
+  const step = useMemo(() => (pathParam ? findPath(a.sessions, a.config, pathParam) : undefined), [pathParam, a.sessions, a.config]);
   const rows = useMemo(() => {
-    const sub = applySubset(a.sessions, subset);
-    if (!box) return sub;
-    const ids = new Set(box.runIds);
-    return sub.filter((s) => ids.has(s.runId));
-  }, [a.sessions, subset, box]);
+    if (pathParam && !step) return [];
+    let sub = applySubset(a.sessions, subset);
+    for (const ids of [box?.runIds, step?.runIds]) if (ids) { const keep = new Set(ids); sub = sub.filter((s) => keep.has(s.runId)); }
+    return sub;
+  }, [a.sessions, subset, box, step, pathParam]);
   const dev = useDevTrials();
 
   const columns: Column<Session>[] = [
@@ -73,6 +77,7 @@ export function SessionsPage() {
     const next = new URLSearchParams(prev);
     for (const k of SUBSET_KEYS) next.delete(k);
     next.delete('flow');
+    next.delete('path');
     return next;
   }, { replace: true });
 
@@ -83,10 +88,10 @@ export function SessionsPage() {
         <span className={ui.meta}>{describeFilters(a.filters)} · {rows.length} shown · click a row to open it</span>
         <ExportMenu />
       </div>
-      {!isEmptySubset(subset) || box ? (
+      {!isEmptySubset(subset) || box || pathParam ? (
         <div className={ui.chipRow}>
           <span className={ui.filterChip}>
-            Only sessions: {[box ? `flow chart · ${box.label}` : '', describeSubset(subset)].filter(Boolean).join(' · ')}
+            Only sessions: {[box ? `flow chart · ${box.label}` : '', pathParam ? `path · ${step?.label ?? 'no session made this step'}` : '', describeSubset(subset)].filter(Boolean).join(' · ')}
             <button type="button" onClick={clearSubset} aria-label="Show all sessions" title="Show all sessions"><Icon icon={X} size={14} /></button>
           </span>
         </div>

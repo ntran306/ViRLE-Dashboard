@@ -1,8 +1,9 @@
 // Global filters (PLAN.md §4.3), one row above every page; they live in the URL so links are shareable.
 import { FlaskConical, SlidersHorizontal } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import { localDay, type SessionStatus } from '../model/index.ts';
-import { useFilters } from '../state/url.ts';
+import { FACET_LABELS, facetValueLabel, localDay, type Facet, type SessionStatus } from '../model/index.ts';
+import type { FacetChoice } from '../state/analysis.ts';
+import { facetText, useFilters } from '../state/url.ts';
 import { Icon } from './Icon.tsx';
 import { STATUS_ICON } from './stateIcons.ts';
 import { usePopoverClose } from './usePopoverClose.ts';
@@ -25,7 +26,8 @@ const PRESETS: { id: string; label: string; days: number | null }[] = [
 
 export interface FilterCounts { matched: number; pool: number; study: number; dev: number }
 
-export function FilterBar({ counts }: { counts: FilterCounts | null }) {
+/** `facets`: the subgroup filters worth a control (D7), from Analysis.facetChoices(); none while every run looks alike. */
+export function FilterBar({ counts, facets = [] }: { counts: FilterCounts | null; facets?: FacetChoice[] }) {
   const [f, set] = useFilters();
   const [nowMs] = useState(() => Date.now());
   const menu = useRef<HTMLDetailsElement>(null);
@@ -34,13 +36,14 @@ export function FilterBar({ counts }: { counts: FilterCounts | null }) {
   const preset = !f.from && !f.to ? 'all'
     : PRESETS.find((p) => p.days !== null && !f.to && f.from === localDay(nowMs - (p.days - 1) * 86_400_000))?.id ?? 'custom';
   const statuses = new Set(f.status ?? []);
-  const isDefault = f.env === 'all' && !f.from && !f.to && !f.status?.length && !f.q;
+  const isDefault = f.env === 'all' && !f.from && !f.to && !f.status?.length && !f.q && !Object.keys(f.facets ?? {}).length;
   // What the closed Filters menu is doing, so nothing applied is hidden from view.
   const active = [
     f.from || f.to ? (preset !== 'custom' && preset !== 'all' ? PRESETS.find((p) => p.id === preset)?.label : `${f.from ?? '…'} to ${f.to ?? '…'}`) : null,
     f.env === 'device' ? 'headsets only' : null,
     f.status?.length ? STATUSES.filter((s) => statuses.has(s.id)).map((s) => s.label).join(', ') : null,
     f.q ? `“${f.q}”` : null,
+    ...Object.entries(f.facets ?? {}).map(([k, v]) => (v ? facetText(k as Facet, v) : null)),
   ].filter((x): x is string => Boolean(x));
 
   const toggleStatus = (id: SessionStatus) => {
@@ -94,8 +97,26 @@ export function FilterBar({ counts }: { counts: FilterCounts | null }) {
               </label>
             ))}
           </fieldset>
+          {facets.length ? (
+            <fieldset className={styles.statusSet}>
+              <legend>Subgroup</legend>
+              {facets.map(({ facet, options }) => (
+                <label key={facet} className={styles.field}>
+                  <span>{FACET_LABELS[facet]}</span>
+                  <select
+                    value={f.facets?.[facet] ?? ''}
+                    onChange={(e) => set({ facets: { ...f.facets, [facet]: e.target.value || undefined } })}
+                  >
+                    <option value="">All</option>
+                    {options.map((o) => <option key={o.value} value={o.value}>{facetValueLabel(facet, o.value)} ({o.n.toLocaleString()})</option>)}
+                    {f.facets?.[facet] && !options.some((o) => o.value === f.facets?.[facet]) ? <option value={f.facets[facet]}>{facetValueLabel(facet, f.facets[facet])} (0)</option> : null}
+                  </select>
+                </label>
+              ))}
+            </fieldset>
+          ) : null}
           <SearchBox key={f.q ?? ''} value={f.q ?? ''} onCommit={(v) => set({ q: v || undefined })} />
-          {!isDefault ? <button type="button" className={styles.clear} onClick={() => set({ env: 'all', from: undefined, to: undefined, status: undefined, q: undefined })}>Clear filters</button> : null}
+          {!isDefault ? <button type="button" className={styles.clear} onClick={() => set({ env: 'all', from: undefined, to: undefined, status: undefined, q: undefined, facets: undefined })}>Clear filters</button> : null}
         </div>
       </details>
       {active.length ? <span className={styles.active}>{active.join(' · ')}</span> : null}

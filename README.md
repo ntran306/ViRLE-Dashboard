@@ -465,3 +465,17 @@ vs post % (V4, V14) use every graded pre/post question.
 | `W_UNPAIRED_QUESTION` | a pre/post question with no partner |
 | `W_STATUS_MISMATCH` | the headset says completed but not every module M0–M4 is, or says quit early but every module is (see [Counting rules](#counting-rules)) |
 | `W_MISSING_ROW` | a `runs/<id>/scenes` entry with no row at its `path`, or a gap in the scene `seq` numbers (untracked scenes never write a row and are skipped); Data checks lists the count per session, `missingRows` in `sessions.csv` |
+
+## Path view and subgroup filters (D7)
+
+- **Path view V27** (Module page: one module's scenes; Overview: M0 → M4). A Sankey (`d3-sankey` 0.12.3, pinned) of
+  scene → next-scene steps per session, counted by `pathLinks` in `src/model/paths.ts`. Repeats of a scene are a
+  `↻ n` count on its node, steps back to an earlier scene a `↩ n` (and table rows), a session's last visit flows into
+  "End of session", leaving the module into "Next module". Click a band → Sessions narrowed to those runs (`?path=`).
+- **Subgroup filters** in the Filters menu and the URL: `build`, `headset`, `personalization`, `llm` (values `on` /
+  `off` / `none` = not recorded), `site`, `course`. Each shows only when the data has more than one value. Every chart
+  follows them (they narrow `a.sessions`).
+- `site` and `course` have no data source yet: they are read from the run row (`site`, `course`) once Unity sends them
+  (A1/A7), or will come from custom labels (PLAN §14, not built). Headset, personalization and LLM need Unity A7.
+- `npm run fixture:builds` writes `fixtures/synthetic-builds.json` (builds 1.0 and 1.1) to try the filters:
+  `VITE_FIXTURE=synthetic-builds npm run dev:fixture`.

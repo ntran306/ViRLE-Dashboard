@@ -1,7 +1,9 @@
-// `/` Overview (PLAN.md §5, §5a.3): KPI strip, module funnel, pre → post by module, sessions per day, module table,
+// `/` Overview (PLAN.md §5, §5a.3): KPI strip, module funnel, pre → post by module, sessions per day, V27 module path,
+// module table,
 // session matrix. Header actions: Export all, Analysis export (B9), Freeze dataset (C5).
 import { Link } from 'react-router';
 import { FlowChart } from '../charts/flow.tsx';
+import { PathSankey } from '../charts/paths.tsx';
 import { KpiStrip, ModuleFunnel, PrePostByModule, SessionMatrix, SessionsPerDay } from '../charts/overview.tsx';
 import { AnalysisExportButton, FreezeDataset } from '../components/AnalysisExport.tsx';
 import { DataChecks } from '../components/DataChecks.tsx';
@@ -62,6 +64,7 @@ export function OverviewPage() {
         <ModuleFunnel funnel={all.overview.funnel} config={a.config} subtitle={sub} smallN={smallN} />
         <PrePostByModule sessions={a.sessions} config={a.config} subtitle={sub} smallN={smallN} />
         <SessionsPerDay sessions={a.sessions} subtitle={sub} />
+        <PathSankey scope="modules" subtitle={sub} />
         <FlowChart subtitle={sub} />
       </div>
       <h2 className={ui.sectionTitle}>How does each module compare?</h2>

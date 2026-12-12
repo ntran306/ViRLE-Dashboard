@@ -1,8 +1,9 @@
 // `/modules/:moduleId` (PLAN.md §5, §5a.5): header KPIs, V14 paired pre → post, V15 scene funnel, V16 time per scene,
-// scenes table, questions with choice bars (V9), V18 tasks, V19 metrics, V20 drop-off.
+// V27 path view, scenes table, questions with choice bars (V9), V18 tasks, V19 metrics, V20 drop-off.
 import { useRef } from 'react';
 import { Link, useParams } from 'react-router';
 import { BranchPicked, DropOff, Metrics, PairedPrePost, SceneFunnel, SceneTimes, Tasks } from '../charts/module.tsx';
+import { PathSankey } from '../charts/paths.tsx';
 import { ChoiceBreakdown } from '../charts/questions.tsx';
 import { CsvButton } from '../components/CsvButton.tsx';
 import { DataTable, type Column } from '../components/DataTable.tsx';
@@ -14,6 +15,7 @@ import ui from '../components/ui.module.css';
 import { clip, fmtGain, fmtPct, fmtPts, fmtSecAsMin, phaseTag } from '../lib/format.ts';
 import { tableCsv, type CsvColumn } from '../export/tableCsv.ts';
 import { moduleDef, STUDY_MODULES, type ModuleId, type QuestionSummary, type SceneSummary } from '../model/index.ts';
+import type { PathScope } from '../model/paths.ts';
 import { questionLabel } from '../model/visuals.ts';
 import { useAnalysis } from '../state/AnalysisContext.ts';
 import { TERMS } from '../lib/terms.ts';
@@ -105,6 +107,7 @@ export function ModulePage() {
       <div className={ui.grid}>
         {s.pairedN > 0 ? <PairedPrePost sessions={a.sessions} module={module} subtitle={sub} smallN={smallN} /> : null}
         <SceneFunnel sessions={a.sessions} module={module} config={a.config} subtitle={sub} smallN={smallN} />
+        {s.started ? <PathSankey scope={module as PathScope} subtitle={sub} /> : null}
         <SceneTimes sessions={a.sessions} module={module} config={a.config} subtitle={sub} smallN={smallN} />
         {s.tasks.length ? <Tasks sessions={a.sessions} module={module} subtitle={sub} smallN={smallN} /> : null}
         {module === 'M4' && s.started ? <BranchPicked summary={s} subtitle={sub} smallN={smallN} /> : null}
