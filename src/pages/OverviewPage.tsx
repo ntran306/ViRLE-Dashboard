@@ -1,10 +1,11 @@
 // `/` Overview (PLAN.md §5, §5a.3): KPI strip, module funnel, pre → post by module, sessions per day, module table,
-// session matrix. Header actions: Export all, Analysis export (B9), Freeze dataset (C5).
+// session matrix. Header actions: Export all, Analysis export (B9), Freeze dataset (C5), Publish summary for viewers (D5).
 import { Link } from 'react-router';
 import { FlowChart } from '../charts/flow.tsx';
 import { KpiStrip, ModuleFunnel, PrePostByModule, SessionMatrix, SessionsPerDay } from '../charts/overview.tsx';
 import { AnalysisExportButton, FreezeDataset } from '../components/AnalysisExport.tsx';
 import { DataChecks } from '../components/DataChecks.tsx';
+import { PublishSummary } from '../components/PublishSummary.tsx';
 import { ExportAllButton, ExportScope } from '../components/ExportAll.tsx';
 import { DataTable, type Column } from '../components/DataTable.tsx';
 import { SummaryPdfButton } from '../components/SummaryPrint.tsx';
@@ -54,6 +55,7 @@ export function OverviewPage() {
         <ExportAllButton pageTitle="Overview" />
         <AnalysisExportButton />
         <FreezeDataset />
+        <PublishSummary />
         <SummaryPdfButton />
       </div>
       <KpiStrip sessions={a.sessions} smallN={smallN} />

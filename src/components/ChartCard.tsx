@@ -14,7 +14,7 @@ import styles from './ui.module.css';
 
 export interface TableSpec<T> { columns: Column<T>[]; rows: readonly T[]; rowKey: (row: T, i: number) => string; rowClassName?: (row: T) => string | undefined }
 
-export function ChartCard<T>({ id, title, subtitle, n, table, legend, controls, children, wide }: {
+export function ChartCard<T>({ id, title, subtitle, n, table, legend, controls, children, wide, csv = true }: {
   id: string;
   title: string;
   subtitle?: string;
@@ -24,6 +24,8 @@ export function ChartCard<T>({ id, title, subtitle, n, table, legend, controls, 
   controls?: ReactNode;
   children: ReactNode;
   wide?: boolean;
+  /** False: PNG / SVG only, no CSV item (the viewer summary page, D5). */
+  csv?: boolean;
 }) {
   const [view, setView] = useState<'chart' | 'table'>('chart');
   const [filters] = useFilters();
@@ -34,10 +36,11 @@ export function ChartCard<T>({ id, title, subtitle, n, table, legend, controls, 
   const common = describeFilters(filters);
   const extra = subtitle?.startsWith(common) ? subtitle.slice(common.length).replace(/^ · /, '') : subtitle;
   const empty = table.rows.length === 0;
-  const downloads = useChartExport({
+  const allDownloads = useChartExport({
     id, title, note: [extra, `n = ${n.toLocaleString()}`].filter(Boolean).join(' · '), hasData: !empty,
     parts: [legendRef, body], frame, csv: () => tableCsv(table.columns, table.rows),
   });
+  const downloads = csv ? allDownloads : allDownloads.filter((d) => d.key !== 'csv');
   const away = view === 'table';
   // Chart ↔ table: the view switched to fades in over 150 ms (lib/motion.ts); not on first render.
   const tableBox = useRef<HTMLDivElement>(null);

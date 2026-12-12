@@ -4,7 +4,7 @@ import { useAuth } from '../auth/AuthContext.ts';
 import { defaultConfig, normalize } from '../model/index.ts';
 import { dataReducer, INITIAL_DATA_STATE } from './dataState.ts';
 import { toError } from './errors.ts';
-import { createSource } from './index.ts';
+import { createSource, FORCED_VIEWER } from './index.ts';
 import { rememberRaw } from './rawSnapshot.ts';
 import { DataContext } from './useData.ts';
 
@@ -15,8 +15,8 @@ import { DataContext } from './useData.ts';
 export function DataProvider({ children }: { children: ReactNode }) {
   const auth = useAuth();
   const [state, dispatch] = useReducer(dataReducer, INITIAL_DATA_STATE);
-  // Re-subscribe per signed-in user; null = must not read yet.
-  const reader = auth.status === 'disabled' ? 'fixture' : auth.status === 'signed-in' ? auth.user.uid : null;
+  // Re-subscribe per signed-in user; null = must not read yet. dev:viewer never loads the sessions (D5).
+  const reader = FORCED_VIEWER ? null : auth.status === 'disabled' ? 'fixture' : auth.status === 'signed-in' ? auth.user.uid : null;
 
   useEffect(() => {
     if (reader === null) return;
