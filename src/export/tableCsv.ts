@@ -4,7 +4,8 @@
 //   numeric columns: the number (57.3, not "57 %"; at most 4 decimals), empty when missing
 //   otherwise: the rendered text when it is plain text (dates as shown), else the column's value
 import type { ReactNode } from 'react';
-import { toCsv, type CsvRow } from '../model/index.ts';
+import { toCsv, withVersion, type CsvRow } from '../model/index.ts';
+import { APP_VERSION } from '../version.ts';
 
 export interface CsvColumn<T> {
   key: string;
@@ -29,7 +30,8 @@ export function cellValue<T>(c: CsvColumn<T>, row: T): unknown {
   return v ?? null;
 }
 
-export function tableCsv<T>(columns: readonly CsvColumn<T>[], rows: readonly T[]): string {
+/** The table as CSV, plus a last `dashboard_version` column (C5: every export carries the dashboard version). */
+export function tableCsv<T>(columns: readonly CsvColumn<T>[], rows: readonly T[], version: string = APP_VERSION): string {
   // Header labels must be unique to key the rows; repeat labels get their column key appended.
   const seen = new Set<string>();
   const heads = columns.map((c) => {
@@ -38,5 +40,5 @@ export function tableCsv<T>(columns: readonly CsvColumn<T>[], rows: readonly T[]
     return h;
   });
   const out: CsvRow[] = rows.map((r) => Object.fromEntries(columns.map((c, i) => [heads[i], cellValue(c, r)])));
-  return toCsv(heads, out);
+  return toCsv(...withVersion(heads, out, version));
 }

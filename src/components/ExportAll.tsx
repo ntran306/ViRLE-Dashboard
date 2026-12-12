@@ -9,6 +9,7 @@ import { svgToPng } from '../export/snapshot.ts';
 import { useExportMeta } from '../export/useExportMeta.ts';
 import { exportReadme } from '../model/index.ts';
 import { useAnalysis } from '../state/AnalysisContext.ts';
+import { APP_VERSION, RULES_VERSION } from '../version.ts';
 import dl from './Download.module.css';
 import { SavedIcon } from './DownloadMenu.tsx';
 import { Icon } from './Icon.tsx';
@@ -54,6 +55,7 @@ export function ExportAllButton({ pageTitle }: { pageTitle: string }) {
       files['README.txt'] = strToU8(exportReadme({
         page: pageTitle, filters: meta.filters, datasetMs: meta.datasetMs, exportedMs: now, source: meta.source,
         counts: { shown: a.sessions.length, study: a.studyCount, dev: a.devCount }, files: listed,
+        dashboardVersion: APP_VERSION, rulesVersion: RULES_VERSION,
       }));
       saveBlob(meta.fileName('all', 'zip'), new Blob([zipSync(files, { level: 6 }).slice()], { type: 'application/zip' }));
       markSaved();

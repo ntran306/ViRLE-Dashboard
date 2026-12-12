@@ -9,6 +9,7 @@ import { csvBlob, saveBlob } from '../export/download.ts';
 import { useExportMeta } from '../export/useExportMeta.ts';
 import { useAnalysis } from '../state/AnalysisContext.ts';
 import { useParam } from '../state/url.ts';
+import { APP_VERSION } from '../version.ts';
 import styles from './ExportMenu.module.css';
 import { Icon } from './Icon.tsx';
 import ui from './ui.module.css';
@@ -28,7 +29,7 @@ export function ExportMenu() {
   const a = useAnalysis();
   const [param, setParam] = useParam('export');
   const open = param === '1';
-  const built = useMemo(() => (open ? { rows: csvRows(a.sessions, a.study), files: buildCsvFiles(a.sessions, a.study) } : null), [open, a.sessions, a.study]);
+  const built = useMemo(() => (open ? { rows: csvRows(a.sessions, a.study), files: buildCsvFiles(a.sessions, a.study, APP_VERSION) } : null), [open, a.sessions, a.study]);
   const meta = useExportMeta();
   const menu = useRef<HTMLDetailsElement>(null);
   usePopoverClose(menu);

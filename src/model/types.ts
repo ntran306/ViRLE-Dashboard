@@ -77,6 +77,10 @@ export interface Session {
   missingRows: number;
   startedMs: number; endedMs?: number; durationSec?: number;
   pauseCount: number; pausedTotalSec: number;
+  /** App build: run-row `build` (Unity A7), else DEFAULT_BUILD "1.0" (normalize.ts). */
+  build: string;
+  /** Unity A7 run-row fields; absent when not recorded (every run so far). */
+  headsetId?: string; personalization?: boolean; llmAssistant?: boolean;
   modules: Partial<Record<ModuleId, ModuleVisit>>;   // a module without scene visits (not_started) is absent
   sceneVisits: SceneVisit[];     // seq order
   lastScene?: string;

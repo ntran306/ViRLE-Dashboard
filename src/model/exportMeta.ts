@@ -80,6 +80,9 @@ export interface ExportReadmeInput {
   exportedMs: number;
   source: string;
   counts: { shown: number; study: number; dev: number };
+  /** The dashboard build (C5) and the DATA_RULES.md version the numbers follow. */
+  dashboardVersion: string;
+  rulesVersion: string;
   /** File name and what it holds, in zip order. */
   files: readonly { name: string; title: string }[];
 }
@@ -93,8 +96,10 @@ export function exportReadme(r: ExportReadmeInput): string {
     `Data:      ${r.source}, ${exportStamp(r.datasetMs).toLowerCase()} (local time)`,
     `Filters:   ${exportCaption(r.filters)}`,
     `Sessions:  ${r.counts.shown} shown · ${r.counts.study} study sessions · ${r.counts.dev} dev trials ${r.filters.dev ? 'included' : 'hidden'}`,
+    `Dashboard: ${r.dashboardVersion}`,
+    `Rules:     DATA_RULES.md version ${r.rulesVersion}`,
     '',
-    'Files (CSV: UTF-8 with BOM, one row per row of the chart\'s table view; PNG: 2x):',
+    'Files (CSV: UTF-8 with BOM, one row per row of the chart\'s table view plus a last dashboard_version column; PNG: 2x):',
     ...r.files.map((f) => `  ${f.name}  ${f.title}`),
     '',
     'Per-participant study data: keep these files inside the team.',

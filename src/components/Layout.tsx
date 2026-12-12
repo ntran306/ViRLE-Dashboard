@@ -11,6 +11,7 @@ import { getAnalysis } from '../state/analysis.ts';
 import { AnalysisContext } from '../state/AnalysisContext.ts';
 import { useTheme } from '../state/theme.ts';
 import { linkTo, useFilters } from '../state/url.ts';
+import { APP_VERSION } from '../version.ts';
 import { AuthStatus } from './AuthStatus.tsx';
 import { FilterBar } from './FilterBar.tsx';
 import { Icon } from './Icon.tsx';
@@ -89,6 +90,7 @@ export function Layout() {
           </div>
         </AnalysisContext.Provider>
       )}
+      <footer className={styles.footer}>ViRLE Dashboard {APP_VERSION}</footer>
     </div>
   );
 }

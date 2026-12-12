@@ -41,6 +41,7 @@ export function SessionsPage() {
       render: (s) => <ModuleChip module={m} state={s.modules[m]?.state ?? 'not_started'} iconOnly />,
     })),
     { key: 'branch', label: 'Branch', title: BRANCH_DEF, value: (s) => s.m4Branch ?? '' },
+    { key: 'build', label: 'App build', title: 'The app build the run recorded; runs without one are the first iteration, 1.0', value: (s) => s.build },
     { key: 'visits', label: 'Scene visits', value: (s) => s.sceneVisits.length, num: true },
     { key: 'replays', label: 'Replays', value: replays, num: true },
     // Env only when the shown rows differ (in the study view every session is a headset session).

@@ -25,11 +25,18 @@ describe('tableCsv', () => {
   });
 
   it('writes the header labels and every row, formula-safe, CRLF', () => {
-    expect(tableCsv(cols, rows)).toBe('Participant,Completion,Start,Tags\r\nUser1,99.4764,day 0,a; b\r\n\'=cmd,,day 1,\r\n');
+    expect(tableCsv(cols, rows, '0.3.0+abc1234 2026-12-11')).toBe(
+      'Participant,Completion,Start,Tags,dashboard_version\r\nUser1,99.4764,day 0,a; b,0.3.0+abc1234 2026-12-11\r\n\'=cmd,,day 1,,0.3.0+abc1234 2026-12-11\r\n',
+    );
   });
 
   it('keeps repeated labels apart', () => {
     const twice: CsvColumn<Row>[] = [{ key: 'a', label: 'n', value: () => 1 }, { key: 'b', label: 'n', value: () => 2 }];
-    expect(tableCsv(twice, [rows[0]])).toBe('n,n (b)\r\n1,2\r\n');
+    expect(tableCsv(twice, [rows[0]], 'v')).toBe('n,n (b),dashboard_version\r\n1,2,v\r\n');
+  });
+
+  it('carries the build-time dashboard version by default ("unknown" outside a Vite build)', () => {
+    expect(tableCsv(cols, []).split('\r\n')[0]).toBe('Participant,Completion,Start,Tags,dashboard_version');
+    expect(tableCsv([cols[0]], [rows[0]])).toBe('Participant,dashboard_version\r\nUser1,unknown\r\n');
   });
 });
