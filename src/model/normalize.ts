@@ -506,6 +506,7 @@ function buildSession(runId: string, run: RunRow | undefined, rows: SceneVisit[]
     orphan: !run,
     ...(run ? { recordedStatus: run.rawStatus } : {}),
     ...(lastActivityMs !== undefined ? { lastActivityMs } : {}),
+    ...(run?.lastHeartbeatMs !== undefined ? { lastHeartbeatMs: run.lastHeartbeatMs } : {}),
     ...(m4Visits && modules.M4?.version ? { m4Version: modules.M4.version } : {}),
     ...(m4Visits ? { m4Branch: m4Branch(m4Visits) } : {}),
     missingRows: missingRows(runId, run, rows, idx.rawPaths, idx.untracked, w),
