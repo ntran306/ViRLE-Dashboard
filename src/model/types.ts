@@ -71,6 +71,8 @@ export interface Session {
   recordedStatus?: RawStatus;
   /** max(run lastHeartbeatAtMs, run lastActivityAtMs, newest scene activity), epoch ms. */
   lastActivityMs?: number;
+  /** The run's `lastHeartbeatAtMs` (Unity A5), when it sends one: the Live page's "no activity" alert is then red. */
+  lastHeartbeatMs?: number;
   /** M4 layout and branch (B3); absent when the session never reached M4. */
   m4Version?: M4Version; m4Branch?: M4Branch;
   /** Scene rows the run lists or the `seq` numbering implies, but that are not in the data (C2, W_MISSING_ROW). */
