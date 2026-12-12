@@ -32,7 +32,19 @@ export type Choice<T> = T | 'recorded';
 /** The dialog's fields. Overall session status only: module states are never overridden. */
 export interface StatusDraft {
   status: Choice<OverrideStatus>;
+  /** The reason (B1): required, ≥ REASON_MIN characters once trimmed, ≤ 200 (the rules' note limit). */
   note: string;
+}
+
+/** Shortest reason accepted for setting or clearing an override (B1). Tunable. */
+export const REASON_MIN = 5;
+
+/** Why `note` can't be the reason of an override, or null when it can. */
+export function reasonProblem(note: string): string | null {
+  const n = note.trim().length;
+  if (n === 0) return 'Give a reason: why does the status differ from the automatic one?';
+  if (n < REASON_MIN) return `The reason needs at least ${REASON_MIN} characters.`;
+  return null;
 }
 
 /** The status the headset data gives (before any override). */
@@ -45,16 +57,29 @@ export function draftFor(s: Session): StatusDraft {
 }
 
 /**
- * "Mark completed": status completed. When the headset already recorded the session as completed it stays "as
- * recorded", so only a real change is set by hand (and marked).
+ * "Mark complete": status completed. When the counting rules already give completed it stays "as recorded", so only
+ * a real change is set by hand (and marked).
  */
 export function markCompleted(s: Session, note: string): StatusDraft {
   return { status: recordedStatus(s) === 'completed' ? 'recorded' : 'completed', note };
 }
 
-/** What to write for a draft, or null when it sets nothing ("as recorded": use Clear instead). */
+/**
+ * What to write for a draft, or null when it can't be saved: "as recorded" sets nothing (use Clear instead), and an
+ * override without a reason (reasonProblem) is never written.
+ */
 export function draftInput(d: StatusDraft): StatusInput | null {
-  if (d.status === 'recorded') return null;
-  const note = d.note.trim();
-  return { status: d.status, ...(note ? { note } : {}) };
+  if (d.status === 'recorded' || reasonProblem(d.note)) return null;
+  return { status: d.status, note: d.note.trim() };
+}
+
+/** The clear written by "Clear override", or null without a reason. */
+export function clearInput(note: string): StatusInput | null {
+  return reasonProblem(note) ? null : { cleared: true, note: note.trim() };
+}
+
+/** Throws unless `input` carries a reason (the provider's last check before any write, fixture mode included). */
+export function assertReason(input: StatusInput): void {
+  const why = reasonProblem(input.note ?? '');
+  if (why) throw new Error(why);
 }

@@ -8,7 +8,7 @@ import { USE_FIXTURES } from '../data/index.ts';
 import { isPermissionDenied, visibleFlags, type FlagsStatus } from '../flags/flagState.ts';
 import type { StatusOverride } from '../model/statusOverride.ts';
 import { StatusContext, type StatusValue } from './StatusContext.ts';
-import { statusErrorMessage } from './statusState.ts';
+import { assertReason, statusErrorMessage } from './statusState.ts';
 
 const loadFirebase = () => Promise.all([import('../data/firebase.ts'), import('../data/statusOverrides.ts')]);
 const FIXTURE_AUTHOR = 'you (fixture, not saved)';
@@ -71,6 +71,8 @@ export function StatusProvider({ children }: { children: ReactNode }) {
   }, [uid]);
 
   const setStatus = useCallback(async (runId: string, input: StatusInput) => {
+    // B1: every override (and every clear) carries a reason; the rules don't check it, so this is the last gate.
+    assertReason(input);
     if (USE_FIXTURES) {
       const rec = fixtureRecord(input);
       setMem((prev) => new Map(prev).set(runId, rec));

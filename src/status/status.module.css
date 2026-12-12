@@ -19,3 +19,7 @@
 }
 .shortcut:hover { text-decoration-color: currentColor; }
 .actions .clear { margin-right: auto; }
+.reasonWhy { margin: -4px 0 0; font-size: 12px; color: var(--serious); }
+
+/* "automatic: quit early" beside an overridden badge (B1: automatic and final status both visible). */
+.auto { font-size: 12px; color: var(--text-2); white-space: nowrap; }

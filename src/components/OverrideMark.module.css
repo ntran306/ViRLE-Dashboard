@@ -1,2 +1,5 @@
-/* Status-override marker: quiet, inline with the text it marks. */
-.mark { display: inline-flex; align-items: center; color: var(--text-2); vertical-align: -2px; margin-left: 4px; cursor: help; }
+/* "manual" tag: quiet, inline with the status it marks. */
+.mark {
+  display: inline-flex; align-items: center; gap: 2px; margin-left: 5px; padding: 0 5px; border: 1px solid var(--border);
+  border-radius: 999px; font-size: 11px; line-height: 16px; color: var(--text-2); vertical-align: 1px; cursor: help; white-space: nowrap;
+}

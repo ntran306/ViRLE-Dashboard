@@ -5,6 +5,7 @@ import { ChartCard, Swatch } from '../components/ChartCard.tsx';
 import type { Column } from '../components/DataTable.tsx';
 import { useHoverTip } from '../components/HoverTip.tsx';
 import { DevTrialMark } from '../components/DevTrialMark.tsx';
+import { OverrideMark } from '../components/OverrideMark.tsx';
 import { useDevTrials } from '../components/devTrials.ts';
 import type { LucideIcon } from '../components/Icon.tsx';
 import { PlotFigure } from '../components/PlotFigure.tsx';
@@ -25,6 +26,7 @@ import {
   DAY_STATUS_ORDER, kpis as kpisOf, pairedModuleMeans, sessionMatrix, sessionsPerDayByStatus, weeklyKpis, type DayStatusRow, type Kpis,
   type MatrixCell, type PairedModuleRow,
 } from '../model/visuals.ts';
+import { statusWord } from '../model/statusOverride.ts';
 import { useFilters, useGo, useLinkTo } from '../state/url.ts';
 import { bandPadding, fifty, PCT_DOMAIN, pctFormat, pctTicks, Plot, plot, SMALL_N, TIP } from './plot.ts';
 import styles from './charts.module.css';
@@ -298,7 +300,10 @@ const STATE_STYLE: Record<ModuleState, { icon: string; label: string; cls: strin
   not_started: { icon: '', label: 'not started', cls: styles.cellEmpty },
 };
 
-interface MatrixRow { runId: string; participantId: string; startedMs: number; cells: MatrixCell[] }
+/** `status` / `override`: the session's final status and, when set by hand, the override (the row's "manual" tag, B1). */
+interface MatrixRow { runId: string; participantId: string; startedMs: number; cells: MatrixCell[]; status: SessionStatus; override?: Session['override'] }
+
+const manualTag = (r: MatrixRow) => (r.override ? <OverrideMark mark={r.override} recorded={`${statusWord(r.override.statusOriginal)} (final: ${statusWord(r.status)})`} /> : null);
 
 export function SessionMatrix({ sessions, subtitle }: { sessions: readonly Session[]; subtitle: string }) {
   const to = useLinkTo();
@@ -309,10 +314,12 @@ export function SessionMatrix({ sessions, subtitle }: { sessions: readonly Sessi
   const dev = useDevTrials();
   const rows: MatrixRow[] = useMemo(() => {
     const cells = sessionMatrix(sessions);
+    const byId = new Map(sessions.map((s) => [s.runId, s]));
     const out: MatrixRow[] = [];
     for (let i = 0; i < cells.length; i += STUDY_MODULES.length) {
       const c = cells.slice(i, i + STUDY_MODULES.length);
-      out.push({ runId: c[0].runId, participantId: c[0].participantId, startedMs: c[0].startedMs, cells: c });
+      const s = byId.get(c[0].runId);
+      out.push({ runId: c[0].runId, participantId: c[0].participantId, startedMs: c[0].startedMs, cells: c, status: s?.status ?? 'unknown', ...(s?.override ? { override: s.override } : {}) });
     }
     return out;
   }, [sessions]);
@@ -321,7 +328,8 @@ export function SessionMatrix({ sessions, subtitle }: { sessions: readonly Sessi
   useKeyedDraw(body, planMatrix);
   useCellFlash(body, () => new Map(rows.flatMap((r) => r.cells.map((c) => [`${r.runId}|${c.module}`, c.state] as [string, string]))), filterKey);
   const columns: Column<MatrixRow>[] = [
-    { key: 'p', label: 'Participant', value: (r) => r.participantId, render: (r) => <><DevTrialMark reason={dev.reason(r.runId)} />{r.participantId}</> },
+    { key: 'p', label: 'Participant', value: (r) => r.participantId, render: (r) => <><DevTrialMark reason={dev.reason(r.runId)} />{r.participantId}{manualTag(r)}</>, csv: (r) => r.participantId },
+    { key: 'status', label: 'Status', value: (r) => r.status, render: (r) => <>{statusWord(r.status)}{manualTag(r)}</>, csv: (r) => `${statusWord(r.status)}${r.override ? ' (manual)' : ''}` },
     { key: 'start', label: 'Start', value: (r) => r.startedMs, render: (r) => fmtDateTime(r.startedMs) },
     ...STUDY_MODULES.map((m, i): Column<MatrixRow> => ({
       key: m, label: m, value: (r) => r.cells[i].state, render: (r) => `${STATE_STYLE[r.cells[i].state].icon} ${STATE_STYLE[r.cells[i].state].label}`,
@@ -349,7 +357,7 @@ export function SessionMatrix({ sessions, subtitle }: { sessions: readonly Sessi
               onClick={(e) => { if (!(e.target as HTMLElement).closest('a')) pressThen(e.currentTarget, () => go(`/sessions/${r.runId}`)); }}
             >
               <Link role="rowheader" to={to(`/sessions/${r.runId}`)} className={styles.matrixLabel} title={`${r.participantId} · ${fmtDateTime(r.startedMs)}`}>
-                <DevTrialMark reason={dev.reason(r.runId)} />{clip(r.participantId, 18)} <span className={ui.meta}>{fmtDate(r.startedMs)}</span>
+                <DevTrialMark reason={dev.reason(r.runId)} />{clip(r.participantId, 18)} <span className={ui.meta}>{fmtDate(r.startedMs)}</span>{manualTag(r)}
               </Link>
               {r.cells.map((c) => {
                 const st = STATE_STYLE[c.state];

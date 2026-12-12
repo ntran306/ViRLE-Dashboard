@@ -3,7 +3,7 @@ import { defaultConfig as config } from '../model/config.ts';
 import { normalize } from '../model/normalize.ts';
 import { applyOverride } from '../model/statusOverride.ts';
 import { CASES_NOW, loadFixture } from '../test/fixtures.ts';
-import { draftFor, draftInput, markCompleted, recordedStatus, statusEditBlocker, statusErrorMessage } from './statusState.ts';
+import { assertReason, clearInput, draftFor, draftInput, markCompleted, REASON_MIN, reasonProblem, recordedStatus, statusEditBlocker, statusErrorMessage } from './statusState.ts';
 
 const cases = normalize(loadFixture('cases'), config, CASES_NOW).sessions;
 // User2: quit_early, M0 + M1 completed, M2 left.
@@ -18,16 +18,40 @@ describe('dialog drafts (overall status only)', () => {
     expect(recordedStatus(e)).toBe('quit_early');
     expect(Object.keys(draftFor(e))).not.toContain('modules');
   });
-  it('"Mark completed" sets status completed, unless the headset already recorded it', () => {
-    const d = markCompleted(U2, 'n');
-    expect(d).toEqual({ status: 'completed', note: 'n' });
-    expect(draftInput(d)).toEqual({ status: 'completed', note: 'n' });
+  it('"Mark complete" sets status completed, unless the counting rules already give completed', () => {
+    const d = markCompleted(U2, 'did all modules');
+    expect(d).toEqual({ status: 'completed', note: 'did all modules' });
+    expect(draftInput(d)).toEqual({ status: 'completed', note: 'did all modules' });
     expect(markCompleted(DONE, '')).toEqual({ status: 'recorded', note: '' });
   });
-  it('draftInput: nothing to write when as recorded; trims the note; never has modules', () => {
+  it('draftInput: nothing to write when as recorded; trims the reason; never has modules', () => {
     expect(draftInput(draftFor(U2))).toBeNull();
-    expect(draftInput({ status: 'in_progress', note: ' x ' })).toEqual({ status: 'in_progress', note: 'x' });
-    expect(draftInput({ status: 'quit_early', note: '  ' })).toEqual({ status: 'quit_early' });
+    expect(draftInput({ status: 'in_progress', note: '  still going  ' })).toEqual({ status: 'in_progress', note: 'still going' });
+  });
+});
+
+describe('B1: an override needs a reason (≥ 5 characters)', () => {
+  it('reasonProblem: empty, blank and short reasons are refused; 5 characters (trimmed) pass', () => {
+    expect(REASON_MIN).toBe(5);
+    expect(reasonProblem('')).toMatch(/Give a reason/);
+    expect(reasonProblem('     ')).toMatch(/Give a reason/);
+    expect(reasonProblem(' abcd ')).toMatch(/at least 5/);
+    expect(reasonProblem(' abcde ')).toBeNull();
+  });
+  it('draftInput: no input (nothing can be saved) without a reason', () => {
+    expect(draftInput({ status: 'completed', note: '' })).toBeNull();
+    expect(draftInput({ status: 'quit_early', note: 'n' })).toBeNull();
+    expect(draftInput({ status: 'quit_early', note: '  abcd  ' })).toBeNull();
+    expect(draftInput({ status: 'quit_early', note: 'abcde' })).toEqual({ status: 'quit_early', note: 'abcde' });
+  });
+  it('clearInput: a clear needs a reason too', () => {
+    expect(clearInput('ok')).toBeNull();
+    expect(clearInput(' set by mistake ')).toEqual({ cleared: true, note: 'set by mistake' });
+  });
+  it('assertReason: the provider refuses an input without one', () => {
+    expect(() => assertReason({ status: 'completed' })).toThrow(/Give a reason/);
+    expect(() => assertReason({ cleared: true, note: 'x' })).toThrow(/at least 5/);
+    expect(() => assertReason({ status: 'completed', note: 'protocol says done' })).not.toThrow();
   });
 });
 
