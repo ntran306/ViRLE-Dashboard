@@ -1,0 +1,15 @@
+/* Live page (D1): alert badges always carry an icon + text, never colour alone. */
+.alerts { display: inline-flex; flex-wrap: wrap; gap: 4px 8px; }
+.alert {
+  display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; font-size: 12px; font-weight: 600;
+  border-radius: 10px; padding: 1px 8px; border: 1px solid currentColor;
+}
+.amber { color: var(--text); background: color-mix(in srgb, var(--warning) 22%, transparent); border-color: var(--warning); }
+.amber svg { color: var(--warning); }
+.red { color: var(--text); background: color-mix(in srgb, var(--critical) 14%, transparent); border-color: var(--critical); }
+.red svg { color: var(--critical); }
+.redRow td:first-child { box-shadow: inset 3px 0 0 var(--critical); }
+.empty {
+  border: 1px dashed var(--border); border-radius: 8px; padding: 32px 16px; text-align: center; color: var(--text-2);
+  background: var(--surface);
+}

@@ -24,6 +24,7 @@ const TABS: { to: string; label: string; match: (p: string) => boolean }[] = [
   { to: '/sessions', label: 'Sessions', match: (p) => p.startsWith('/sessions') },
   { to: '/modules/M0', label: 'Modules', match: (p) => p.startsWith('/modules') },
   { to: '/questions', label: 'Questions', match: (p) => p.startsWith('/questions') },
+  { to: '/live', label: 'Live', match: (p) => p.startsWith('/live') },
 ];
 
 const THEME_LABEL = { system: 'Theme: system', light: 'Theme: light', dark: 'Theme: dark' } as const;

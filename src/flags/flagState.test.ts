@@ -50,4 +50,6 @@ it('isPermissionDenied spots refused reads by code or message', () => {
 it('historyText', () => {
   expect(historyText(f(true, 'jane@x.org'), () => 'D')).toBe('Flagged as dev trial by jane@x.org on D');
   expect(historyText(f(false, 'jane@x.org'), () => 'D')).toBe('Confirmed as study by jane@x.org on D');
+  expect(historyText({ ...f(true, 'jane@x.org'), reason: 'withdrew' }, () => 'D')).toBe('Flagged as dev trial (withdrew consent) by jane@x.org on D');
+  expect(historyText({ ...f(true, 'jane@x.org'), reason: 'dev_trial' }, () => 'D')).toBe('Flagged as dev trial by jane@x.org on D');
 });

@@ -71,7 +71,8 @@ export interface Session {
   recordedStatus?: RawStatus;
   /** max(run lastHeartbeatAtMs, run lastActivityAtMs, newest scene activity), epoch ms. */
   lastActivityMs?: number;
-  /** The run row's `lastHeartbeatAtMs` (Unity A5, every 30 s), epoch ms; absent on every run before A5. */
+  /** The run row's `lastHeartbeatAtMs` (Unity A5, every 30 s), epoch ms; absent on every run before A5. With it, the
+   *  Live page's "no activity" alert is red and the end reason can read "crash". */
   lastHeartbeatMs?: number;
   /** M4 layout and branch (B3); absent when the session never reached M4. */
   m4Version?: M4Version; m4Branch?: M4Branch;

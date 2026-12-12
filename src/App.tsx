@@ -5,6 +5,7 @@ import { DataProvider } from './data/DataProvider.tsx';
 import { KeepFiltersRedirect } from './components/KeepFiltersRedirect.tsx';
 import { FlagsProvider } from './flags/FlagsProvider.tsx';
 import { StatusProvider } from './status/StatusProvider.tsx';
+import { LivePage } from './pages/LivePage.tsx';
 import { NotesProvider } from './notes/NotesProvider.tsx';
 import { ModulePage } from './pages/ModulePage.tsx';
 import { OverviewPage } from './pages/OverviewPage.tsx';
@@ -25,6 +26,7 @@ const router = createBrowserRouter(
         { path: '/modules', element: <Navigate to="/modules/M0" replace /> },
         { path: '/modules/:moduleId', element: <ModulePage /> },
         { path: '/questions', element: <QuestionsPage /> },
+        { path: '/live', element: <LivePage /> },
         // Retired pages: Health is the Overview's "Data checks" strip, Export a menu on Sessions and Modules.
         { path: '/health', element: <KeepFiltersRedirect to="/" extra={{ checks: '1' }} /> },
         { path: '/export', element: <KeepFiltersRedirect to="/sessions" extra={{ export: '1' }} /> },

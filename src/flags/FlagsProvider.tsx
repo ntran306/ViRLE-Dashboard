@@ -67,7 +67,10 @@ export function FlagsProvider({ children }: { children: ReactNode }) {
   const setFlag = useCallback(async (runId: string, input: FlagInput) => {
     if (USE_FIXTURES) {
       const note = input.note?.trim();
-      const rec: FlagRecord = { devTrial: input.devTrial, by: FIXTURE_AUTHOR, atMs: Date.now(), ...(note ? { note: note.slice(0, 200) } : {}) };
+      const rec: FlagRecord = {
+        devTrial: input.devTrial, by: FIXTURE_AUTHOR, atMs: Date.now(), ...(note ? { note: note.slice(0, 200) } : {}),
+        ...(input.devTrial && input.reason ? { reason: input.reason } : {}),
+      };
       setMemFlags((prev) => new Map(prev).set(runId, rec));
       const list = [...(memHistory.current.get(runId) ?? []), rec];
       memHistory.current.set(runId, list);

@@ -1,11 +1,13 @@
 // `/` Overview (PLAN.md §5, §5a.3): KPI strip, module funnel, pre → post by module, sessions per day, module table,
 // session matrix. Header actions: Export all, Analysis export (B9), Freeze dataset (C5).
 import { Link } from 'react-router';
+import { FlowChart } from '../charts/flow.tsx';
 import { KpiStrip, ModuleFunnel, PrePostByModule, SessionMatrix, SessionsPerDay } from '../charts/overview.tsx';
 import { AnalysisExportButton, FreezeDataset } from '../components/AnalysisExport.tsx';
 import { DataChecks } from '../components/DataChecks.tsx';
 import { ExportAllButton, ExportScope } from '../components/ExportAll.tsx';
 import { DataTable, type Column } from '../components/DataTable.tsx';
+import { SummaryPdfButton } from '../components/SummaryPrint.tsx';
 import ui from '../components/ui.module.css';
 import { fmtGain, fmtPct, fmtPts, fmtSecAsMin } from '../lib/format.ts';
 import { TERMS } from '../lib/terms.ts';
@@ -52,6 +54,7 @@ export function OverviewPage() {
         <ExportAllButton pageTitle="Overview" />
         <AnalysisExportButton />
         <FreezeDataset />
+        <SummaryPdfButton />
       </div>
       <KpiStrip sessions={a.sessions} smallN={smallN} />
       <DataChecks />
@@ -59,6 +62,7 @@ export function OverviewPage() {
         <ModuleFunnel funnel={all.overview.funnel} config={a.config} subtitle={sub} smallN={smallN} />
         <PrePostByModule sessions={a.sessions} config={a.config} subtitle={sub} smallN={smallN} />
         <SessionsPerDay sessions={a.sessions} subtitle={sub} />
+        <FlowChart subtitle={sub} />
       </div>
       <h2 className={ui.sectionTitle}>How does each module compare?</h2>
       <div className={ui.stack}>

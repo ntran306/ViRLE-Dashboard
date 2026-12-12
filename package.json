@@ -19,7 +19,8 @@
     "test": "vitest run --exclude src/model/perf.test.ts && vitest run src/model/perf.test.ts",
     "test:rules": "firebase emulators:exec --only database --project demo-virle \"vitest run --config vitest.rules.config.ts\"",
     "test:watch": "vitest",
-    "fixture": "tsx scripts/make-fixture.ts --sessions 200 --seed 1"
+    "fixture": "tsx scripts/make-fixture.ts --sessions 200 --seed 1",
+    "fixture:live": "tsx scripts/make-live-fixture.ts"
   },
   "dependencies": {
     "@observablehq/plot": "^0.6.19",
