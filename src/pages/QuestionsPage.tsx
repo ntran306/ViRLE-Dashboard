@@ -2,6 +2,7 @@
 // and choice counts for ungraded questions. Page filters (module, phase) are page-local URL params.
 import { useMemo, useRef } from 'react';
 import { ChoiceBreakdown, PairSlope, QuestionAccuracy } from '../charts/questions.tsx';
+import { QuestionQuality } from '../charts/quality.tsx';
 import { RowsIn } from '../components/RowsIn.tsx';
 import { Switcher } from '../components/Switcher.tsx';
 import { useSwapIn } from '../components/useTableMotion.ts';
@@ -86,6 +87,12 @@ export function QuestionsPage() {
           <PairSlope pairs={pairs} questions={all.questions} unpaired={unpaired} smallN={smallN} subtitle={[describeFilters(a.filters), module ?? 'all modules'].join(' · ')} />
         ) : null}
       </div>
+
+      <h2 className={ui.sectionTitle}>Which questions work? (accuracy, discrimination, top wrong answer)</h2>
+      <QuestionQuality
+        questions={questions} items={all.items} config={a.config}
+        onSelect={(id) => { setQid(id); window.scrollTo({ top: 0, behavior: 'smooth' }); }}
+      />
 
       {ungraded.length ? (
         <>
