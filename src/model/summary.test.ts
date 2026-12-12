@@ -67,6 +67,20 @@ describe('cell()', () => {
   });
 });
 
+describe('totals mean pre / post count people, not visits', () => {
+  it('2 people with 6 paired visits between them: hidden', () => {
+    const two = [
+      session('r1', 'User11', { M0: ['completed', true], M1: ['completed', true], M2: ['completed', true] }),
+      session('r2', 'User12', { M0: ['completed', true], M1: ['completed', true], M2: ['completed', true] }),
+      session('r3', 'User13', { M0: ['completed'] }),
+    ];
+    const s = buildSummary(input(two), defaultConfig);
+    expect(s.totals.sessions.suppressed).toBe(false);
+    expect(s.totals.meanPrePct).toEqual({ value: null, n: null, suppressed: true });
+    expect(s.totals.meanPostPct).toEqual({ value: null, n: null, suppressed: true });
+  });
+});
+
 describe('suppression (n < smallN)', () => {
   const s = buildSummary(input(smallStudy()), defaultConfig);
   const mod = (m: string) => s.modules.find((x) => x.module === m)!;

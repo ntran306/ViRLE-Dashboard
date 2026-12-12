@@ -18,6 +18,8 @@
 // | a count (sessions, participants, box)  | the count itself                    |
 // | module completed / completion %        | sessions that started the module    |
 // | a mean, median or %                    | the values it is computed over      |
+// | totals mean pre / post                 | paired visits, and hidden when fewer than smallN people |
+// |                                        | have a paired visit (one person has up to 5)             |
 // | flow box runs                          | the box's participants              |
 //
 // | n                 | cell                                                     |
@@ -29,7 +31,7 @@
 // Secondary suppression: when exactly one exclusion reason is suppressed, the next smallest non-zero one is too, so it
 // can't be worked out from the excluded total. Other differences (e.g. Started − Included) are not protected beyond
 // that; the counts are of people, never of who.
-import { localDay } from './aggregate.ts';
+import { isPaired, localDay } from './aggregate.ts';
 import { moduleLabel } from './config.ts';
 import { flowCounts, participantKey, type ExclusionReason, type FlowBox, type FlowFlag, type FlowInput } from './flow.ts';
 import { reasonLabel, type DevTrialReason } from './studyFilter.ts';
@@ -141,6 +143,11 @@ export function buildSummary(input: SummaryInput, config: ModulesConfig, flags?:
   const paired = new Map(pairedModuleMeans(sessions).map((r) => [r.module, r]));
   const days = sessions.map((s) => localDay(s.startedMs)).sort();
   const participants = new Set(sessions.map(participantKey)).size;
+  // Totals mean pre / post pool up to 5 paired visits per person, so the visit count alone can pass smallN with
+  // only one or two people behind it: also require smallN people with a paired visit.
+  const pairedPeople = new Set(sessions.filter((s) => Object.values(s.modules).some(isPaired)).map(participantKey)).size;
+  const pairedTotal = (value: number | null): Cell =>
+    pairedPeople > 0 && pairedPeople < smallN ? SUPPRESSED : cell(value, k.pairedN, smallN);
 
   const modules: SummaryModule[] = STUDY_MODULES.map((m) => {
     const ms = all.modules.find((x) => x.module === m);
@@ -213,8 +220,8 @@ export function buildSummary(input: SummaryInput, config: ModulesConfig, flags?:
       completedSessions: cell(k.completed, k.sessions, smallN, 0),
       completedPct: cell(k.completedPct, k.sessions, smallN),
       medianSessionMin: cell(k.medianMin, k.durationN, smallN),
-      meanPrePct: cell(k.meanPrePct, k.pairedN, smallN),
-      meanPostPct: cell(k.meanPostPct, k.pairedN, smallN),
+      meanPrePct: pairedTotal(k.meanPrePct),
+      meanPostPct: pairedTotal(k.meanPostPct),
     },
     modules,
     flow: {
