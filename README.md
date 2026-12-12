@@ -135,7 +135,9 @@ everything is in memory in the tab. To try it: `npm run dev:fixture`, open Surve
 
 ## Database rules
 
-`database.rules.json` is the full rules file to paste in the Firebase console (Realtime Database → Rules). It is the
+`database.rules.json` is the full rules file to paste in the Firebase console (Realtime Database → Rules). **It is
+live: published on 2026-12-12** (`rules/published-2026-12-12.rules.json`; `rules/rules-file.test.ts` fails if the two
+differ, so a rules change starts from what is published). It is the
 rules published on 2026-12-10 (`rules/published-2026-12-10.rules.json`: the 2026-12-04 rules plus `dashboardFlags`
 and `dashboardFlagHistory`) plus four nodes, `dashboardStatus`, `dashboardStatusHistory`, `dashboard` and
 `dashboardViewers`, and one optional `reason` line in each of the two flag nodes. `rules/rules-file.test.ts` fails
@@ -181,7 +183,8 @@ has no `database` target, so `firebase deploy` can't publish them either.
 ### Publishing (by hand, once, after review)
 
 1. `npm test` and `npm run test:rules` pass on the commit to publish.
-2. In the console (Realtime Database → Rules), check the live text equals `rules/published-2026-12-10.rules.json`.
+2. In the console (Realtime Database → Rules), check the live text equals the newest `rules/published-*.rules.json`
+   (now `published-2026-12-12`).
    If it doesn't, stop: someone changed the rules since.
 3. Paste the whole `database.rules.json`, **Publish**.
 4. Rules Playground spot checks (authenticated, provider Google, with `email` and `email_verified: true` in the

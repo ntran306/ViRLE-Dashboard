@@ -1,3 +1,6 @@
+// database.rules.json = the rules the user published on 2026-12-12 (rules/published-2026-12-12.rules.json): the first
+// test below keeps the two byte-identical, so any later rules change starts from what is live. The rest documents how
+// that file was built from the earlier published rules:
 // database.rules.json = the rules the user published on 2026-12-10 (rules/published-2026-12-10.rules.json: the
 // 2026-12-04 baseline plus the flag nodes, PLAN.md §12) plus
 //   - two new nodes, dashboardStatus and dashboardStatusHistory (the status override, overall status only);
@@ -15,6 +18,7 @@ import { describe, expect, it } from 'vitest';
 
 const read = (name: string) => readFileSync(resolve(import.meta.dirname, name), 'utf8').replace(/\r\n/g, '\n');
 const CURRENT = read('../database.rules.json');
+const PUBLISHED_1212 = read('published-2026-12-12.rules.json');
 const PUBLISHED = read('published-2026-12-10.rules.json');
 const PUBLISHED_1204 = read('published-2026-12-04.rules.json');
 const BASE = read('base-2026-12-11.rules.json');
@@ -48,6 +52,10 @@ describe('database.rules.json', () => {
   const isReader = (pub.rules.virle as Record<string, string>)['.read'];
   const isViewer = "auth != null && auth.token.email_verified == true && root.child('dashboardViewers').child(auth.token.email.toLowerCase().replace('.', ',')).val() == true";
   const READER_OR_VIEWER = `(${isReader}) || (${isViewer})`;
+
+  it('is byte-identical to the rules published on 2026-12-12 (what is live)', () => {
+    expect(CURRENT).toBe(PUBLISHED_1212);
+  });
 
   it('has the published top-level keys plus only the four new nodes, in place', () => {
     expect(Object.keys(cur)).toEqual(['rules']);
