@@ -6,6 +6,9 @@
 //   src/data/surveys.ts         write-once dashboard/surveys/<datasetId> (alone, or + dashboard/surveyActive/
 //                               <instrument> + write-once dashboard/surveyActiveHistory/<instrument>/<entryId>) (D4)
 //   src/data/summary.ts         dashboard/summary/latest + write-once dashboard/summaryHistory/<pushId>         (D5)
+//   src/data/labels.ts          dashboard/labelDefs/<labelId> + write-once dashboard/labelDefHistory/<labelId>/<entryId>,
+//                               or dashboard/sessionLabels/<runId>/<labelId> + write-once
+//                               dashboard/sessionLabelHistory/<runId>/<entryId>                               (PLAN §14)
 // each write one root update(). The rules let anyone create rows under virle/ (headsets write without signing in),
 // so nothing on the server stops a buggy dashboard from writing there: this test does. It scans every non-test
 // source file under src/ and fails on
@@ -15,7 +18,7 @@
 //     nodes);
 //   - set / remove / runTransaction / onDisconnect / setWithPriority / setPriority anywhere;
 //   - any raw HTTP call.
-// flags.test.ts, statusOverrides.test.ts, notes.test.ts, frozen.test.ts and surveys.test.ts check the same at
+// flags.test.ts, statusOverrides.test.ts, notes.test.ts, frozen.test.ts, surveys.test.ts and labels.test.ts check the same at
 // runtime with a mocked SDK; database.rules.json enforces it on the server.
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
@@ -29,6 +32,7 @@ const ALLOWED_PREFIXES = [
   'dashboardFlags/', 'dashboardFlagHistory/', 'dashboardStatus/', 'dashboardStatusHistory/',
   'dashboard/notes/', 'dashboard/frozen/', 'dashboard/surveys/', 'dashboard/surveyActive/', 'dashboard/surveyActiveHistory/',
   'dashboard/summary/', 'dashboard/summaryHistory/',
+  'dashboard/labelDefs/', 'dashboard/labelDefHistory/', 'dashboard/sessionLabels/', 'dashboard/sessionLabelHistory/',
 ];
 
 /** One allowed update(): the function that builds its paths, and [path variable, value variable] per path, in order. */
@@ -57,6 +61,17 @@ const WRITERS: Writer[] = [
     ],
   },
   { file: 'src/data/summary.ts', nodes: [['SUMMARY_PATH', 'dashboard/summary'], ['SUMMARY_HISTORY_PATH', 'dashboard/summaryHistory']], updates: recordAndHistory('summaryPaths', 'latestPath') },
+  {
+    file: 'src/data/labels.ts',
+    nodes: [
+      ['LABEL_DEFS_PATH', 'dashboard/labelDefs'], ['LABEL_DEF_HISTORY_PATH', 'dashboard/labelDefHistory'],
+      ['SESSION_LABELS_PATH', 'dashboard/sessionLabels'], ['SESSION_LABEL_HISTORY_PATH', 'dashboard/sessionLabelHistory'],
+    ],
+    updates: [
+      { pathsFn: 'labelDefPaths', entries: [['defPath', 'value'], ['historyPath', 'value']] },
+      { pathsFn: 'assignPaths', entries: [['assignPath', 'value'], ['historyPath', 'entry']] },
+    ],
+  },
 ];
 const WRITER_FILES = WRITERS.map((w) => w.file);
 const FLAGS_FILE = WRITERS[0].file;
@@ -241,8 +256,9 @@ describe('read-only guarantee', () => {
     expect(new Set(dbImports(file))).toEqual(new Set(['onValue', 'ref', 'update', 'serverTimestamp', 'push']));
   });
 
-  it('exactly six files write, and only under the eleven allowed prefixes', () => {
-    expect(WRITER_FILES).toEqual(['src/data/flags.ts', 'src/data/statusOverrides.ts', 'src/data/notes.ts', 'src/data/frozen.ts', 'src/data/surveys.ts', 'src/data/summary.ts']);
+  it('exactly seven files write, and only under the fifteen allowed prefixes', () => {
+    expect(WRITER_FILES).toEqual(['src/data/flags.ts', 'src/data/statusOverrides.ts', 'src/data/notes.ts', 'src/data/frozen.ts', 'src/data/surveys.ts', 'src/data/summary.ts', 'src/data/labels.ts']);
+    expect(ALLOWED_PREFIXES).toHaveLength(15);
     expect(WRITERS.flatMap((w) => w.nodes.map(([, n]) => `${n}/`))).toEqual(ALLOWED_PREFIXES);
     // Nothing under virle/, and the new nodes only under dashboard/.
     for (const p of ALLOWED_PREFIXES) expect(p.startsWith('virle')).toBe(false);
@@ -358,6 +374,24 @@ describe('writeProblems catches writes (self-test)', () => {
       const src = mutate(GOOD);
       expect(src).not.toBe(GOOD);
       expect(writeProblems(src, w.file).join('\n')).toContain(expected);
+    });
+  });
+
+  describe('src/data/labels.ts (PLAN §14)', () => {
+    const LABELS_FILE = 'src/data/labels.ts';
+    const GOOD = readFileSync(ROOT + LABELS_FILE, 'utf8');
+    it.each<[string, (src: string) => string, string]>([
+      ['the assignment update deletes the assignment', (s) => s.replace('{ [assignPath]: value,', '{ [assignPath]: null,'), 'must be update(ref(db)'],
+      ['the def update deletes the def', (s) => s.replace('{ [defPath]: value,', '{ [defPath]: null,'), 'must be update(ref(db)'],
+      ['the assignment history gets the bare record', (s) => s.replace('[historyPath]: entry }', '[historyPath]: value }'), 'must be update(ref(db)'],
+      ['assignment paths not from assignPaths()', (s) => s.replace('= assignPaths(runId, labelId, entryId)', '= labelDefPaths(labelId, entryId)'), 'must come from assignPaths()'],
+      ['a path under the notes node', (s) => s.replace('`${SESSION_LABELS_PATH}/${runId}/${labelId}`', '`dashboard/notes/${runId}/${labelId}`'), 'is not under dashboard/labelDefs/'],
+      ['SESSION_LABELS_PATH moved to virle', (s) => s.replace("SESSION_LABELS_PATH = 'dashboard/sessionLabels'", "SESSION_LABELS_PATH = 'virle/runs'"), "SESSION_LABELS_PATH must be 'dashboard/sessionLabels'"],
+      ['a third update()', (s) => `${s}\nexport const x = (db: Database, value: unknown) => update(ref(db), { [defPath]: value, [historyPath]: value });`, '3 update() calls'],
+    ])('%s is refused', (_, mutate, expected) => {
+      const src = mutate(GOOD);
+      expect(src).not.toBe(GOOD);
+      expect(writeProblems(src, LABELS_FILE).join('\n')).toContain(expected);
     });
   });
 
