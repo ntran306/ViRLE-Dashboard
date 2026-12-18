@@ -1,6 +1,7 @@
 // CSV export of the filtered data (PLAN.md §5 /export): one row per record, ids as join keys,
 // non-scalar values JSON-encoded. RFC 4180 quoting, CRLF line ends. Pure: the download/BOM lives in the UI.
 import { endReason } from './endReason.ts';
+import { sessionLabelChips, type LabelData } from './labels.ts';
 import type { StudyDecision } from './studyFilter.ts';
 import type { Session } from './types.ts';
 import { STUDY_MODULES } from './types.ts';
@@ -8,14 +9,14 @@ import { STUDY_MODULES } from './types.ts';
 /** Study / dev-trial decision per run (Analysis.study); without it every session is exported as study data. */
 export type StudyLookup = (runId: string) => StudyDecision;
 
-export type CsvName = 'sessions.csv' | 'module_visits.csv' | 'scene_visits.csv' | 'answers.csv' | 'tasks.csv' | 'metrics.csv' | 'session_notes.csv';
+export type CsvName = 'sessions.csv' | 'module_visits.csv' | 'scene_visits.csv' | 'answers.csv' | 'tasks.csv' | 'metrics.csv' | 'session_notes.csv' | 'session_labels.csv';
 /** A researcher note (dashboard/notes/<runId>/<noteId>, D2); the same fields as src/data/dashboardRecords.ts `Note`. */
 export interface CsvNote { text: string; by: string; atMs: number }
 /**
  * `nowMs`: when the status was computed (Dataset.loadedAtMs), for the B7 end reason; without it a stopped heartbeat
  * always reads as a crash. `notes`: researcher notes by runId, oldest first (none when the notes can't be read).
  */
-export interface CsvOptions { nowMs?: number; notes?: ReadonlyMap<string, readonly CsvNote[]> }
+export interface CsvOptions { nowMs?: number; notes?: ReadonlyMap<string, readonly CsvNote[]>; labels?: LabelData }
 export type CsvRow = Record<string, unknown>;
 
 /** Spreadsheet formula prefixes; a string cell starting with one is prefixed with ' so Excel won't evaluate it. */
@@ -46,7 +47,7 @@ export const CSV_COLUMNS: Record<CsvName, readonly string[]> = {
     'recordedStatus', 'lastActivityUtc', 'm4Version', 'm4Branch', 'missingRows',
     'devTrial', 'flaggedBy', 'flaggedAtUtc', 'statusOriginal', 'statusOverride', 'statusSetBy', 'statusSetAtUtc',
     'endReasonLabel', 'lastHeartbeatUtc', 'notes',
-    'build', 'headsetId', 'personalization', 'llmAssistant',
+    'build', 'headsetId', 'personalization', 'llmAssistant', 'labels',
   ],
   'module_visits.csv': [
     'runId', 'module', 'state', 'completed', 'completedSource', 'startedUtc', 'endedUtc', 'activeSec', 'wallSec',
@@ -65,6 +66,7 @@ export const CSV_COLUMNS: Record<CsvName, readonly string[]> = {
   'tasks.csv': ['runId', 'sceneVisitId', 'module', 'scene', 'taskId', 'durationSec', 'success', 'attempts', 'order', 'tSec', 'extra'],
   'metrics.csv': ['runId', 'sceneVisitId', 'module', 'scene', 'key', 'value'],
   'session_notes.csv': ['runId', 'participantId', 'atUtc', 'by', 'text'],
+  'session_labels.csv': ['runId', 'participant', 'labelId', 'labelName', 'on', 'by', 'atUtc'],
 };
 
 /**
@@ -78,19 +80,25 @@ export const CSV_COLUMNS: Record<CsvName, readonly string[]> = {
  * `endReason` is the headset's raw value, `endReasonLabel` the B7 label (endReason.ts: finished, app closed, no end
  * recorded, still running, …). `notes` joins the run's researcher notes with "; " (D2); session_notes.csv has one row
  * per note (no note id: push ids start with "-", which the formula guard would turn into "'-…").
+ * `labels` (PLAN §14, `opts.labels`; empty when labels can't be read) joins the names of the session's custom labels
+ * with "; " (labels switched on whose def exists, archived ones included, as the chips show them). session_labels.csv
+ * has one row per current assignment record of the session (switched on or off; defs that no longer exist are left
+ * out), live labels first, by name: labelId (a push id, so it keeps the formula guard's leading '), labelName, on, who
+ * set it and when. Labels never change any other column.
  * `build` is the run's app build ("1.0" when not recorded); `headsetId`, `personalization`, `llmAssistant` are
  * empty until Unity A7 sends them.
  */
 export function csvRows(sessions: readonly Session[], study?: StudyLookup, opts: CsvOptions = {}): Record<CsvName, CsvRow[]> {
   const out: Record<CsvName, CsvRow[]> = {
     'sessions.csv': [], 'module_visits.csv': [], 'scene_visits.csv': [], 'answers.csv': [], 'tasks.csv': [], 'metrics.csv': [],
-    'session_notes.csv': [],
+    'session_notes.csv': [], 'session_labels.csv': [],
   };
   const nowMs = opts.nowMs ?? Number.POSITIVE_INFINITY;
   for (const s of sessions) {
     const d = study?.(s.runId);
     const flag = d?.source === 'flag' ? d.flag : undefined;
     const notes = opts.notes?.get(s.runId) ?? [];
+    const chips = opts.labels ? sessionLabelChips(s.runId, opts.labels) : [];
     out['sessions.csv'].push({
       runId: s.runId, participantId: s.participantId, environment: s.environment, status: s.status, endReason: s.endReason,
       orphan: s.orphan, startedUtc: iso(s.startedMs), endedUtc: iso(s.endedMs), startedMs: s.startedMs, endedMs: s.endedMs,
@@ -106,7 +114,9 @@ export function csvRows(sessions: readonly Session[], study?: StudyLookup, opts:
       endReasonLabel: endReason(s, nowMs).label, lastHeartbeatUtc: iso(s.lastHeartbeatMs),
       notes: notes.length ? notes.map((n) => n.text).join('; ') : undefined,
       build: s.build, headsetId: s.headsetId, personalization: s.personalization, llmAssistant: s.llmAssistant,
+      labels: chips.length ? chips.map((c) => c.name).join('; ') : undefined,
     });
+    if (opts.labels) out['session_labels.csv'].push(...labelRows(s, opts.labels));
     for (const n of notes) {
       out['session_notes.csv'].push({ runId: s.runId, participantId: s.participantId, atUtc: iso(n.atMs), by: n.by, text: n.text });
     }
@@ -150,6 +160,19 @@ export function csvRows(sessions: readonly Session[], study?: StudyLookup, opts:
     }
   }
   return out;
+}
+
+/** session_labels.csv rows of one session: every assignment record whose def exists, on ones first, then by name. */
+function labelRows(s: Session, labels: LabelData): CsvRow[] {
+  const m = labels.assigns.get(s.runId);
+  if (!m) return [];
+  const rows: { on: boolean; name: string; row: CsvRow }[] = [];
+  for (const [labelId, a] of m) {
+    const d = labels.defs.get(labelId);
+    if (!d) continue;
+    rows.push({ on: a.on, name: d.name, row: { runId: s.runId, participant: s.participantId, labelId, labelName: d.name, on: a.on, by: a.by, atUtc: iso(a.atMs) } });
+  }
+  return rows.sort((x, y) => Number(y.on) - Number(x.on) || x.name.localeCompare(y.name, undefined, { sensitivity: 'base', numeric: true })).map((r) => r.row);
 }
 
 /** Last column of every CSV the dashboard writes (C5): the dashboard build that wrote it. */
