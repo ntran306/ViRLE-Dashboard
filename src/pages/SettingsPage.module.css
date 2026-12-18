@@ -1,0 +1,10 @@
+/* /settings: one <section> per setting group (Labels now; room for more below). */
+.section { max-width: 1080px; margin-bottom: 40px; }
+.sectionHead { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.lead { color: var(--text-2); max-width: 72ch; margin: 0 0 12px; }
+.description { display: inline-block; max-width: 44ch; white-space: normal; }
+.archivedRow td { color: var(--text-2); }
+.switch { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; white-space: nowrap; }
+.switch input { accent-color: var(--text); margin: 0; }
+.writes { font-size: 12px; color: var(--text-2); background: var(--surface-2); border-radius: 6px; padding: 8px 10px; margin: 12px 0 0; }
+.writes code { font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace; font-size: 11.5px; color: var(--text); word-break: break-all; }

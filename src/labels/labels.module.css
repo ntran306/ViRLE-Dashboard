@@ -1,0 +1,99 @@
+/* Custom session labels (PLAN §14): chips, the "+ Label" picker, the def form and the table cell. Colour tokens:
+   --label-<colour>-bg / -ink / -edge in styles/viz.css (light and dark). */
+
+/* ---- Chip: a pill in the label's colour, 12 px text. Archived: neutral and dashed, still readable. ---- */
+.chip {
+  --bg: var(--label-slate-bg); --ink: var(--label-slate-ink); --edge: var(--label-slate-edge);
+  display: inline-flex; align-items: center; gap: 2px; max-width: 220px; min-height: 20px; padding: 0 8px;
+  border: 1px solid var(--edge); border-radius: 999px; background: var(--bg); color: var(--ink);
+  font-size: 12px; line-height: 18px; font-weight: 500; white-space: nowrap; vertical-align: middle;
+}
+.chip[data-color='slate'] { --bg: var(--label-slate-bg); --ink: var(--label-slate-ink); --edge: var(--label-slate-edge); }
+.chip[data-color='blue'] { --bg: var(--label-blue-bg); --ink: var(--label-blue-ink); --edge: var(--label-blue-edge); }
+.chip[data-color='teal'] { --bg: var(--label-teal-bg); --ink: var(--label-teal-ink); --edge: var(--label-teal-edge); }
+.chip[data-color='green'] { --bg: var(--label-green-bg); --ink: var(--label-green-ink); --edge: var(--label-green-edge); }
+.chip[data-color='amber'] { --bg: var(--label-amber-bg); --ink: var(--label-amber-ink); --edge: var(--label-amber-edge); }
+.chip[data-color='orange'] { --bg: var(--label-orange-bg); --ink: var(--label-orange-ink); --edge: var(--label-orange-edge); }
+.chip[data-color='red'] { --bg: var(--label-red-bg); --ink: var(--label-red-ink); --edge: var(--label-red-edge); }
+.chip[data-color='purple'] { --bg: var(--label-purple-bg); --ink: var(--label-purple-ink); --edge: var(--label-purple-edge); }
+.chip[data-archived] { --bg: var(--surface); --ink: var(--text-2); border-style: dashed; }
+.chipName { overflow: hidden; text-overflow: ellipsis; }
+.chip.removable { padding-right: 2px; }
+.remove {
+  display: inline-grid; place-items: center; width: 16px; height: 16px; margin-left: 2px; padding: 0; border: 0;
+  border-radius: 50%; background: transparent; color: inherit; cursor: pointer; opacity: 0.7;
+}
+.remove:hover:not(:disabled), .remove:focus-visible { opacity: 1; background: color-mix(in srgb, var(--ink) 14%, transparent); }
+.remove:disabled { cursor: progress; }
+
+/* Session header row: chips after the status / study controls, wrapping as one group. */
+.bar { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 4px 6px; min-width: 0; }
+.error { color: var(--critical); font-size: 12px; }
+
+/* ---- "+ Label" picker (a popover <details>, like Filters) ---- */
+.picker { position: relative; display: inline-block; }
+.picker > summary { list-style: none; }
+.picker > summary::-webkit-details-marker { display: none; }
+.picker > summary:hover { background: var(--surface-2); }
+.picker[open] > summary { background: var(--surface-2); }
+.pickerPanel {
+  position: absolute; top: calc(100% + 6px); left: 0; z-index: 30; width: 280px; max-width: calc(100vw - 32px);
+  background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 8px;
+  box-shadow: 0 6px 20px rgb(0 0 0 / 0.16); font-size: 13px; font-weight: 400;
+}
+.search {
+  width: 100%; box-sizing: border-box; padding: 5px 8px; border: 1px solid var(--border); border-radius: 6px;
+  background: var(--surface); color: var(--text); font: inherit; font-size: 13px;
+}
+.options { list-style: none; margin: 6px 0 0; padding: 0; max-height: 264px; overflow-y: auto; }
+.option {
+  display: flex; align-items: center; gap: 8px; padding: 5px 6px; border-radius: 6px; cursor: pointer; color: var(--text);
+}
+.option[aria-selected='true'] { background: var(--surface-2); }
+.option .check { width: 14px; flex: none; color: var(--text); display: inline-grid; place-items: center; }
+.option .count { margin-left: auto; color: var(--text-2); font-size: 12px; font-variant-numeric: tabular-nums; }
+.option[aria-disabled='true'] { color: var(--text-2); cursor: not-allowed; }
+.create { border-top: 1px solid var(--border); margin-top: 4px; padding-top: 8px; }
+.create strong { font-weight: 600; }
+.hint { color: var(--text-2); font-size: 12px; margin: 6px 6px 0; }
+.empty { color: var(--text-2); font-size: 12px; padding: 6px; }
+
+/* ---- Def form (picker "Create", Settings edit) ---- */
+.form { display: grid; gap: 10px; }
+.form.form label { display: grid; gap: 4px; align-items: stretch; font-size: 13px; color: var(--text-2); }
+.form.form input[type='text'], .form.form textarea {
+  font: inherit; font-size: 13px; color: var(--text); background: var(--surface);
+  border: 1px solid var(--border); border-radius: 6px; padding: 5px 8px; width: 100%; box-sizing: border-box;
+}
+.form.form textarea { min-height: 48px; resize: vertical; }
+.form .colors { border: 0; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.colors legend { font-size: 13px; color: var(--text-2); padding: 0; margin-bottom: 4px; }
+.form.form label.swatch { position: relative; display: inline-flex; gap: 0; }
+.swatch input { position: absolute; opacity: 0; width: 100%; height: 100%; margin: 0; cursor: pointer; }
+.swatch .chip { cursor: pointer; }
+.swatch input:checked + .chip { box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--ink); }
+.swatch input:focus-visible + .chip { outline: 2px solid var(--focus); outline-offset: 3px; }
+.problem { color: var(--critical); font-size: 12px; margin: 0; }
+.formActions { display: flex; justify-content: flex-end; gap: 8px; }
+.small { font-size: 12px; color: var(--text-2); }
+
+/* ---- Sessions table cell: up to 3 chips + "+N" ---- */
+.cell { display: inline-flex; gap: 3px; align-items: center; flex-wrap: nowrap; max-width: 300px; }
+.cell .chip { max-width: 110px; }
+.more { color: var(--text-2); font-size: 12px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+
+/* ---- Filters menu: Labels section ---- */
+.filterSet { border: 0; margin: 0; padding: 0; display: grid; gap: 6px; color: var(--text-2); }
+.filterSet legend { padding: 0; margin-bottom: 6px; }
+.filterRow { display: grid; grid-template-columns: 64px 1fr; gap: 8px; align-items: start; }
+.filterRow > span { padding-top: 2px; }
+.toggles { display: flex; flex-wrap: wrap; gap: 4px; max-width: 360px; }
+.toggle { padding: 0; border: 0; background: none; cursor: pointer; border-radius: 999px; }
+.toggle .chip { opacity: 0.55; }
+.toggle[aria-pressed='true'] .chip { opacity: 1; box-shadow: inset 0 0 0 1px var(--ink); font-weight: 600; }
+.toggle:hover .chip { opacity: 1; }
+
+/* ---- Session label history line ---- */
+.history { color: var(--text-2); font-size: 12px; }
+.history summary { display: inline; cursor: pointer; color: var(--seq-500); }
+.history ol { margin: 4px 0 0; padding-left: 20px; }

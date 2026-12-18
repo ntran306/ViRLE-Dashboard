@@ -2,8 +2,11 @@
 import { FlaskConical, SlidersHorizontal } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { FACET_LABELS, facetValueLabel, localDay, type Facet, type SessionStatus } from '../model/index.ts';
+import { LabelChip } from '../labels/LabelChip.tsx';
+import lst from '../labels/labels.module.css';
+import { describeLabelFilter, type LabelDefs, type LabelOption } from '../model/labels.ts';
 import type { FacetChoice } from '../state/analysis.ts';
-import { facetText, useFilters } from '../state/url.ts';
+import { facetText, labelFilterOf, useFilters } from '../state/url.ts';
 import { Icon } from './Icon.tsx';
 import { STATUS_ICON } from './stateIcons.ts';
 import { usePopoverClose } from './usePopoverClose.ts';
@@ -26,8 +29,14 @@ const PRESETS: { id: string; label: string; days: number | null }[] = [
 
 export interface FilterCounts { matched: number; pool: number; study: number; dev: number }
 
-/** `facets`: the subgroup filters worth a control (D7), from Analysis.facetChoices(); none while every run looks alike. */
-export function FilterBar({ counts, facets = [] }: { counts: FilterCounts | null; facets?: FacetChoice[] }) {
+/** Custom labels for the Labels section (PLAN §14); absent while labels can't be read (the section is then hidden). */
+export interface LabelChoices { options: LabelOption[]; defs: LabelDefs }
+
+/**
+ * `facets`: the subgroup filters worth a control (D7), from Analysis.facetChoices(); none while every run looks alike.
+ * `labels`: the labels the Labels section offers (live ones, archived ones only when a session in view has them).
+ */
+export function FilterBar({ counts, facets = [], labels }: { counts: FilterCounts | null; facets?: FacetChoice[]; labels?: LabelChoices }) {
   const [f, set] = useFilters();
   const [nowMs] = useState(() => Date.now());
   const menu = useRef<HTMLDetailsElement>(null);
@@ -36,7 +45,8 @@ export function FilterBar({ counts, facets = [] }: { counts: FilterCounts | null
   const preset = !f.from && !f.to ? 'all'
     : PRESETS.find((p) => p.days !== null && !f.to && f.from === localDay(nowMs - (p.days - 1) * 86_400_000))?.id ?? 'custom';
   const statuses = new Set(f.status ?? []);
-  const isDefault = f.env === 'all' && !f.from && !f.to && !f.status?.length && !f.q && !Object.keys(f.facets ?? {}).length;
+  const labelText = labels ? describeLabelFilter(labelFilterOf(f), labels.defs) : '';
+  const isDefault = f.env === 'all' && !f.from && !f.to && !f.status?.length && !f.q && !Object.keys(f.facets ?? {}).length && !labelText;
   // What the closed Filters menu is doing, so nothing applied is hidden from view.
   const active = [
     f.from || f.to ? (preset !== 'custom' && preset !== 'all' ? PRESETS.find((p) => p.id === preset)?.label : `${f.from ?? '…'} to ${f.to ?? '…'}`) : null,
@@ -44,6 +54,7 @@ export function FilterBar({ counts, facets = [] }: { counts: FilterCounts | null
     f.status?.length ? STATUSES.filter((s) => statuses.has(s.id)).map((s) => s.label).join(', ') : null,
     f.q ? `“${f.q}”` : null,
     ...Object.entries(f.facets ?? {}).map(([k, v]) => (v ? facetText(k as Facet, v) : null)),
+    labelText || null,
   ].filter((x): x is string => Boolean(x));
 
   const toggleStatus = (id: SessionStatus) => {
@@ -115,8 +126,9 @@ export function FilterBar({ counts, facets = [] }: { counts: FilterCounts | null
               ))}
             </fieldset>
           ) : null}
+          {labels && labels.options.length ? <LabelFilterSet labels={labels} anyOf={f.labels ?? []} noneOf={f.nolabels ?? []} set={set} /> : null}
           <SearchBox key={f.q ?? ''} value={f.q ?? ''} onCommit={(v) => set({ q: v || undefined })} />
-          {!isDefault ? <button type="button" className={styles.clear} onClick={() => set({ env: 'all', from: undefined, to: undefined, status: undefined, q: undefined, facets: undefined })}>Clear filters</button> : null}
+          {!isDefault ? <button type="button" className={styles.clear} onClick={() => set({ env: 'all', from: undefined, to: undefined, status: undefined, q: undefined, facets: undefined, labels: undefined, nolabels: undefined })}>Clear filters</button> : null}
         </div>
       </details>
       {active.length ? <span className={styles.active}>{active.join(' · ')}</span> : null}
@@ -129,6 +141,43 @@ export function FilterBar({ counts, facets = [] }: { counts: FilterCounts | null
       </label>
       {counts ? <span className={styles.count}>{countText(counts, f.dev)}</span> : null}
     </div>
+  );
+}
+
+/**
+ * Filters menu, Labels (PLAN §14): "Any of" keeps sessions with at least one picked label on, "None of" drops sessions
+ * with any picked label on. A label is in one list at most: picking it in one takes it out of the other.
+ */
+function LabelFilterSet({ labels, anyOf, noneOf, set }: {
+  labels: LabelChoices; anyOf: string[]; noneOf: string[];
+  set: (patch: { labels?: string[]; nolabels?: string[] }) => void;
+}) {
+  const toggle = (id: string, list: 'any' | 'none') => {
+    const [mine, other] = list === 'any' ? [anyOf, noneOf] : [noneOf, anyOf];
+    const nextMine = mine.includes(id) ? mine.filter((x) => x !== id) : [...mine, id];
+    const nextOther = other.filter((x) => x !== id);
+    const [a, n] = list === 'any' ? [nextMine, nextOther] : [nextOther, nextMine];
+    set({ labels: a.length ? a : undefined, nolabels: n.length ? n : undefined });
+  };
+  const row = (list: 'any' | 'none', label: string, picked: string[]) => (
+    <div className={lst.filterRow}>
+      <span>{label}</span>
+      <div className={lst.toggles} role="group" aria-label={`Labels: ${label.toLowerCase()}`}>
+        {labels.options.map(({ id, def }) => (
+          <button key={id} type="button" className={lst.toggle} aria-pressed={picked.includes(id)} onClick={() => toggle(id, list)}
+            title={`${list === 'any' ? 'Keep sessions that have' : 'Hide sessions that have'} “${def.name}”${def.archived ? ' (archived)' : ''}`}>
+            <LabelChip name={def.name} color={def.color} archived={def.archived} title="" />
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+  return (
+    <fieldset className={lst.filterSet}>
+      <legend>Labels</legend>
+      {row('any', 'Any of', anyOf)}
+      {row('none', 'None of', noneOf)}
+    </fieldset>
   );
 }
 

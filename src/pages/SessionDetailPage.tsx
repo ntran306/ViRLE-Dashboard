@@ -15,6 +15,8 @@ import { fmtDateTime, fmtPct, fmtPts, fmtSecAsMin, phaseTag } from '../lib/forma
 import { StatusControl } from '../status/StatusControl.tsx';
 import { StatusHistory } from '../status/StatusHistory.tsx';
 import { NotesBox } from '../notes/NotesBox.tsx';
+import { LabelHistory } from '../labels/LabelHistory.tsx';
+import { SessionLabels } from '../labels/SessionLabels.tsx';
 import { SurveyScoresBlock } from '../surveys/SurveyViews.tsx';
 import { endReason, type EndInfo } from '../model/endReason.ts';
 import { etClock, etDateTime } from '../model/sceneTimeline.ts';
@@ -75,11 +77,14 @@ export function SessionDetailPage() {
         <span className={styles.studyGroup}>
           <FlagControl runId={s.runId} participantId={s.participantId} decision={decision} config={a.config.studyFilter} />
         </span>
+        {/* Custom labels (src/labels/, PLAN §14): chips + "Label" picker, hidden when labels can't be read. */}
+        <SessionLabels session={s} />
       </div>
       <EndLine end={end} />
       <div className={styles.histories}>
         <StatusHistory runId={s.runId} />
         <FlagHistory runId={s.runId} />
+        <LabelHistory runId={s.runId} />
       </div>
       {hidden ? (
         <p className={ui.note}>

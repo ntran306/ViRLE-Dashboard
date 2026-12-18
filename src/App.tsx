@@ -4,6 +4,7 @@ import { Layout } from './components/Layout.tsx';
 import { DataProvider } from './data/DataProvider.tsx';
 import { KeepFiltersRedirect } from './components/KeepFiltersRedirect.tsx';
 import { FlagsProvider } from './flags/FlagsProvider.tsx';
+import { LabelsProvider } from './labels/LabelsProvider.tsx';
 import { StatusProvider } from './status/StatusProvider.tsx';
 import { LivePage } from './pages/LivePage.tsx';
 import { NotesProvider } from './notes/NotesProvider.tsx';
@@ -30,6 +31,8 @@ const router = createBrowserRouter(
         { path: '/live', element: <LivePage /> },
         // Surveys (D4): its own chunk, so the CSV parser loads only there. Linked from the top-bar icon, not a tab.
         { path: '/surveys', lazy: () => import('./pages/SurveysPage.tsx').then((m) => ({ Component: m.SurveysPage })) },
+        // Settings (PLAN §14): custom labels for now; linked from the top-bar gear icon, not a tab. Its own chunk.
+        { path: '/settings', lazy: () => import('./pages/SettingsPage.tsx').then((m) => ({ Component: m.SettingsPage })) },
         // Retired pages: Health is the Overview's "Data checks" strip, Export a menu on Sessions and Modules.
         { path: '/health', element: <KeepFiltersRedirect to="/" extra={{ checks: '1' }} /> },
         { path: '/export', element: <KeepFiltersRedirect to="/sessions" extra={{ export: '1' }} /> },
@@ -47,7 +50,9 @@ export default function App() {
         <StatusProvider>
           <NotesProvider>
             <SurveysProvider>
-              <RouterProvider router={router} />
+              <LabelsProvider>
+                <RouterProvider router={router} />
+              </LabelsProvider>
             </SurveysProvider>
           </NotesProvider>
         </StatusProvider>
