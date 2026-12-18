@@ -7,7 +7,8 @@ import { BOM, saveBlob } from '../export/download.ts';
 import { ExportRegistryContext, orderedEntries, type ExportRegistry } from '../export/registry.ts';
 import { svgToPng } from '../export/snapshot.ts';
 import { useExportMeta } from '../export/useExportMeta.ts';
-import { exportReadme } from '../model/index.ts';
+import { useLabels } from '../labels/LabelsContext.ts';
+import { csvRows, exportReadme, toCsv, withVersion, CSV_COLUMNS } from '../model/index.ts';
 import { useAnalysis } from '../state/AnalysisContext.ts';
 import { APP_VERSION, RULES_VERSION } from '../version.ts';
 import dl from './Download.module.css';
@@ -25,6 +26,7 @@ export function ExportAllButton({ pageTitle }: { pageTitle: string }) {
   const registry = useContext(ExportRegistryContext);
   const meta = useExportMeta();
   const a = useAnalysis();
+  const lab = useLabels();
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [saved, markSaved] = useSavedFlag();
@@ -51,11 +53,18 @@ export function ExportAllButton({ pageTitle }: { pageTitle: string }) {
         files[csv] = strToU8(BOM + e.csv());
         listed.push({ name: csv, title: `${e.title} (data)` });
       }
+      // Custom labels (PLAN §14) of the sessions in view; left out quietly when labels can't be read.
+      if (lab.visible) {
+        const name = meta.fileName('session-labels', 'csv');
+        const rows = csvRows(a.sessions, a.study, { labels: lab.data })['session_labels.csv'];
+        files[name] = strToU8(BOM + toCsv(...withVersion(CSV_COLUMNS['session_labels.csv'], rows, APP_VERSION)));
+        listed.push({ name, title: 'Session labels (one row per custom label set on a session in view)' });
+      }
       const now = Date.now();
       files['README.txt'] = strToU8(exportReadme({
         page: pageTitle, filters: meta.filters, datasetMs: meta.datasetMs, exportedMs: now, source: meta.source,
         counts: { shown: a.sessions.length, study: a.studyCount, dev: a.devCount }, files: listed,
-        dashboardVersion: APP_VERSION, rulesVersion: RULES_VERSION,
+        dashboardVersion: APP_VERSION, rulesVersion: RULES_VERSION, ...(meta.labelCaption ? { labelFilter: meta.labelCaption } : {}),
       }));
       saveBlob(meta.fileName('all', 'zip'), new Blob([zipSync(files, { level: 6 }).slice()], { type: 'application/zip' }));
       markSaved();

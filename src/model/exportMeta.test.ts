@@ -75,4 +75,11 @@ describe('exportStamp and exportReadme', () => {
     expect(text.endsWith('\r\n')).toBe(true);
     expect(text.replace(/\r\n/g, '')).not.toContain('\n');
   });
+  it('a custom-label filter joins the Filters line (PLAN §14)', () => {
+    const text = exportReadme({
+      page: 'Overview', filters: { dev: false, env: 'all' }, datasetMs: DEC_4, exportedMs: DEC_4, source: 'fixture',
+      counts: { shown: 3, study: 16, dev: 47 }, dashboardVersion: 'v', rulesVersion: 'r', files: [], labelFilter: 'Labels: any of Pilot · none of Old',
+    });
+    expect(text).toContain('Filters:   Study only · Labels: any of Pilot · none of Old\r\n');
+  });
 });

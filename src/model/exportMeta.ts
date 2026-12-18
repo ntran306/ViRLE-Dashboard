@@ -83,6 +83,8 @@ export interface ExportReadmeInput {
   /** The dashboard build (C5) and the DATA_RULES.md version the numbers follow. */
   dashboardVersion: string;
   rulesVersion: string;
+  /** "Labels: any of Pilot" when a custom-label filter is applied (PLAN §14); omitted otherwise. */
+  labelFilter?: string;
   /** File name and what it holds, in zip order. */
   files: readonly { name: string; title: string }[];
 }
@@ -94,7 +96,7 @@ export function exportReadme(r: ExportReadmeInput): string {
     '',
     `Exported:  ${localDateTime(r.exportedMs)} (local time)`,
     `Data:      ${r.source}, ${exportStamp(r.datasetMs).toLowerCase()} (local time)`,
-    `Filters:   ${exportCaption(r.filters)}`,
+    `Filters:   ${[exportCaption(r.filters), r.labelFilter].filter(Boolean).join(' · ')}`,
     `Sessions:  ${r.counts.shown} shown · ${r.counts.study} study sessions · ${r.counts.dev} dev trials ${r.filters.dev ? 'included' : 'hidden'}`,
     `Dashboard: ${r.dashboardVersion}`,
     `Rules:     DATA_RULES.md version ${r.rulesVersion}`,
