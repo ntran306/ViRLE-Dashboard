@@ -45,6 +45,16 @@
   --div-pos: #257de0;
 
   --focus: #257de0;
+
+  /* Custom session labels (PLAN §14): fill, ink (≥ 7:1 on the fill) and edge per palette token. */
+  --label-slate-bg: #eef1f4; --label-slate-ink: #364250; --label-slate-edge: #c3ccd6;
+  --label-blue-bg: #e4efff; --label-blue-ink: #154785; --label-blue-edge: #a9c9f2;
+  --label-teal-bg: #dcf3f0; --label-teal-ink: #0a5650; --label-teal-edge: #96d6ce;
+  --label-green-bg: #e2f3e4; --label-green-ink: #1d5a28; --label-green-edge: #a3d5ab;
+  --label-amber-bg: #fcf0d0; --label-amber-ink: #644500; --label-amber-edge: #e9cd84;
+  --label-orange-bg: #fde7da; --label-orange-ink: #833710; --label-orange-edge: #f2bb9b;
+  --label-red-bg: #fce3e3; --label-red-ink: #8a1d1e; --label-red-edge: #f0b0b0;
+  --label-purple-bg: #efe6fb; --label-purple-ink: #512e88; --label-purple-edge: #cdb7ee;
 }
 
 /* Dark: the same roles, stepped for the dark surface. Declared twice: OS setting, and the toggle. */
@@ -62,6 +72,14 @@
     --seq-600: #84b9f3; --seq-650: #9dc8f7; --seq-700: #b6d5f8;
     --div-neg: #eb6263; --div-mid: #383838; --div-pos: #338ced;
     --focus: #338ced;
+    --label-slate-bg: #262b31; --label-slate-ink: #c7cfd8; --label-slate-edge: #47515c;
+    --label-blue-bg: #162741; --label-blue-ink: #aecdfc; --label-blue-edge: #2f5288;
+    --label-teal-bg: #12302d; --label-teal-ink: #93dcd3; --label-teal-edge: #25615a;
+    --label-green-bg: #172e1c; --label-green-ink: #a2dbab; --label-green-edge: #2f6339;
+    --label-amber-bg: #342a10; --label-amber-ink: #f3d382; --label-amber-edge: #6d5719;
+    --label-orange-bg: #382115; --label-orange-ink: #f7bb97; --label-orange-edge: #774027;
+    --label-red-bg: #3a1b1c; --label-red-ink: #f4abab; --label-red-edge: #773233;
+    --label-purple-bg: #2b2140; --label-purple-ink: #d1baf4; --label-purple-edge: #574181;
   }
 }
 :root[data-theme='dark'] {
@@ -77,6 +95,14 @@
   --seq-600: #84b9f3; --seq-650: #9dc8f7; --seq-700: #b6d5f8;
   --div-neg: #eb6263; --div-mid: #383838; --div-pos: #338ced;
   --focus: #338ced;
+  --label-slate-bg: #262b31; --label-slate-ink: #c7cfd8; --label-slate-edge: #47515c;
+  --label-blue-bg: #162741; --label-blue-ink: #aecdfc; --label-blue-edge: #2f5288;
+  --label-teal-bg: #12302d; --label-teal-ink: #93dcd3; --label-teal-edge: #25615a;
+  --label-green-bg: #172e1c; --label-green-ink: #a2dbab; --label-green-edge: #2f6339;
+  --label-amber-bg: #342a10; --label-amber-ink: #f3d382; --label-amber-edge: #6d5719;
+  --label-orange-bg: #382115; --label-orange-ink: #f7bb97; --label-orange-edge: #774027;
+  --label-red-bg: #3a1b1c; --label-red-ink: #f4abab; --label-red-edge: #773233;
+  --label-purple-bg: #2b2140; --label-purple-ink: #d1baf4; --label-purple-edge: #574181;
 }
 
 /* Observable Plot output: text in text tokens, recessive axes, a themed tooltip. */
