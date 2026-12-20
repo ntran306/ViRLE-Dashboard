@@ -16,6 +16,7 @@ Status: milestones M0 (scaffold + fixtures), M1 (model), M2 (Google sign-in + li
 npm ci
 npm run dev:fixture      # http://localhost:5173/sessions, reads fixtures/synthetic-200.json, no sign-in
 npm run dev:viewer       # what a viewer account sees (D5): the summary of the fixture, no sign-in
+npm run dev:labels       # fixtures + 10 demo custom labels on 60 sessions (kept in the tab), no sign-in
 npm test                 # Vitest (generates fixtures/synthetic-200.json first if missing)
 npm run build            # type-check (tsc -b) + production build into dist/ (served from /)
 npm run build:pages      # the GitHub Pages build: base /ViRLE-Dashboard/, 404.html fallback, then checks dist/
@@ -60,23 +61,26 @@ records, each feature from one file, each write one root `update()`, never `virl
 | `src/data/frozen.ts` | write-once `dashboard/frozen/<YYYY-MM-DD>_<pushId>` | frozen dataset `{ by, atMs, dashboardVersion, rulesVersion, rawSha256, analysisCsv }` (C5) |
 | `src/data/surveys.ts` | write-once `dashboard/surveys/<datasetId>` (alone, or with the pointer); `dashboard/surveyActive/<instrument>` + write-once `dashboard/surveyActiveHistory/<instrument>/<entryId>` | survey dataset and the one in use per instrument (D4) |
 | `src/data/summary.ts` | `dashboard/summary/latest` + write-once `dashboard/summaryHistory/<pushId>` | aggregate summary for viewers `{ by, atMs, dashboardVersion, rulesVersion, schema: 1, json }` (D5) |
+| `src/data/labels.ts` | `dashboard/labelDefs/<labelId>` + write-once `dashboard/labelDefHistory/<labelId>/<entryId>`; `dashboard/sessionLabels/<runId>/<labelId>` + write-once `dashboard/sessionLabelHistory/<runId>/<entryId>` | custom label `{ name, color, description?, archived, by, atMs }` and its assignment to a session `{ on, by, atMs, note? }` ([Custom labels](#custom-labels)) |
 
 The rules can't stop a buggy client from writing `virle/` (anyone may create rows there, which is how the headsets
 upload), so `src/data/readOnly.test.ts` scans `src/` and fails on:
 
 - any `firebase/database` write API (`set`, `update`, `push`, `remove`, `runTransaction`, `setWithPriority`,
-  `setPriority`, `onDisconnect`, `serverTimestamp`, `increment`) outside those six files; each may import only
+  `setPriority`, `onDisconnect`, `serverTimestamp`, `increment`) outside those seven files; each may import only
   `update`, `serverTimestamp` and `push`, call `push(ref)` only without a value, and call `update()` only on the root,
   only in the listed shapes (flags, status, notes, frozen, summary: one each; surveys: upload = dataset + pointer +
-  history, save = dataset alone, switch = pointer + history), with the paths from its own paths function
-  (`flagPaths()`, `statusPaths()`, `notePaths()`, `frozenPaths()`, `uploadPaths()` / `datasetPaths()` / `activePaths()`,
-  `summaryPaths()`); allowed prefixes: `dashboardFlags/`, `dashboardFlagHistory/`, `dashboardStatus/`,
-  `dashboardStatusHistory/`, `dashboard/notes/`, `dashboard/frozen/`, `dashboard/surveys/`, `dashboard/surveyActive/`,
-  `dashboard/surveyActiveHistory/`, `dashboard/summary/`, `dashboard/summaryHistory/`, each file only its own;
+  history, save = dataset alone, switch = pointer + history; labels: def + history, assignment + history), with the
+  paths from its own paths function (`flagPaths()`, `statusPaths()`, `notePaths()`, `frozenPaths()`, `uploadPaths()` /
+  `datasetPaths()` / `activePaths()`, `summaryPaths()`, `labelDefPaths()` / `assignPaths()`); allowed prefixes:
+  `dashboardFlags/`, `dashboardFlagHistory/`, `dashboardStatus/`, `dashboardStatusHistory/`, `dashboard/notes/`,
+  `dashboard/frozen/`, `dashboard/surveys/`, `dashboard/surveyActive/`, `dashboard/surveyActiveHistory/`,
+  `dashboard/summary/`, `dashboard/summaryHistory/`, `dashboard/labelDefs/`, `dashboard/labelDefHistory/`,
+  `dashboard/sessionLabels/`, `dashboard/sessionLabelHistory/`, each file only its own;
 - a namespace or dynamic import of `firebase/database`, any other Firebase module (Firestore, Storage, compat, …),
   raw HTTP (`fetch`, XHR, `sendBeacon`, PUT/POST/PATCH/DELETE) or a database URL outside `src/firebaseConfig.ts`.
 
-`src/data/flags.test.ts`, `statusOverrides.test.ts`, `notes.test.ts`, `frozen.test.ts`, `surveys.test.ts` and `summary.test.ts` check the
+`src/data/flags.test.ts`, `statusOverrides.test.ts`, `notes.test.ts`, `frozen.test.ts`, `surveys.test.ts`, `summary.test.ts` and `labels.test.ts` check the
 same writes at runtime with a mocked SDK. The record shapes, limits and parsers of `dashboard/` are in
 `src/data/dashboardRecords.ts` (no Firebase import). Notes have their box on the session page ([Session
 page](#session-page)), freezing has its UI on the Overview ([Downloads](#downloads)) and surveys have the Surveys
@@ -136,8 +140,10 @@ everything is in memory in the tab. To try it: `npm run dev:fixture`, open Surve
 ## Database rules
 
 `database.rules.json` is the full rules file to paste in the Firebase console (Realtime Database → Rules). **It is
-live: published on 2026-12-12** (`rules/published-2026-12-12.rules.json`; `rules/rules-file.test.ts` fails if the two
-differ, so a rules change starts from what is published). It is the
+the rules published on 2026-12-12 (`rules/published-2026-12-12.rules.json`) plus one block: the four custom-label
+nodes under `dashboard/`**, not published yet ([Custom labels](#custom-labels)). `rules/rules-file.test.ts` fails
+unless cutting that 55-line block out gives the published file byte for byte, every published node is deep-equal, and
+the label rules are exactly the reviewed strings. The 2026-12-12 rules themselves are the
 rules published on 2026-12-10 (`rules/published-2026-12-10.rules.json`: the 2026-12-04 rules plus `dashboardFlags`
 and `dashboardFlagHistory`) plus four nodes, `dashboardStatus`, `dashboardStatusHistory`, `dashboard` and
 `dashboardViewers`, and one optional `reason` line in each of the two flag nodes. `rules/rules-file.test.ts` fails
@@ -163,6 +169,16 @@ rules, the status nodes, the rest of `dashboard`, `modules` and `virle` are unch
   column. `surveyActive/<instrument>` = `{ datasetId, by, atMs, note? ≤ 200 }` must point at a dataset (existing or
   written in the same update) whose instrument is that key; it can be replaced, never deleted; its history is
   write-once. The 2,000-row limit is checked by the client (rules can't count children).
+- Custom labels (not published yet): `dashboard/labelDefs/<labelId>` (`labelId` a 20-character push id) =
+  `{ name 1–40 with no leading or trailing space, color ∈ slate / blue / teal / green / amber / orange / red / purple,
+  description? ≤ 200, archived boolean, by, atMs }`; `dashboard/sessionLabels/<runId>/<labelId>` = `{ on boolean, by,
+  atMs, note? ≤ 200 }`, only for a run in `virle/runs` **and** a label in `labelDefs` (checked against the stored data,
+  so a label and its first assignment are two writes). `labelDefHistory/<labelId>/<pushId>` (same shape as the def,
+  label must exist) and `sessionLabelHistory/<runId>/<pushId>` (`{ labelId, on, by, atMs, note? }`, run and label must
+  exist) are write-once. All four: written only on a record, by a reader, with non-null data (no deletes: a label is
+  archived, an assignment set `on: false`), `by` = the signer's email, `atMs` = server time, no other keys; read through
+  `dashboard/.read` (readers only, never viewers). The 50-label and 15-per-session limits and unique names (ignoring
+  case) are checked by the client.
 - Viewers (D5): `dashboardViewers/<key>` is console-only (`.write: false`); a signed-in, verified user may read
   exactly their own entry (`dashboardViewers/<their key>`), nothing else of the list, so the app can tell whether they
   are a viewer. `dashboard/summary` and `dashboard/summaryHistory` add a `.read` for readers **or** viewers
@@ -176,7 +192,9 @@ project `demo-virle`, so it never reaches the real database: the 12-case flag ma
 S1–S11, and the `dashboard/` matrices R0–R2 (flag reason; R0: the published shape without a reason still works), D1–D2 (read access, closed elsewhere), N1–N3 (notes), F1–F3
 (frozen), V1–V5 (surveys), U1 (headsets, flags and status unaffected) and the viewer matrix W1–W9 (a viewer reads the
 summary, its history and their own entry and nothing else, writes nothing; readers publish; history write-once;
-invalid records; users on neither list denied; removing the entry revokes; headsets unaffected), with headset writes replayed as
+invalid records; users on neither list denied; removing the entry revokes; headsets unaffected) and the custom-label
+matrix L1–L12 (reads, defs, assignments, missing run, unknown label, deletes, invalid defs, invalid assignments,
+history write-once, non-readers, headsets, other dashboard records unaffected), with headset writes replayed as
 unauthenticated REST PATCH / PUT. Nothing here publishes rules: that is done by hand in the console. `firebase.json`
 has no `database` target, so `firebase deploy` can't publish them either.
 
@@ -184,13 +202,15 @@ has no `database` target, so `firebase deploy` can't publish them either.
 
 1. `npm test` and `npm run test:rules` pass on the commit to publish.
 2. In the console (Realtime Database → Rules), check the live text equals the newest `rules/published-*.rules.json`
-   (now `published-2026-12-12`).
+   (now `published-2026-12-12`; the custom-label block is the only difference, `git diff --no-index
+   rules/published-2026-12-12.rules.json database.rules.json` = +55, −0).
    If it doesn't, stop: someone changed the rules since.
 3. Paste the whole `database.rules.json`, **Publish**.
 4. Rules Playground spot checks (authenticated, provider Google, with `email` and `email_verified: true` in the
    token): read `dashboard` as a reader → allowed, as a non-reader → denied; write `null` to
    `dashboardFlags/<a flagged runId>` and to `dashboard/surveyActive/SUS` → denied. As a viewer (an email under
-   `dashboardViewers/`): read `dashboard/summary/latest` → allowed; read `virle`, `dashboard/notes` → denied.
+   `dashboardViewers/`): read `dashboard/summary/latest` → allowed; read `virle`, `dashboard/notes`,
+   `dashboard/labelDefs` → denied. As a reader: write `null` to `dashboard/labelDefs/<an existing id>` → denied.
 5. Play one scene in the editor and one on a headset, and confirm both rows arrive (headset writes unchanged).
 6. Copy the published text to `rules/published-<date>.rules.json`, point `rules/rules-file.test.ts` at it as the new
    baseline (it replaces `published-2026-12-10`, `base-2026-12-11` and `base-2026-12-11-wp4`), and commit. Roll back, if needed, from the console's rules history.
@@ -274,6 +294,7 @@ the dev server (`import.meta.env.DEV`), never by `vite build`. Don't commit, cop
 | `src/export/` | Chart and table downloads: `snapshot.ts` (chart DOM → standalone SVG → 2× PNG, in the browser), `tableCsv.ts`, the Export all registry. File names and captions are pure helpers in `src/model/exportMeta.ts`. |
 | `src/flags/` | Study / dev-trial flags: `FlagsProvider` (live flags, writes through `src/data/flags.ts`), `FlagControl` (badge + Change label dialog, with the optional exclusion reason), `FlagHistory`. |
 | `src/status/` | Status overrides: `StatusProvider` (live overrides, writes through `src/data/statusOverrides.ts`), `StatusControl` (status badge + Set status / Mark complete dialog, required reason), `StatusHistory`. |
+| `src/labels/`, `src/model/labels.ts`, `src/data/labels.ts`, `src/pages/SettingsPage.tsx` | Custom labels: `LabelsProvider` (live labels, writes through `src/data/labels.ts`), the header chips + picker (`SessionLabels.tsx`), `LabelHistory`, the table cell, the def form; the pure model (parsers, limits, chips, the any-of / none-of filter and its URL form); the Settings page. See [Custom labels](#custom-labels). |
 | `src/notes/` | Researcher notes (D2): `NotesProvider` (live notes, writes through `src/data/notes.ts`), `NotesBox` (the session page's list + add box), `notesState.ts`. |
 | `src/model/endReason.ts`, `src/model/sceneTimeline.ts` | B7 end reason (`endReason(session, nowMs)`) and the B2 scene timeline rows with America/New_York ("ET") and UTC times. |
 | `src/model/flow.ts`, `src/charts/flow.tsx` | Participant flow chart V26 (C3): `flowCounts()` and its plain-SVG CONSORT drawing. See [Participant flow chart](#participant-flow-chart-v26). |
@@ -289,7 +310,7 @@ the dev server (`import.meta.env.DEV`), never by `vite build`. Don't commit, cop
 | `src/model/surveyUpload.ts`, `surveyScores.ts`, `correlation.ts`, `src/surveys/`, `src/pages/SurveysPage.tsx` | Surveys UI (D4): upload choices, scores per participant, unmatched lists, `survey_scores.csv`, the correlation table; `useSurveys()` provider with its IndexedDB cache. |
 | `src/auth/` | Google sign-in (`AuthProvider`, `useAuth()`), and the sign-in / not-on-list screens (`AccessGate`, which also picks reader / viewer / not on the list). |
 | `src/model/summary.ts`, `src/data/summary.ts`, `src/data/viewerRole.ts`, `src/viewer/`, `src/components/PublishSummary.tsx` | Viewer accounts (D5): the aggregate summary with small-n suppression, its writer, the own-entry read, the role table (`role.ts`), the viewer app and page, and the Publish button. See [Viewer accounts](#viewer-accounts-d5). |
-| `src/pages/`, `src/components/` | UI: one page per route (`/`, `/sessions`, `/sessions/:runId`, `/modules/:moduleId`, `/questions`, `/live`, `/surveys`) under `Layout` (five tabs, a Filters menu, Show dev trials, live indicator, the Surveys icon). Each page's title is the question it answers. The Overview's collapsible **Data checks** strip (`DataChecks.tsx`, `?checks=1`) replaces the old Health page; the **Raw data** menu on Sessions and Modules (`ExportMenu.tsx`, `?export=1`, the seven CSV files, plus `survey_scores.csv` when a survey dataset is in use) replaces the old Export page. `/health` redirects to `/?checks=1` and `/export` to `/sessions?export=1`, both keeping the filters. |
+| `src/pages/`, `src/components/` | UI: one page per route (`/`, `/sessions`, `/sessions/:runId`, `/modules/:moduleId`, `/questions`, `/live`, `/surveys`) under `Layout` (five tabs, a Filters menu, Show dev trials, live indicator, the Surveys icon, the Settings gear → `/settings` while labels can be read). Each page's title is the question it answers. The Overview's collapsible **Data checks** strip (`DataChecks.tsx`, `?checks=1`) replaces the old Health page; the **Raw data** menu on Sessions and Modules (`ExportMenu.tsx`, `?export=1`, the seven CSV files plus `session_labels.csv` while labels can be read, plus `survey_scores.csv` when a survey dataset is in use) replaces the old Export page. `/health` redirects to `/?checks=1` and `/export` to `/sessions?export=1`, both keeping the filters. |
 | `src/styles/motion.css` | Short CSS-only motion: 150 ms page fade (only when the tab or session changes by a click; another module, other filters or `?checks=1` swap only the content below the switcher, 120 ms; the switchers' active outline slides in 150 ms), 120 ms hover/focus, 180 ms disclosures. All off under `prefers-reduced-motion: reduce`. |
 | `src/lib/chartDraw.ts`, `src/components/useDrawIn.ts` | Charts draw themselves (Web Animations API on the SVG Plot renders; transform, opacity and stroke-dashoffset only), once per chart per page visit when ≥ 25 % of it scrolls into view, and again at 0.6 × speed after a change of module or filters; never for live data, resizes, exports or under reduced motion. Pointing at a chart mid-draw finishes it; tips and clicks work throughout. Axes and gridlines fade in over 120 ms, then: bars grow from the baseline in 340 ms, 20 ms apart (≤ 210 ms), stacks as one unit, value labels fade in 100 ms after their bar; lines draw in 500 ms, then end dots pop (150 ms); V4 pre dot → connector (320 ms) → post dot → label; box plots open from the median (300 ms), whiskers extend (200 ms), single visits fade (120 ms); V6 cells fade and scale 0.9 → 1 (140 ms, 25 ms per row + 10 ms per column, all in within 500 ms); V21 visits sweep in left to right within 600 ms. Every chart is done within 800 ms of entering view. Timings: `DRAW` in `src/lib/motionTiming.ts`. |
 | `src/lib/motion.ts`, `src/components/useTableMotion.ts` | Table motion (Web Animations API, transform / opacity / background only): rows fade and rise 4 px in 160 ms (+15 ms per row, first 20 rows) on first render and when a filter or Show dev trials changes the rows; a sort slides rows to their new places in 200 ms (tables of ≤ 100 rows); a clickable row shows its pressed state for 80 ms before it opens; completion bars grow over 300 ms on first show; a cell whose value changes in a live update fades a highlight out over 600 ms (at most once per cell every 2 s); the chart/table toggle fades the new view in over 150 ms; downloads show ✓ for 1.2 s. Sort and open state never rely on the motion: `aria-sort` on the header, native `<details>` (expanded state) on the rows that open. Under reduced motion all of it is instant and the cell highlight stays for 1 s without fading. Timings: `MOTION` in `src/lib/motionTiming.ts`. |
@@ -395,6 +416,34 @@ Automatic / Final status in the page's facts), the Sessions table status cell an
 view, which gains a Status column). The Overview's Data checks lists them ("Overridden statuses: N").
 `sessions.csv` gains `statusOriginal`, `statusOverride`, `statusSetBy`, `statusSetAtUtc` (and, for the
 [session page](#session-page), `endReasonLabel`, `lastHeartbeatUtc`, `notes`). Like Change label, Set status stays hidden while signed out and until the rules are published.
+
+## Custom labels
+
+Shared tags a reader puts on a session ("Pilot cohort", "Tracking lost", …), next to Study / Dev trial. They **never**
+change a status, the study / dev classification or any count: they only find and filter sessions.
+
+- **Session page header**: the session's chips come after the status, Set status and Change label; × on a chip removes
+  it (`on: false`). **Label** (tag icon) opens a picker: type to filter, ↑ / ↓ and Enter to toggle; when no label has
+  that name a **Create "…"** row opens a name / colour / description form, then adds the new label. Archived labels show
+  greyed and dashed, can be removed but not added. A line under the header shows the latest label change (all of them
+  behind a toggle).
+- **Sessions table**: a Labels column (up to three chips, then "+N"; the tooltip lists all; sorts by count).
+- **Filters menu**: Labels, **Any of** (keep sessions with at least one) and **None of** (drop sessions with any);
+  a label is in one list at most. URL: `?labels=<id>,<id>&nolabels=<id>`, kept by every link like the other filters.
+  Archived labels are offered only when a session in view has one. Applied last, after the other filters.
+- **Settings** (gear in the top bar, `/settings`): every label with its chip, colour, description, how many sessions
+  have it, last edit, an **Archived** switch and **Edit**; **New label**. Labels are never deleted.
+- **Exports**: `sessions.csv` gains `labels` (names, `; `-joined); `session_labels.csv` (Raw data menu and Export all)
+  lists every assignment record of the sessions in view (`runId, participant, labelId, labelName, on, by, atUtc`; on
+  first; a label id that starts with `-` gets a leading `'` like any CSV cell, so Excel doesn't read a formula). PNG /
+  SVG captions and the Export all README list an active label filter.
+- Limits (client): 50 labels (archived count), 15 per session, names unique ignoring case and spacing, name ≤ 40,
+  description and note ≤ 200.
+
+Everything stays hidden (no gear, no column, no Labels filter, no chips) while signed out and while the database refuses
+to read `dashboard/labelDefs` (rules not published yet); `?labels=` is then ignored. Viewers never get labels (the
+rules deny them and the viewer summary never applies a label filter). With fixtures, labels are kept in memory in the
+tab; `npm run dev:labels` starts with 10 demo labels on 60 sessions (one archived).
 
 ## Session page
 

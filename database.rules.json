@@ -101,6 +101,61 @@
           }
         }
       },
+      "labelDefs": {
+        "$labelId": {
+          ".write": "auth != null && auth.token.email_verified == true && root.child('dashboardReaders').child(auth.token.email.toLowerCase().replace('.', ',')).val() == true && newData.exists()",
+          ".validate": "$labelId.matches(/^[-A-Za-z0-9_]{20}$/) && newData.hasChildren(['name', 'color', 'archived', 'by', 'atMs']) && newData.child('by').val() == auth.token.email && newData.child('atMs').val() == now",
+          "name": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 40 && !newData.val().beginsWith(' ') && !newData.val().endsWith(' ')" },
+          "color": { ".validate": "newData.isString() && (newData.val() == 'slate' || newData.val() == 'blue' || newData.val() == 'teal' || newData.val() == 'green' || newData.val() == 'amber' || newData.val() == 'orange' || newData.val() == 'red' || newData.val() == 'purple')" },
+          "description": { ".validate": "newData.isString() && newData.val().length <= 200" },
+          "archived": { ".validate": "newData.isBoolean()" },
+          "by": { ".validate": "newData.isString() && newData.val() == auth.token.email" },
+          "atMs": { ".validate": "newData.isNumber() && newData.val() == now" },
+          "$other": { ".validate": false }
+        }
+      },
+      "labelDefHistory": {
+        "$labelId": {
+          "$entryId": {
+            ".write": "auth != null && auth.token.email_verified == true && root.child('dashboardReaders').child(auth.token.email.toLowerCase().replace('.', ',')).val() == true && !data.exists() && newData.exists() && newData.parent().parent().parent().child('labelDefs').child($labelId).exists()",
+            ".validate": "$entryId.matches(/^[-A-Za-z0-9_]{20}$/) && newData.hasChildren(['name', 'color', 'archived', 'by', 'atMs']) && newData.child('by').val() == auth.token.email && newData.child('atMs').val() == now",
+            "name": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 40 && !newData.val().beginsWith(' ') && !newData.val().endsWith(' ')" },
+            "color": { ".validate": "newData.isString() && (newData.val() == 'slate' || newData.val() == 'blue' || newData.val() == 'teal' || newData.val() == 'green' || newData.val() == 'amber' || newData.val() == 'orange' || newData.val() == 'red' || newData.val() == 'purple')" },
+            "description": { ".validate": "newData.isString() && newData.val().length <= 200" },
+            "archived": { ".validate": "newData.isBoolean()" },
+            "by": { ".validate": "newData.isString() && newData.val() == auth.token.email" },
+            "atMs": { ".validate": "newData.isNumber() && newData.val() == now" },
+            "$other": { ".validate": false }
+          }
+        }
+      },
+      "sessionLabels": {
+        "$runId": {
+          "$labelId": {
+            ".write": "auth != null && auth.token.email_verified == true && root.child('dashboardReaders').child(auth.token.email.toLowerCase().replace('.', ',')).val() == true && newData.exists() && root.child('virle').child('runs').child($runId).exists() && root.child('dashboard').child('labelDefs').child($labelId).exists()",
+            ".validate": "newData.hasChildren(['on', 'by', 'atMs']) && newData.child('by').val() == auth.token.email && newData.child('atMs').val() == now",
+            "on": { ".validate": "newData.isBoolean()" },
+            "by": { ".validate": "newData.isString() && newData.val() == auth.token.email" },
+            "atMs": { ".validate": "newData.isNumber() && newData.val() == now" },
+            "note": { ".validate": "newData.isString() && newData.val().length <= 200" },
+            "$other": { ".validate": false }
+          }
+        }
+      },
+      "sessionLabelHistory": {
+        "$runId": {
+          "$entryId": {
+            ".write": "auth != null && auth.token.email_verified == true && root.child('dashboardReaders').child(auth.token.email.toLowerCase().replace('.', ',')).val() == true && !data.exists() && newData.exists() && root.child('virle').child('runs').child($runId).exists()",
+            ".validate": "$entryId.matches(/^[-A-Za-z0-9_]{20}$/) && newData.hasChildren(['labelId', 'on', 'by', 'atMs']) && newData.child('by').val() == auth.token.email && newData.child('atMs').val() == now && newData.child('labelId').isString() && newData.child('labelId').val().matches(/^[-A-Za-z0-9_]{20}$/) && root.child('dashboard').child('labelDefs').child(newData.child('labelId').val()).exists()",
+            "labelId": { ".validate": "newData.isString() && newData.val().matches(/^[-A-Za-z0-9_]{20}$/)" },
+            "on": { ".validate": "newData.isBoolean()" },
+            "by": { ".validate": "newData.isString() && newData.val() == auth.token.email" },
+            "atMs": { ".validate": "newData.isNumber() && newData.val() == now" },
+            "note": { ".validate": "newData.isString() && newData.val().length <= 200" },
+            "$other": { ".validate": false }
+          }
+        }
+      },
       "frozen": {
         "$id": {
           ".write": "auth != null && auth.token.email_verified == true && root.child('dashboardReaders').child(auth.token.email.toLowerCase().replace('.', ',')).val() == true && !data.exists() && newData.exists()",

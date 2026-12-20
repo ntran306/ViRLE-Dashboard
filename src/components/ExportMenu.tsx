@@ -8,6 +8,7 @@ import { buildCsvFiles, csvRows, toCsv, withVersion, type CsvName } from '../mod
 import { participantIdSet, SURVEY_SCORES_COLUMNS, SURVEY_SCORES_CSV, surveyScoreRows } from '../model/surveyScores.ts';
 import { csvBlob, saveBlob } from '../export/download.ts';
 import { useExportMeta } from '../export/useExportMeta.ts';
+import { useLabels } from '../labels/LabelsContext.ts';
 import { useNotes } from '../notes/NotesContext.ts';
 import { useSurveys } from '../surveys/SurveysContext.ts';
 import { useAnalysis } from '../state/AnalysisContext.ts';
@@ -26,20 +27,26 @@ const ABOUT: Record<CsvName, string> = {
   'tasks.csv': 'one row per task record',
   'metrics.csv': 'one row per metric value (non-scalar values as JSON)',
   'session_notes.csv': 'one row per researcher note (also “; ”-joined in sessions.csv)',
+  'session_labels.csv': 'one row per custom label set on a session, on or off (names also “; ”-joined in sessions.csv)',
 };
-const NAMES = Object.keys(ABOUT) as CsvName[];
+const ALL_NAMES = Object.keys(ABOUT) as CsvName[];
+/** Without readable labels (signed out, rules not published) session_labels.csv is left out quietly. */
+const NO_LABELS = ALL_NAMES.filter((n) => n !== 'session_labels.csv');
 
 export function ExportMenu() {
   const a = useAnalysis();
   const [param, setParam] = useParam('export');
   const open = param === '1';
   const { notes } = useNotes();
+  const lab = useLabels();
+  const labels = lab.visible ? lab.data : undefined;
+  const NAMES = labels ? ALL_NAMES : NO_LABELS;
   const { active } = useSurveys();
   const built = useMemo(() => {
     if (!open) return null;
-    const opts = { nowMs: a.dataset.loadedAtMs, notes };
+    const opts = { nowMs: a.dataset.loadedAtMs, notes, labels };
     return { rows: csvRows(a.sessions, a.study, opts), files: buildCsvFiles(a.sessions, a.study, opts, APP_VERSION) };
-  }, [open, a.sessions, a.study, a.dataset.loadedAtMs, notes]);
+  }, [open, a.sessions, a.study, a.dataset.loadedAtMs, notes, labels]);
   // survey_scores.csv (D4): the active datasets' scores of the participants passing the filters; only when one is in use.
   const survey = useMemo(() => {
     if (!open || !active.length) return null;

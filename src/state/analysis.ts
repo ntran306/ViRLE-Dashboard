@@ -3,10 +3,14 @@
 // Population first: study data only unless `dev` (show dev trials); then the model's global filters.
 // Status overrides (dashboardStatus/) are applied before anything else, so every count, filter, chart, table and CSV
 // sees the effective overall status; the computed one stays on `session.override`. Module data is never overridden.
+// Custom labels (PLAN §14) are a filter only, applied last (?labels= any of, ?nolabels= none of); they never change a
+// status, the study / dev-trial split or the pool counts. Without label data (signed out, read denied) the label
+// filter is ignored rather than emptying every view.
 import { aggregateAll, applyFilters, defaultConfig, facetOptions, visibleFacets, type AllAggregates, type Dataset, type Facet, type FacetOption, type ModulesConfig, type Session } from '../model/index.ts';
 import { applyStatusOverrides, type StatusOverride } from '../model/statusOverride.ts';
+import { applyLabelFilter, hasLabelFilter, NO_LABEL_FILTER, type LabelData, type LabelFilter } from '../model/labels.ts';
 import { classifySessions, type DevTrialFlag, type StudyDecision } from '../model/studyFilter.ts';
-import { serializeView, type ViewFilters } from './url.ts';
+import { labelFilterOf, serializeView, type ViewFilters } from './url.ts';
 
 export interface Analysis {
   dataset: Dataset;
@@ -29,6 +33,8 @@ export interface Analysis {
   byRunId(runId: string): Session | undefined;
   /** Study or dev trial, and why. */
   study(runId: string): StudyDecision;
+  /** The label filter that was applied (empty when there is none, or no label data to apply it with). */
+  labelFilter: LabelFilter;
 }
 
 /** One subgroup filter control: its values and their session counts in the population (before any filter). */
@@ -38,7 +44,16 @@ interface Split { decisions: Map<string, StudyDecision>; all: Session[]; study: 
 
 type Flags = ReadonlyMap<string, DevTrialFlag>;
 type Overrides = ReadonlyMap<string, StatusOverride>;
-const cache = new WeakMap<Dataset, { flags: Flags | undefined; overrides: Overrides | undefined; split: Split; byFilter: Map<string, Analysis> }>();
+interface Entry {
+  flags: Flags | undefined;
+  overrides: Overrides | undefined;
+  split: Split;
+  /** Views without a label filter (labels don't change them). */
+  byFilter: Map<string, Analysis>;
+  /** Views with a label filter, for one label snapshot. */
+  byLabels?: { labels: LabelData; byFilter: Map<string, Analysis> };
+}
+const cache = new WeakMap<Dataset, Entry>();
 const STUDY: StudyDecision = { included: true, source: 'auto', reasons: [] };
 
 /**
@@ -51,18 +66,29 @@ function split(dataset: Dataset, config: ModulesConfig, flags?: Flags, overrides
   return { decisions, all, study: all.filter((s) => decisions.get(s.runId)?.included) };
 }
 
-/** `flags` and `overrides` must keep their identity until they change (a new map per snapshot), or the cache is rebuilt every call. */
-export function getAnalysis(dataset: Dataset, filters: ViewFilters, config: ModulesConfig = defaultConfig, flags?: Flags, overrides?: Overrides): Analysis {
+/**
+ * `flags`, `overrides` and `labels` must keep their identity until they change (a new map per snapshot), or the cache
+ * is rebuilt every call. `labels`: custom labels (dashboard/labelDefs + sessionLabels); undefined = the label filter in
+ * `filters` is ignored.
+ */
+export function getAnalysis(dataset: Dataset, filters: ViewFilters, config: ModulesConfig = defaultConfig, flags?: Flags, overrides?: Overrides, labels?: LabelData): Analysis {
   let entry = cache.get(dataset);
   if (!entry || entry.flags !== flags || entry.overrides !== overrides) {
     cache.set(dataset, (entry = { flags, overrides, split: split(dataset, config, flags, overrides), byFilter: new Map() }));
   }
-  const { split: sp, byFilter } = entry;
+  const { split: sp } = entry;
+  const wanted = labelFilterOf(filters);
+  const labelFilter = labels && hasLabelFilter(wanted) ? wanted : NO_LABEL_FILTER;
+  let byFilter = entry.byFilter;
+  if (labelFilter !== NO_LABEL_FILTER && labels) {
+    if (entry.byLabels?.labels !== labels) entry.byLabels = { labels, byFilter: new Map() };
+    byFilter = entry.byLabels.byFilter;
+  }
   const key = serializeView(filters);
   const hit = byFilter.get(key);
   if (hit) return hit;
   const pool = filters.dev ? sp.all : sp.study;
-  const sessions = applyFilters(pool, filters);
+  const sessions = labels ? applyLabelFilter(applyFilters(pool, filters), labelFilter, labels) : applyFilters(pool, filters);
   let all: AllAggregates | undefined;
   let index: Map<string, Session> | undefined;
   let facets: FacetChoice[] | undefined;
@@ -75,6 +101,7 @@ export function getAnalysis(dataset: Dataset, filters: ViewFilters, config: Modu
     all: () => (all ??= aggregateAll(sessions, config)),
     byRunId: (runId) => (index ??= new Map(sp.all.map((s) => [s.runId, s]))).get(runId),
     study: (runId) => sp.decisions.get(runId) ?? STUDY,
+    labelFilter,
   };
   if (byFilter.size > 20) byFilter.clear();
   byFilter.set(key, a);

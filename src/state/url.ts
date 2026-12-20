@@ -3,30 +3,45 @@
 import { useCallback, useMemo } from 'react';
 import { useLocation, useNavigate, useSearchParams, type To } from 'react-router';
 import { FACET_LABELS, FACETS, facetValueLabel, parseFilters, serializeFilters, type Filters } from '../model/index.ts';
+import { LABEL_FILTER_KEYS, labelFilterParams, parseLabelFilter, type LabelFilter } from '../model/labels.ts';
 
 /**
  * The global filters as the app uses them: the model's Filters plus `dev` (show dev trials, `?dev=1`).
  * Study data is the default population, so `env` defaults to 'all' here (`?env=device` narrows to headsets).
  */
-export interface ViewFilters extends Filters { dev: boolean }
+export interface ViewFilters extends Filters {
+  dev: boolean;
+  /** Custom labels (PLAN §14): keep sessions with any of these label ids on (`?labels=<id,id>`). */
+  labels?: string[];
+  /** Drop sessions with any of these label ids on (`?nolabels=<id>`). */
+  nolabels?: string[];
+}
 export const DEFAULT_VIEW: ViewFilters = { env: 'all', dev: false };
 
 export function parseView(search: string | URLSearchParams): ViewFilters {
   const p = typeof search === 'string' ? new URLSearchParams(search) : search;
   const f = parseFilters(p);
-  return { ...f, env: p.get('env') === 'device' ? 'device' : 'all', dev: p.get('dev') === '1' };
+  const lf = parseLabelFilter(p);
+  return {
+    ...f, env: p.get('env') === 'device' ? 'device' : 'all', dev: p.get('dev') === '1',
+    ...(lf.anyOf.length ? { labels: lf.anyOf } : {}), ...(lf.noneOf.length ? { nolabels: lf.noneOf } : {}),
+  };
 }
+
+/** The label part of the view filters, as the model's LabelFilter. */
+export const labelFilterOf = (f: Pick<ViewFilters, 'labels' | 'nolabels'>): LabelFilter => ({ anyOf: f.labels ?? [], noneOf: f.nolabels ?? [] });
 
 export function serializeView(f: ViewFilters): string {
   const p = new URLSearchParams(serializeFilters({ ...f, env: 'all' }));
   p.delete('env');
   if (f.env === 'device') p.set('env', 'device');
   if (f.dev) p.set('dev', '1');
+  for (const [k, v] of labelFilterParams(labelFilterOf(f))) p.set(k, v);
   return p.toString();
 }
 
 /** Query keys owned by the global filter bar; every other key is page-local and dropped when leaving a page. */
-export const FILTER_KEYS = ['env', 'dev', 'from', 'to', 'status', 'q', ...FACETS] as const;
+export const FILTER_KEYS = ['env', 'dev', 'from', 'to', 'status', 'q', ...FACETS, ...LABEL_FILTER_KEYS] as const;
 
 /** Only the global-filter part of a query string. */
 export function filterSearch(search: string | URLSearchParams): URLSearchParams {

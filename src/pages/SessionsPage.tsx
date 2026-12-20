@@ -23,6 +23,9 @@ import { applySubset, describeSubset, isEmptySubset, parseSubset, SUBSET_KEYS } 
 import { useAnalysis } from '../state/AnalysisContext.ts';
 import { describeFilters, useGo, useLinkTo } from '../state/url.ts';
 import { useSurveyColumns } from '../surveys/useSurveyColumns.ts';
+import { LabelCell } from '../labels/LabelCell.tsx';
+import { useLabels } from '../labels/LabelsContext.ts';
+import { sessionLabelChips, type LabelChip } from '../model/labels.ts';
 
 const replays = (s: Session): number => s.sceneVisits.filter((v) => v.sceneAttempt > 1).length;
 const STATE_RANK = { not_started: 0, left: 1, moved_on: 2, in_progress: 3, completed: 4 } as const;
@@ -48,12 +51,22 @@ export function SessionsPage() {
   }, [a.sessions, subset, box, step, pathParam]);
   const dev = useDevTrials();
   const survey = useSurveyColumns();
+  // Custom labels (PLAN §14): one column, only while labels can be read.
+  const lab = useLabels();
+  const chipMap = useMemo(() => new Map<string, LabelChip[]>(lab.visible ? rows.map((s) => [s.runId, sessionLabelChips(s.runId, lab.data)]) : []), [rows, lab.data, lab.visible]);
+  const chipsOf = (s: Session): LabelChip[] => chipMap.get(s.runId) ?? [];
+  const labelColumn: Column<Session>[] = lab.visible ? [{
+    key: 'labels', label: 'Labels', title: 'Custom labels on the session (sorts by how many); hover for the full list',
+    value: (s) => chipsOf(s).length || null, render: (s) => <LabelCell chips={chipsOf(s)} />,
+    csv: (s) => chipsOf(s).map((c) => c.name).join('; '),
+  }] : [];
 
   const columns: Column<Session>[] = [
     { key: 'participant', label: 'Participant', value: (s) => s.participantId, render: (s) => <><DevTrialMark reason={dev.reason(s.runId)} /><Link to={to(`/sessions/${s.runId}`)} className={ui.textLink}>{s.participantId}</Link></> },
     { key: 'start', label: 'Start (local)', value: (s) => s.startedMs, render: (s) => <span className="tabular" style={{ whiteSpace: 'nowrap' }}>{fmtDateTime(s.startedMs)}</span> },
     { key: 'duration', label: 'Duration', value: (s) => s.durationSec, render: (s) => fmtSecAsMin(s.durationSec), num: true },
     { key: 'status', label: 'Status', value: (s) => s.status, render: (s) => <StatusBadge status={s.status} endReason={s.endReason} override={s.override} recorded={s.recordedStatus} /> },
+    ...labelColumn,
     ...STUDY_MODULES.map((m): Column<Session> => ({
       key: m, label: m, value: (s) => STATE_RANK[s.modules[m]?.state ?? 'not_started'],
       render: (s) => <ModuleChip module={m} state={s.modules[m]?.state ?? 'not_started'} iconOnly />,

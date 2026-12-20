@@ -1,6 +1,8 @@
-// database.rules.json = the rules the user published on 2026-12-12 (rules/published-2026-12-12.rules.json): the first
-// test below keeps the two byte-identical, so any later rules change starts from what is live. The rest documents how
-// that file was built from the earlier published rules:
+// database.rules.json = the rules the user published on 2026-12-12 (rules/published-2026-12-12.rules.json, what is
+// live) plus ONE block: the custom labels (PLAN.md §14), four new children of dashboard/ inserted between notes and
+// frozen (labelDefs, labelDefHistory, sessionLabels, sessionLabelHistory). The first describe below checks that: cut
+// the block out and the file is byte-identical to the 12-12 baseline, and every other node is deep-equal to it.
+// The second describe documents how the 12-12 baseline (LIVE below) was built from the earlier published rules:
 // database.rules.json = the rules the user published on 2026-12-10 (rules/published-2026-12-10.rules.json: the
 // 2026-12-04 baseline plus the flag nodes, PLAN.md §12) plus
 //   - two new nodes, dashboardStatus and dashboardStatusHistory (the status override, overall status only);
@@ -19,6 +21,8 @@ import { describe, expect, it } from 'vitest';
 const read = (name: string) => readFileSync(resolve(import.meta.dirname, name), 'utf8').replace(/\r\n/g, '\n');
 const CURRENT = read('../database.rules.json');
 const PUBLISHED_1212 = read('published-2026-12-12.rules.json');
+/** What is live: the old checks below describe this file (database.rules.json before the labels block). */
+const LIVE = PUBLISHED_1212;
 const PUBLISHED = read('published-2026-12-10.rules.json');
 const PUBLISHED_1204 = read('published-2026-12-04.rules.json');
 const BASE = read('base-2026-12-11.rules.json');
@@ -45,17 +49,13 @@ function rulesOf(node: unknown, kind: '.write' | '.read', path = ''): [string, s
     k === kind ? [[path, String(v)] as [string, string]] : rulesOf(v, kind, `${path}/${k}`));
 }
 
-describe('database.rules.json', () => {
-  const cur = JSON.parse(CURRENT) as Rules;
+describe('the 2026-12-12 baseline (how it was built)', () => {
+  const cur = JSON.parse(LIVE) as Rules;
   const pub = JSON.parse(PUBLISHED) as Rules;
   const pub1204 = JSON.parse(PUBLISHED_1204) as Rules;
   const isReader = (pub.rules.virle as Record<string, string>)['.read'];
   const isViewer = "auth != null && auth.token.email_verified == true && root.child('dashboardViewers').child(auth.token.email.toLowerCase().replace('.', ',')).val() == true";
   const READER_OR_VIEWER = `(${isReader}) || (${isViewer})`;
-
-  it('is byte-identical to the rules published on 2026-12-12 (what is live)', () => {
-    expect(CURRENT).toBe(PUBLISHED_1212);
-  });
 
   it('has the published top-level keys plus only the four new nodes, in place', () => {
     expect(Object.keys(cur)).toEqual(['rules']);
@@ -84,7 +84,7 @@ describe('database.rules.json', () => {
   });
 
   it('is byte-identical to the status base (base-2026-12-11) once dashboard/, dashboardViewers/ and the two `reason` lines are cut out', () => {
-    const lines = CURRENT.split('\n');
+    const lines = LIVE.split('\n');
     const start = lines.indexOf('    "dashboard": {');
     const end = lines.indexOf('    "modules": {');
     expect(start).toBeGreaterThan(0);
@@ -96,7 +96,7 @@ describe('database.rules.json', () => {
   });
 
   it('is byte-identical to main\'s rules (base-2026-12-11-wp4) once the D5 viewer additions are cut out', () => {
-    const lines = CURRENT.split('\n');
+    const lines = LIVE.split('\n');
     // dashboard/summary + dashboard/summaryHistory: right after dashboard/.read, before notes.
     const s0 = lines.indexOf('      "summary": {');
     const s1 = lines.indexOf('      "notes": {');
@@ -136,7 +136,7 @@ describe('database.rules.json', () => {
   });
 
   it('is byte-identical to the 2026-12-10 file once the new nodes and the two `reason` lines are cut out', () => {
-    const lines = CURRENT.split('\n');
+    const lines = LIVE.split('\n');
     const start = lines.indexOf('    "dashboardStatus": {');
     const end = lines.indexOf('    "modules": {');
     expect(start).toBeGreaterThan(0);
@@ -303,5 +303,120 @@ describe('database.rules.json', () => {
       expect(Object.keys(dash.summary as Node)).toEqual(['.read', 'latest']);
       expect(Object.keys(dash.summaryHistory as Node)).toEqual(['.read', '$entryId']);
     });
+  });
+});
+
+// ---- Custom labels (PLAN.md §14): database.rules.json = LIVE + one inserted block -----------------------------------
+
+const LABEL_NODES = ['labelDefs', 'labelDefHistory', 'sessionLabels', 'sessionLabelHistory'];
+const LABEL_COLORS = ['slate', 'blue', 'teal', 'green', 'amber', 'orange', 'red', 'purple'];
+const PUSH = '/^[-A-Za-z0-9_]{20}$/';
+
+describe('database.rules.json = the 2026-12-12 rules + the custom labels block', () => {
+  const cur = JSON.parse(CURRENT) as Rules;
+  const live = JSON.parse(LIVE) as Rules;
+  const isReader = (live.rules.virle as Record<string, string>)['.read'];
+  const lines = CURRENT.split('\n');
+  const start = lines.indexOf('      "labelDefs": {');
+  const end = lines.indexOf('      "frozen": {');
+  const dash = cur.rules.dashboard as Record<string, Node>;
+  const defs = (dash.labelDefs as Record<string, Node>).$labelId;
+  const defHist = (dash.labelDefHistory as Record<string, Record<string, Node>>).$labelId.$entryId;
+  const assign = (dash.sessionLabels as Record<string, Record<string, Node>>).$runId.$labelId;
+  const assignHist = (dash.sessionLabelHistory as Record<string, Record<string, Node>>).$runId.$entryId;
+  const runExists = "root.child('virle').child('runs').child($runId).exists()";
+  const author = "newData.child('by').val() == auth.token.email && newData.child('atMs').val() == now";
+  const flag = (live.rules.dashboardFlags as Record<string, Node>).$runId;
+
+  it('cutting out the block (right after dashboard/notes, before frozen) gives the 2026-12-12 file byte for byte', () => {
+    expect(start).toBeGreaterThan(0);
+    expect(end).toBeGreaterThan(start);
+    expect(lines[start - 1]).toBe('      },');
+    expect(Object.keys(JSON.parse(`{${lines.slice(start, end).join('\n').replace(/,\s*$/, '')}}`))).toEqual(LABEL_NODES);
+    expect([...lines.slice(0, start), ...lines.slice(end)].join('\n')).toBe(LIVE);
+  });
+
+  it('a pure addition of 55 lines: nothing of the live file is edited', () => {
+    expect(lines.length - LIVE.split('\n').length).toBe(55);
+    expect(end - start).toBe(55);
+  });
+
+  it('every top-level node is deep-equal to the live one; dashboard/ only gains the four label children', () => {
+    expect(Object.keys(cur.rules)).toEqual(Object.keys(live.rules));
+    for (const k of Object.keys(live.rules)) {
+      if (k !== 'dashboard') expect(JSON.stringify(cur.rules[k])).toBe(JSON.stringify(live.rules[k]));
+    }
+    const liveDash = live.rules.dashboard as Node;
+    const rest = Object.fromEntries(Object.entries(dash).filter(([k]) => !LABEL_NODES.includes(k)));
+    expect(JSON.stringify(rest)).toBe(JSON.stringify(liveDash));
+    expect(Object.keys(dash)).toEqual(['.read', 'summary', 'summaryHistory', 'notes', ...LABEL_NODES, 'frozen', 'surveys', 'surveyActive', 'surveyActiveHistory']);
+  });
+
+  it('labels are read through dashboard/.read only (readers); no .read of their own, nothing a viewer can reach', () => {
+    for (const k of LABEL_NODES) {
+      expect(rulesOf(dash[k], '.read')).toEqual([]);
+      expect(JSON.stringify(dash[k])).not.toContain('dashboardViewers');
+    }
+    expect(dash['.read']).toBe(isReader);
+  });
+
+  it('writes only on the record level, always a reader, never a delete; history is write-once', () => {
+    const writes = LABEL_NODES.flatMap((k) => rulesOf(dash[k], '.write').map(([p, w]) => [`/${k}${p}`, w] as const));
+    expect(writes.map(([p]) => p)).toEqual(['/labelDefs/$labelId', '/labelDefHistory/$labelId/$entryId', '/sessionLabels/$runId/$labelId', '/sessionLabelHistory/$runId/$entryId']);
+    for (const [p, w] of writes) {
+      expect(w.startsWith(`${isReader} && `)).toBe(true);
+      expect(w).toContain('newData.exists()');
+      expect(w.includes('!data.exists()')).toBe(p.includes('History'));
+    }
+  });
+
+  it('a def: push-id key, the required fields, 1–40 character name without outer spaces, the 8-colour enum, description ≤ 200', () => {
+    expect(defs['.write']).toBe(`${isReader} && newData.exists()`);
+    expect(defs['.validate']).toBe(`$labelId.matches(${PUSH}) && newData.hasChildren(['name', 'color', 'archived', 'by', 'atMs']) && ${author}`);
+    expect(Object.keys(defs)).toEqual(['.write', '.validate', 'name', 'color', 'description', 'archived', 'by', 'atMs', '$other']);
+    expect(JSON.stringify(defs.name)).toContain('newData.val().length >= 1 && newData.val().length <= 40');
+    expect(defs.color).toEqual({ '.validate': `newData.isString() && (${LABEL_COLORS.map((c) => `newData.val() == '${c}'`).join(' || ')})` });
+    expect(defs.description).toEqual({ '.validate': 'newData.isString() && newData.val().length <= 200' });
+    expect(defs.archived).toEqual({ '.validate': 'newData.isBoolean()' });
+  });
+
+  it('the def history has the def\'s shape, needs the def to exist after the write, and is write-once', () => {
+    const { '.write': w0, '.validate': v0, ...a } = defs;
+    const { '.write': w1, '.validate': v1, ...b } = defHist;
+    expect(b).toEqual(a);
+    expect(String(v1)).toBe(String(v0).replace('$labelId.matches', '$entryId.matches'));
+    expect(w1).toBe(`${String(w0).replace(' && newData.exists()', '')} && !data.exists() && newData.exists() && newData.parent().parent().parent().child('labelDefs').child($labelId).exists()`);
+  });
+
+  it('an assignment needs an existing run AND an existing label def; on / by / atMs / note ≤ 200 only', () => {
+    expect(assign['.write']).toBe(`${isReader} && newData.exists() && ${runExists} && root.child('dashboard').child('labelDefs').child($labelId).exists()`);
+    expect(assign['.validate']).toBe(`newData.hasChildren(['on', 'by', 'atMs']) && ${author}`);
+    expect(Object.keys(assign)).toEqual(['.write', '.validate', 'on', 'by', 'atMs', 'note', '$other']);
+    expect(assign.on).toEqual({ '.validate': 'newData.isBoolean()' });
+  });
+
+  it('the assignment history adds labelId (a push id of an existing def), needs the run, and is write-once', () => {
+    expect(assignHist['.write']).toBe(`${isReader} && !data.exists() && newData.exists() && ${runExists}`);
+    expect(assignHist['.validate']).toBe(`$entryId.matches(${PUSH}) && newData.hasChildren(['labelId', 'on', 'by', 'atMs']) && ${author} && newData.child('labelId').isString() && newData.child('labelId').val().matches(${PUSH}) && root.child('dashboard').child('labelDefs').child(newData.child('labelId').val()).exists()`);
+    const { '.write': _w, '.validate': _v, labelId, ...rest } = assignHist;
+    const { '.write': _w2, '.validate': _v2, ...assignRest } = assign;
+    expect(rest).toEqual(assignRest);
+    expect(labelId).toEqual({ '.validate': `newData.isString() && newData.val().matches(${PUSH})` });
+  });
+
+  it('every label record checks the author and server time like the flag record and refuses unknown keys', () => {
+    for (const r of [defs, defHist, assign, assignHist]) {
+      expect(r.by).toEqual(flag.by);
+      expect(r.atMs).toEqual(flag.atMs);
+      expect(r.$other).toEqual({ '.validate': false });
+    }
+    expect(assign.note).toEqual(flag.note);
+    expect(assignHist.note).toEqual(flag.note);
+  });
+
+  it('no label rule mentions virle/ except the run-exists check, and none writes outside dashboard/', () => {
+    const text = lines.slice(start, end).join('\n');
+    expect(text.match(/virle/g)?.length).toBe(2);
+    expect(text.match(/root\.child\('virle'\)\.child\('runs'\)\.child\(\$runId\)\.exists\(\)/g)?.length).toBe(2);
   });
 });

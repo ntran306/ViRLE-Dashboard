@@ -1,7 +1,8 @@
 // Emulator tests for database.rules.json (PLAN.md §12.6). Run with `npm run test:rules`: it starts the Realtime
 // Database emulator under the demo project `demo-virle` (a demo- project never reaches a real database), loads the
 // rules file and runs the 12-case flag matrix, the status-override matrix (S1–S11), the dashboard/ matrices (R flag
-// reason, N notes, F frozen datasets, V surveys, U unchanged), the D5 viewer matrix (W1–W9) and extra attack cases. Headset writes are replayed as raw
+// reason, N notes, F frozen datasets, V surveys, U unchanged), the D5 viewer matrix (W1–W9), the custom-label matrix
+// (L1–L12, PLAN.md §14) and extra attack cases. Headset writes are replayed as raw
 // REST calls, exactly as ViRLEDataService sends them (unauthenticated PATCH / PUT with an ETag).
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -42,6 +43,14 @@ const SEEDED_FROZEN = { by: READER.email, atMs: T0, dashboardVersion: '0.3.0+abf
 const SUMMARY_JSON = JSON.stringify({ schema: 1, totals: { participants: { value: 16, n: 16, suppressed: false } } });
 const SEEDED_SUMMARY = { by: READER.email, atMs: T0, dashboardVersion: '0.3.0+f6f0c9b 2026-12-11', rulesVersion: '2026-12-11', schema: 1, json: SUMMARY_JSON };
 const SUMMARY_HIST = pid('sum1');
+// Custom labels (PLAN.md §14): one live def with an assignment on RUN, one archived def with none.
+const LABEL_A = pid('labelA');
+const LABEL_OLD = pid('labelOld');
+const SEEDED_DEF = { name: 'Pilot cohort', color: 'blue', description: 'First 10 participants', archived: false, by: READER.email, atMs: T0 };
+const SEEDED_OLD_DEF = { name: 'Old tag', color: 'slate', archived: true, by: READER.email, atMs: T0 };
+const SEEDED_ASSIGN = { on: true, by: READER.email, atMs: T0 };
+const DEF_HIST = pid('ldh1');
+const ASSIGN_HIST = pid('slh1');
 const SURVEY_COLUMNS = { c00: { label: 'SUS total', type: 'number' }, c01: { label: 'Group', type: 'category' } };
 const seededSurvey = (instrument: string, rows: Record<string, unknown>) =>
   ({ name: `${instrument} wave 1`, instrument, by: READER.email, atMs: T0, columns: SURVEY_COLUMNS, rows });
@@ -89,6 +98,10 @@ beforeEach(async () => {
         },
         surveyActive: { SUS: { datasetId: DS, by: READER.email, atMs: T0 } },
         surveyActiveHistory: { SUS: { [pid('hist1')]: { datasetId: DS, by: READER.email, atMs: T0 } } },
+        labelDefs: { [LABEL_A]: SEEDED_DEF, [LABEL_OLD]: SEEDED_OLD_DEF },
+        labelDefHistory: { [LABEL_A]: { [DEF_HIST]: SEEDED_DEF }, [LABEL_OLD]: { [pid('ldh0')]: SEEDED_OLD_DEF } },
+        sessionLabels: { [RUN]: { [LABEL_A]: SEEDED_ASSIGN } },
+        sessionLabelHistory: { [RUN]: { [ASSIGN_HIST]: { labelId: LABEL_A, ...SEEDED_ASSIGN } } },
       },
     });
   });
@@ -1055,5 +1068,322 @@ describe('W9. headsets and the existing dashboard writes are unaffected by the v
     await assertFails(db(as(READER)).ref().update({ ...publishUpdate(summary()), 'dashboardReaders/mallory@example,com': true }));
     expect(await serverValue(`dashboard/summaryHistory/${NEW_SUMMARY_HIST}`)).toBeNull();
     expect(await serverValue(`virle/runs/${RUN_DONE}/status`)).toBe('completed');
+  });
+});
+
+// ---- Custom labels (dashboard/labelDefs, labelDefHistory, sessionLabels, sessionLabelHistory; PLAN.md §14) --------
+// The writer (src/data/labels.ts) makes two kinds of root update: a def + its history entry, and an assignment + its
+// history entry. Nothing is ever deleted: a def is archived, an assignment is switched off.
+
+const NEW_LABEL = pid('labelNew');
+const NEW_HIST = pid('histNew');
+const labelDef = (extra: Record<string, unknown> = {}, email = READER.email) => ({ name: 'Needs review', color: 'amber', archived: false, by: email, atMs: TS, ...extra });
+const labelAssign = (extra: Record<string, unknown> = {}, email = READER.email) => ({ on: true, by: email, atMs: TS, ...extra });
+/** saveLabelDef(): the def + one history entry (the same record). */
+const defUpdate = (id: string, value: Record<string, unknown>, entryId = NEW_HIST) => ({
+  [`dashboard/labelDefs/${id}`]: value, [`dashboard/labelDefHistory/${id}/${entryId}`]: value,
+});
+/** setSessionLabel(): the assignment + one history entry ({ labelId, ...assignment }). */
+const assignUpdate = (runId: string, labelId: string, value: Record<string, unknown>, entryId = NEW_HIST, histExtra: Record<string, unknown> = {}) => ({
+  [`dashboard/sessionLabels/${runId}/${labelId}`]: value, [`dashboard/sessionLabelHistory/${runId}/${entryId}`]: { labelId, ...value, ...histExtra },
+});
+const LABEL_PATHS = [
+  'dashboard/labelDefs', `dashboard/labelDefs/${LABEL_A}`, `dashboard/labelDefs/${LABEL_A}/name`,
+  'dashboard/labelDefHistory', `dashboard/labelDefHistory/${LABEL_A}`, `dashboard/labelDefHistory/${LABEL_A}/${DEF_HIST}`,
+  'dashboard/sessionLabels', `dashboard/sessionLabels/${RUN}`, `dashboard/sessionLabels/${RUN}/${LABEL_A}`,
+  'dashboard/sessionLabelHistory', `dashboard/sessionLabelHistory/${RUN}`, `dashboard/sessionLabelHistory/${RUN}/${ASSIGN_HIST}`,
+];
+async function labelsUnchanged(): Promise<void> {
+  expect(await serverValue(`dashboard/labelDefs/${LABEL_A}`)).toEqual(SEEDED_DEF);
+  expect(await serverValue(`dashboard/labelDefs/${LABEL_OLD}`)).toEqual(SEEDED_OLD_DEF);
+  expect(await serverValue(`dashboard/labelDefHistory/${LABEL_A}/${DEF_HIST}`)).toEqual(SEEDED_DEF);
+  expect(await serverValue(`dashboard/sessionLabels/${RUN}/${LABEL_A}`)).toEqual(SEEDED_ASSIGN);
+  expect(await serverValue(`dashboard/sessionLabelHistory/${RUN}/${ASSIGN_HIST}`)).toEqual({ labelId: LABEL_A, ...SEEDED_ASSIGN });
+}
+
+describe('L1. readers read every label node; non-readers, unverified, unauthenticated and viewers cannot', () => {
+  it.each(LABEL_PATHS)('%s', async (path) => {
+    await assertSucceeds(db(as(READER)).ref(path).once('value'));
+    await assertSucceeds(db(as(READER2)).ref(path).once('value'));
+    await assertFails(db(as(STRANGER)).ref(path).once('value'));
+    await assertFails(db(anon()).ref(path).once('value'));
+    await assertFails(db(as(READER, false)).ref(path).once('value'));
+    await assertFails(db(as(VIEWER)).ref(path).once('value'));
+  });
+  it('the viewer still reads the summary, and only the summary', async () => {
+    await assertSucceeds(db(as(VIEWER)).ref('dashboard/summary/latest').once('value'));
+    await assertFails(db(as(VIEWER)).ref('dashboard').once('value'));
+  });
+});
+
+describe('L2. a reader creates, renames, recolours and archives a def (def + history in one update)', () => {
+  it('create, with and without a description', async () => {
+    await assertSucceeds(db(as(READER2)).ref().update(defUpdate(NEW_LABEL, labelDef({}, READER2.email))));
+    expect(await serverValue(`dashboard/labelDefs/${NEW_LABEL}`)).toMatchObject({ name: 'Needs review', color: 'amber', archived: false, by: READER2.email });
+    expect(Object.keys((await serverValue(`dashboard/labelDefHistory/${NEW_LABEL}`)) as object)).toEqual([NEW_HIST]);
+    await assertSucceeds(db(as(READER)).ref().update(defUpdate(pid('labelNew2'), labelDef({ description: 'd'.repeat(200), name: 'n'.repeat(40) }))));
+  });
+  it.each(['slate', 'blue', 'teal', 'green', 'amber', 'orange', 'red', 'purple'])('colour %s', async (color) => {
+    await assertSucceeds(db(as(READER)).ref().update(defUpdate(NEW_LABEL, labelDef({ color }))));
+  });
+  it.each<[string, Record<string, unknown>]>([
+    ['rename', { name: 'Pilot cohort (2025)' }],
+    ['recolour', { color: 'purple' }],
+    ['change the description', { description: 'First 12 participants' }],
+    ['drop the description (the whole record is replaced)', { description: null }],
+    ['archive', { archived: true }],
+  ])('%s keeps the id, adds a history entry and keeps the old one', async (_, patch) => {
+    const value = Object.fromEntries(Object.entries({ ...SEEDED_DEF, by: READER2.email, atMs: TS, ...patch }).filter(([, v]) => v !== null));
+    await assertSucceeds(db(as(READER2)).ref().update(defUpdate(LABEL_A, value)));
+    const v = (await serverValue(`dashboard/labelDefs/${LABEL_A}`)) as Record<string, unknown>;
+    expect(v).toMatchObject(Object.fromEntries(Object.entries(patch).filter(([, x]) => x !== null)));
+    if (patch.description === null) expect(v.description).toBeUndefined();
+    expect(await serverValue(`dashboard/labelDefHistory/${LABEL_A}/${DEF_HIST}`)).toEqual(SEEDED_DEF);
+    expect(Object.keys((await serverValue(`dashboard/labelDefHistory/${LABEL_A}`)) as object)).toHaveLength(2);
+    // Sessions keep the assignment whatever happens to the def.
+    expect(await serverValue(`dashboard/sessionLabels/${RUN}/${LABEL_A}`)).toEqual(SEEDED_ASSIGN);
+  });
+  it('unarchive an archived def', async () => {
+    await assertSucceeds(db(as(READER)).ref().update(defUpdate(LABEL_OLD, { ...SEEDED_OLD_DEF, atMs: TS, archived: false })));
+    expect(await serverValue(`dashboard/labelDefs/${LABEL_OLD}/archived`)).toBe(false);
+  });
+});
+
+describe('L3. a reader assigns and unassigns a label (assignment + history in one update)', () => {
+  it('assign a label to a run, with and without a note', async () => {
+    await assertSucceeds(db(as(READER2)).ref().update(assignUpdate(RUN_DONE, LABEL_A, labelAssign({}, READER2.email))));
+    expect(await serverValue(`dashboard/sessionLabels/${RUN_DONE}/${LABEL_A}`)).toMatchObject({ on: true, by: READER2.email });
+    expect(await serverValue(`dashboard/sessionLabelHistory/${RUN_DONE}/${NEW_HIST}`)).toMatchObject({ labelId: LABEL_A, on: true });
+    await assertSucceeds(db(as(READER)).ref().update(assignUpdate(RUN_DONE, LABEL_OLD, labelAssign({ note: 'n'.repeat(200) }), pid('histNew2'))));
+  });
+  it('unassign = on: false (a new record + history entry); the old history entry stays', async () => {
+    await assertSucceeds(db(as(READER2)).ref().update(assignUpdate(RUN, LABEL_A, labelAssign({ on: false, note: 'wrong session' }, READER2.email))));
+    expect(await serverValue(`dashboard/sessionLabels/${RUN}/${LABEL_A}`)).toMatchObject({ on: false, by: READER2.email, note: 'wrong session' });
+    expect(await serverValue(`dashboard/sessionLabelHistory/${RUN}/${ASSIGN_HIST}`)).toEqual({ labelId: LABEL_A, ...SEEDED_ASSIGN });
+    expect(Object.keys((await serverValue(`dashboard/sessionLabelHistory/${RUN}`)) as object)).toHaveLength(2);
+  });
+  it('re-assign after an unassign', async () => {
+    await assertSucceeds(db(as(READER)).ref().update(assignUpdate(RUN, LABEL_A, labelAssign({ on: false }))));
+    await assertSucceeds(db(as(READER)).ref().update(assignUpdate(RUN, LABEL_A, labelAssign({ on: true }), pid('histNew3'))));
+    expect(await serverValue(`dashboard/sessionLabels/${RUN}/${LABEL_A}/on`)).toBe(true);
+  });
+  it('a def created first and assigned in a second update (what the picker\'s "Create" does)', async () => {
+    await assertSucceeds(db(as(READER)).ref().update(defUpdate(NEW_LABEL, labelDef())));
+    await assertSucceeds(db(as(READER)).ref().update(assignUpdate(RUN, NEW_LABEL, labelAssign(), pid('histNew4'))));
+    expect(Object.keys((await serverValue(`dashboard/sessionLabels/${RUN}`)) as object).sort()).toEqual([LABEL_A, NEW_LABEL].sort());
+  });
+});
+
+describe('L4. an assignment to a run that is not in virle/runs is denied', () => {
+  it.each<[string, string]>([['missing run', NO_RUN], ['a scene-row key', `${RUN_DONE}_01`]])('%s', async (_, runId) => {
+    await assertFails(db(as(READER)).ref().update(assignUpdate(runId, LABEL_A, labelAssign())));
+    await assertFails(db(as(READER)).ref(`dashboard/sessionLabels/${runId}/${LABEL_A}`).set(labelAssign()));
+    await assertFails(db(as(READER)).ref(`dashboard/sessionLabelHistory/${runId}/${NEW_HIST}`).set({ labelId: LABEL_A, ...labelAssign() }));
+    expect(await serverValue(`dashboard/sessionLabels/${runId}`)).toBeNull();
+    expect(await serverValue(`dashboard/sessionLabelHistory/${runId}`)).toBeNull();
+  });
+});
+
+describe('L5. an assignment of a labelId that is not in dashboard/labelDefs is denied', () => {
+  it('an unknown push id: assignment + history, the assignment alone, the history alone', async () => {
+    const unknown = pid('labelNope');
+    await assertFails(db(as(READER)).ref().update(assignUpdate(RUN, unknown, labelAssign())));
+    await assertFails(db(as(READER)).ref(`dashboard/sessionLabels/${RUN}/${unknown}`).set(labelAssign()));
+    await assertFails(db(as(READER)).ref(`dashboard/sessionLabelHistory/${RUN}/${NEW_HIST}`).set({ labelId: unknown, ...labelAssign() }));
+    expect(await serverValue(`dashboard/sessionLabels/${RUN}/${unknown}`)).toBeNull();
+  });
+  it('a known assignment whose history names another, unknown labelId', async () => {
+    await assertFails(db(as(READER)).ref().update(assignUpdate(RUN_DONE, LABEL_A, labelAssign(), NEW_HIST, { labelId: pid('labelNope') })));
+    expect(await serverValue(`dashboard/sessionLabels/${RUN_DONE}`)).toBeNull();
+  });
+  it.each([`${LABEL_A}/name`, 'short', `${LABEL_A}x`])('history labelId %s (not a push id of a def) is denied', async (labelId) => {
+    await assertFails(db(as(READER)).ref(`dashboard/sessionLabelHistory/${RUN}/${NEW_HIST}`).set({ ...labelAssign(), labelId }));
+  });
+  it('a def and its first assignment in ONE update is denied (the def must already exist)', async () => {
+    await assertFails(db(as(READER)).ref().update({ ...defUpdate(NEW_LABEL, labelDef()), ...assignUpdate(RUN, NEW_LABEL, labelAssign(), pid('histNew5')) }));
+    expect(await serverValue(`dashboard/labelDefs/${NEW_LABEL}`)).toBeNull();
+  });
+  it('a def history entry for a def that does not exist is denied', async () => {
+    await assertFails(db(as(READER)).ref(`dashboard/labelDefHistory/${NEW_LABEL}/${NEW_HIST}`).set(labelDef()));
+  });
+});
+
+describe('L6. every kind of delete of label data is denied', () => {
+  it.each<[string, (c: RulesTestContext) => Promise<unknown>]>([
+    ['remove() a def', (c) => db(c).ref(`dashboard/labelDefs/${LABEL_A}`).remove()],
+    ['update a def with null', (c) => db(c).ref().update({ [`dashboard/labelDefs/${LABEL_A}`]: null })],
+    ['set a def to null', (c) => db(c).ref(`dashboard/labelDefs/${LABEL_A}`).set(null)],
+    ['remove() a def\'s description alone', (c) => db(c).ref(`dashboard/labelDefs/${LABEL_A}/description`).remove()],
+    ['remove() a def\'s name alone', (c) => db(c).ref(`dashboard/labelDefs/${LABEL_A}/name`).remove()],
+    ['remove() all defs', (c) => db(c).ref('dashboard/labelDefs').remove()],
+    ['set all defs to {}', (c) => db(c).ref('dashboard/labelDefs').set({})],
+    ['remove() a def history entry', (c) => db(c).ref(`dashboard/labelDefHistory/${LABEL_A}/${DEF_HIST}`).remove()],
+    ['remove() a def\'s history', (c) => db(c).ref(`dashboard/labelDefHistory/${LABEL_A}`).remove()],
+    ['remove() all def history', (c) => db(c).ref('dashboard/labelDefHistory').remove()],
+    ['remove() an assignment', (c) => db(c).ref(`dashboard/sessionLabels/${RUN}/${LABEL_A}`).remove()],
+    ['update an assignment with null', (c) => db(c).ref().update({ [`dashboard/sessionLabels/${RUN}/${LABEL_A}`]: null })],
+    ['remove() an assignment\'s on child', (c) => db(c).ref(`dashboard/sessionLabels/${RUN}/${LABEL_A}/on`).remove()],
+    ['remove() a run\'s assignments', (c) => db(c).ref(`dashboard/sessionLabels/${RUN}`).remove()],
+    ['remove() all assignments', (c) => db(c).ref('dashboard/sessionLabels').remove()],
+    ['remove() an assignment history entry', (c) => db(c).ref(`dashboard/sessionLabelHistory/${RUN}/${ASSIGN_HIST}`).remove()],
+    ['remove() a run\'s assignment history', (c) => db(c).ref(`dashboard/sessionLabelHistory/${RUN}`).remove()],
+    ['remove() all assignment history', (c) => db(c).ref('dashboard/sessionLabelHistory').remove()],
+    ['unassign by deleting, with a valid history entry next to it', (c) => db(c).ref().update({ [`dashboard/sessionLabels/${RUN}/${LABEL_A}`]: null, [`dashboard/sessionLabelHistory/${RUN}/${NEW_HIST}`]: { labelId: LABEL_A, ...labelAssign({ on: false }) } })],
+    ['archive by deleting, with a valid history entry next to it', (c) => db(c).ref().update({ [`dashboard/labelDefs/${LABEL_A}`]: null, [`dashboard/labelDefHistory/${LABEL_A}/${NEW_HIST}`]: labelDef({ archived: true }) })],
+  ])('%s', async (_, write) => {
+    await assertFails(write(as(READER)));
+    await labelsUnchanged();
+  });
+  it('REST DELETE of each label node is denied (401 for an unauthenticated caller)', async () => {
+    for (const path of LABEL_PATHS) expect(await headset('DELETE', path)).toBe(401);
+    await labelsUnchanged();
+  });
+});
+
+describe('L7. invalid defs are denied', () => {
+  it.each<[string, Record<string, unknown>]>([
+    ['a colour outside the enum', labelDef({ color: 'pink' })],
+    ['a colour in capitals', labelDef({ color: 'Blue' })],
+    ['a hex colour', labelDef({ color: '#ff0000' })],
+    ['a 41-character name', labelDef({ name: 'n'.repeat(41) })],
+    ['an empty name', labelDef({ name: '' })],
+    ['a name with a leading space', labelDef({ name: ' Pilot' })],
+    ['a name with a trailing space', labelDef({ name: 'Pilot ' })],
+    ['a name that is not a string', labelDef({ name: 42 })],
+    ['a 201-character description', labelDef({ description: 'd'.repeat(201) })],
+    ['archived not a boolean', labelDef({ archived: 'no' })],
+    ['archived missing', { name: 'x', color: 'blue', by: READER.email, atMs: TS }],
+    ['colour missing', { name: 'x', archived: false, by: READER.email, atMs: TS }],
+    ['an extra key', labelDef({ sessions: 3 })],
+    ['by = someone else (forged)', labelDef({}, READER2.email)],
+    ['by missing', { name: 'x', color: 'blue', archived: false, atMs: TS }],
+    ['client time (forged atMs)', labelDef({ atMs: Date.now() })],
+    ['atMs missing', { name: 'x', color: 'blue', archived: false, by: READER.email }],
+  ])('%s', async (_, value) => {
+    await assertFails(db(as(READER)).ref().update(defUpdate(NEW_LABEL, value)));
+    await assertFails(db(as(READER)).ref(`dashboard/labelDefs/${NEW_LABEL}`).set(value));
+    await assertFails(db(as(READER)).ref().update(defUpdate(LABEL_A, value)));
+    expect(await serverValue(`dashboard/labelDefs/${NEW_LABEL}`)).toBeNull();
+    await labelsUnchanged();
+  });
+  it.each(['short', `${pid('labelX')}x`])('def key %s (not a push id) is denied', async (key) => {
+    await assertFails(db(as(READER)).ref(`dashboard/labelDefs/${key}`).set(labelDef()));
+  });
+  it('a partial edit that keeps the old author / time is denied (rename the name child alone)', async () => {
+    await assertFails(db(as(READER)).ref(`dashboard/labelDefs/${LABEL_A}/name`).set('Renamed'));
+    await assertFails(db(as(READER)).ref(`dashboard/labelDefs/${LABEL_A}/archived`).set(true));
+    await labelsUnchanged();
+  });
+  it('the update is atomic: a bad history entry also rejects the def', async () => {
+    await assertFails(db(as(READER)).ref().update({ [`dashboard/labelDefs/${NEW_LABEL}`]: labelDef(), [`dashboard/labelDefHistory/${NEW_LABEL}/${NEW_HIST}`]: labelDef({ color: 'pink' }) }));
+    expect(await serverValue(`dashboard/labelDefs/${NEW_LABEL}`)).toBeNull();
+  });
+});
+
+describe('L8. invalid assignments are denied', () => {
+  it.each<[string, Record<string, unknown>]>([
+    ['on not a boolean', labelAssign({ on: 'yes' })],
+    ['on missing', { by: READER.email, atMs: TS }],
+    ['a 201-character note', labelAssign({ note: 'n'.repeat(201) })],
+    ['an extra key', labelAssign({ labelName: 'Pilot cohort' })],
+    ['by = someone else (forged)', labelAssign({}, READER2.email)],
+    ['client time (forged atMs)', labelAssign({ atMs: Date.now() })],
+  ])('%s', async (_, value) => {
+    await assertFails(db(as(READER)).ref().update(assignUpdate(RUN_DONE, LABEL_A, value)));
+    await assertFails(db(as(READER)).ref(`dashboard/sessionLabels/${RUN_DONE}/${LABEL_A}`).set(value));
+    await assertFails(db(as(READER)).ref(`dashboard/sessionLabelHistory/${RUN_DONE}/${NEW_HIST}`).set({ labelId: LABEL_A, ...value }));
+    expect(await serverValue(`dashboard/sessionLabels/${RUN_DONE}`)).toBeNull();
+    expect(await serverValue(`dashboard/sessionLabelHistory/${RUN_DONE}`)).toBeNull();
+  });
+  it('a history entry with an extra key or without labelId is denied', async () => {
+    await assertFails(db(as(READER)).ref().update(assignUpdate(RUN_DONE, LABEL_A, labelAssign(), NEW_HIST, { name: 'x' })));
+    await assertFails(db(as(READER)).ref(`dashboard/sessionLabelHistory/${RUN_DONE}/${NEW_HIST}`).set(labelAssign()));
+  });
+  it.each(['short', `${pid('histX')}x`])('history key %s (not a push id) is denied', async (key) => {
+    await assertFails(db(as(READER)).ref(`dashboard/sessionLabelHistory/${RUN_DONE}/${key}`).set({ labelId: LABEL_A, ...labelAssign() }));
+  });
+  it('a partial edit that keeps the old author / time is denied (flip on alone, add a note alone)', async () => {
+    await assertFails(db(as(READER)).ref(`dashboard/sessionLabels/${RUN}/${LABEL_A}/on`).set(false));
+    await assertFails(db(as(READER)).ref(`dashboard/sessionLabels/${RUN}/${LABEL_A}/note`).set('x'));
+    await labelsUnchanged();
+  });
+  it('the update is atomic: a bad history entry also rejects the assignment', async () => {
+    await assertFails(db(as(READER)).ref().update(assignUpdate(RUN_DONE, LABEL_A, labelAssign(), NEW_HIST, { on: 'x' })));
+    expect(await serverValue(`dashboard/sessionLabels/${RUN_DONE}`)).toBeNull();
+  });
+});
+
+describe('L9. history entries are write-once', () => {
+  it.each<[string, (c: RulesTestContext) => Promise<unknown>]>([
+    ['overwrite a def history entry with a valid record', (c) => db(c).ref(`dashboard/labelDefHistory/${LABEL_A}/${DEF_HIST}`).set(labelDef())],
+    ['edit a def history entry\'s name', (c) => db(c).ref(`dashboard/labelDefHistory/${LABEL_A}/${DEF_HIST}/name`).set('Renamed')],
+    ['save a def over an existing history key', (c) => db(c).ref().update(defUpdate(LABEL_A, { ...SEEDED_DEF, atMs: TS, name: 'Renamed' }, DEF_HIST))],
+    ['overwrite an assignment history entry with a valid record', (c) => db(c).ref(`dashboard/sessionLabelHistory/${RUN}/${ASSIGN_HIST}`).set({ labelId: LABEL_A, ...labelAssign({ on: false }) })],
+    ['edit an assignment history entry\'s on', (c) => db(c).ref(`dashboard/sessionLabelHistory/${RUN}/${ASSIGN_HIST}/on`).set(false)],
+    ['assign over an existing history key', (c) => db(c).ref().update(assignUpdate(RUN, LABEL_A, labelAssign({ on: false }), ASSIGN_HIST))],
+  ])('%s', async (_, write) => {
+    await assertFails(write(as(READER)));
+    await labelsUnchanged();
+  });
+});
+
+describe('L10. non-readers, unverified readers, unauthenticated callers and viewers cannot write labels', () => {
+  it.each<[string, () => RulesTestContext, string]>([
+    ['signed-in non-reader', () => as(STRANGER), STRANGER.email],
+    ['reader with unverified email', () => as(READER, false), READER.email],
+    ['unauthenticated', anon, 'nobody@example.com'],
+    ['viewer (dashboardViewers only)', () => as(VIEWER), VIEWER.email],
+  ])('%s', async (_, ctx, email) => {
+    await assertFails(db(ctx()).ref().update(defUpdate(NEW_LABEL, labelDef({}, email))));
+    await assertFails(db(ctx()).ref().update(defUpdate(LABEL_A, { ...SEEDED_DEF, by: email, atMs: TS, archived: true })));
+    await assertFails(db(ctx()).ref().update(assignUpdate(RUN_DONE, LABEL_A, labelAssign({}, email))));
+    await assertFails(db(ctx()).ref().update(assignUpdate(RUN, LABEL_A, labelAssign({ on: false }, email))));
+    expect(await headset('PUT', `dashboard/labelDefs/${NEW_LABEL}`, labelDef({ atMs: T0 }, email))).toBe(401);
+    expect(await headset('PATCH', `dashboard/sessionLabels/${RUN_DONE}`, { [LABEL_A]: labelAssign({ atMs: T0 }, email) })).toBe(401);
+    expect(await serverValue(`dashboard/labelDefs/${NEW_LABEL}`)).toBeNull();
+    expect(await serverValue(`dashboard/sessionLabels/${RUN_DONE}`)).toBeNull();
+    await labelsUnchanged();
+  });
+});
+
+describe('L11. headsets are unaffected by labels', () => {
+  it('headset PATCH of a run and a scene row, and the counter PUT, are still allowed', async () => {
+    const id = '20261217T120000Z_1a1b';
+    expect(await headset('PATCH', `virle/runs/${id}`, { runId: id, participantId: 'User43', environment: 'device', status: 'in_progress', schemaVersion: 2, endedUtc: null })).toBe(200);
+    expect(await headset('PATCH', `virle/${GROUP}/${id}_01`, { runId: id, scene: 'SocialIssues', status: 'in_progress', schemaVersion: 2 })).toBe(200);
+    expect(await headset('PATCH', `virle/${GROUP}/${id}_01`, { 'answers/pre1_data_privacy': { correct: true } })).toBe(200);
+    expect(await headset('PATCH', `virle/runs/${RUN}`, { lastActivityUtc: '2026-12-17T12:01:00Z' })).toBe(200);
+    expect(await headset('PUT', 'virle/userCounter', 30)).toBe(200);
+    expect(await serverValue('virle/userCounter')).toBe(30);
+    // A run a headset just opened can be labelled at once.
+    await assertSucceeds(db(as(READER)).ref().update(assignUpdate(id, LABEL_A, labelAssign())));
+    await labelsUnchanged();
+  });
+  it('a label write cannot carry a virle/, reader-list or other node\'s write in the same update', async () => {
+    await assertFails(db(as(READER)).ref().update({ ...assignUpdate(RUN_DONE, LABEL_A, labelAssign()), [`virle/runs/${RUN_DONE}/status`]: 'quit_early' }));
+    await assertFails(db(as(READER)).ref().update({ ...defUpdate(NEW_LABEL, labelDef()), 'dashboardReaders/mallory@example,com': true }));
+    await assertFails(db(as(READER)).ref().update({ ...defUpdate(NEW_LABEL, labelDef()), 'dashboard/settings/studyFilter': { by: READER.email, atMs: TS } }));
+    expect(await serverValue(`dashboard/sessionLabels/${RUN_DONE}`)).toBeNull();
+    expect(await serverValue(`dashboard/labelDefs/${NEW_LABEL}`)).toBeNull();
+    expect(await serverValue(`virle/runs/${RUN_DONE}/status`)).toBe('completed');
+  });
+});
+
+describe('L12. flags, status, notes, surveys, frozen datasets and the summary work unchanged next to labels', () => {
+  it('a flag, a status override and a note', async () => {
+    await assertSucceeds(db(as(READER)).ref().update(flagUpdate(RUN_DONE, valid())));
+    await assertSucceeds(db(as(READER)).ref().update(statusUpdate(RUN_DONE, okStatus())));
+    await assertSucceeds(db(as(READER)).ref(`dashboard/notes/${RUN_DONE}/${pid('noteL')}`).set({ text: 'x', by: READER.email, atMs: TS }));
+  });
+  it('a survey upload, a frozen dataset and a summary publish', async () => {
+    await assertSucceeds(db(as(READER)).ref().update(uploadUpdate(NEW_DS, survey())));
+    await assertSucceeds(db(as(READER)).ref().update({ [`dashboard/frozen/${NEW_FROZEN}`]: frozen() }));
+    await assertSucceeds(db(as(READER)).ref().update(publishUpdate(summary())));
+  });
+  it('the old records stay valid and readable next to the seeded labels', async () => {
+    expect(await serverValue(`dashboard/notes/${RUN}/${NOTE_ID}`)).toEqual(SEEDED_NOTE);
+    expect(await serverValue('dashboard/summary/latest')).toEqual(SEEDED_SUMMARY);
+    for (const path of ['virle', 'dashboardFlags', 'dashboardStatus', 'dashboard']) await assertSucceeds(db(as(READER)).ref(path).once('value'));
+    await labelsUnchanged();
   });
 });
