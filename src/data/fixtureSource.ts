@@ -9,6 +9,20 @@ const fixtures: Record<string, () => Promise<unknown>> = {
   ...(import.meta.env.DEV ? import.meta.glob<unknown>('/fixtures/local/*.json', { import: 'default' }) : {}),
 };
 
+/**
+ * One top-level node of a fixture file other than `virle` (e.g. `virleEvents/<runId>`, `virleParticipants/<id>`), for
+ * the on-demand loaders (src/data/events.ts). null when the fixture or the node is absent.
+ */
+export async function fixtureNode(fixture: string, path: string): Promise<unknown> {
+  const load = fixtures[`/fixtures/${fixture.replace(/\.json$/, '')}.json`];
+  if (!load) return null;
+  let node: unknown = await load();
+  for (const key of path.split('/')) {
+    node = typeof node === 'object' && node !== null ? (node as Record<string, unknown>)[key] ?? null : null;
+  }
+  return node;
+}
+
 /** `synthetic-200`, `cases` or `local/<file>`; a trailing `.json` is ignored. */
 export function fixtureSource(fixture: string): DataSource {
   const name = fixture.replace(/\.json$/, '');

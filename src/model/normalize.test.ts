@@ -206,7 +206,7 @@ describe('§4.2 steps', () => {
   it('step 7: pickAnswers keeps lowest seq (first) or highest (last)', () => {
     const a = (seq: number, choice: string): AnswerRec => ({
       questionId: 'q', sceneVisitId: `r_${seq}`, module: 'M1', scene: 's', seq, phase: 'pre', choice, correct: null, graded: false,
-      attempts: 1, finalChoice: choice, order: 1, tSec: 0, utcMs: 0, retries: [],
+      attempts: 1, finalChoice: choice, order: 1, tSec: 0, utcMs: 0, retries: [], tries: [],
     });
     expect(pickAnswers([a(3, 'c'), a(1, 'a'), a(2, 'b')], 'first').get('q')?.choice).toBe('a');
     expect(pickAnswers([a(3, 'c'), a(1, 'a'), a(2, 'b')], 'last').get('q')?.choice).toBe('c');

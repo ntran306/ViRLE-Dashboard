@@ -102,6 +102,7 @@
 /* Pressed for 80 ms before a clickable row navigates (lib/motion.ts pressThen). */
 .clickRow[data-pressed], .clickRow:active { background: color-mix(in srgb, var(--surface-2), var(--text) 9%) !important; }
 .num { text-align: right !important; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.nowrap { white-space: nowrap; }
 .smallN { color: var(--small-n) !important; }
 .empty { color: var(--text-2); text-align: center !important; padding: 16px !important; }
 .empty .withIcon { justify-content: center; }

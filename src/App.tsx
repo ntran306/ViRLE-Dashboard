@@ -10,6 +10,7 @@ import { LivePage } from './pages/LivePage.tsx';
 import { NotesProvider } from './notes/NotesProvider.tsx';
 import { ModulePage } from './pages/ModulePage.tsx';
 import { OverviewPage } from './pages/OverviewPage.tsx';
+import { ParticipantPage } from './pages/ParticipantPage.tsx';
 import { QuestionsPage } from './pages/QuestionsPage.tsx';
 import { SessionDetailPage } from './pages/SessionDetailPage.tsx';
 import { SessionsPage } from './pages/SessionsPage.tsx';
@@ -25,6 +26,8 @@ const router = createBrowserRouter(
         { path: '/', element: <OverviewPage /> },
         { path: '/sessions', element: <SessionsPage /> },
         { path: '/sessions/:runId', element: <SessionDetailPage /> },
+        // B8: every session of one person (participant index + participantId), linked from the session page.
+        { path: '/participants/:participantId', element: <ParticipantPage /> },
         { path: '/modules', element: <Navigate to="/modules/M0" replace /> },
         { path: '/modules/:moduleId', element: <ModulePage /> },
         { path: '/questions', element: <QuestionsPage /> },

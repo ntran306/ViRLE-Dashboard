@@ -15,6 +15,8 @@
     "dev:labels": "vite --mode labels",
     "predev:viewer": "node -e \"process.exit(require('fs').existsSync('fixtures/synthetic-200.json') ? 0 : 1)\" || npm run fixture",
     "dev:viewer": "vite --mode viewer",
+    "predev:v3": "npm run fixture:v3",
+    "dev:v3": "vite --mode v3",
     "build": "tsc -b && vite build",
     "build:pages": "tsc -b && vite build --mode pages && tsx scripts/check-pages-build.ts dist",
     "preview": "vite preview",
@@ -25,6 +27,7 @@
     "test:watch": "vitest",
     "fixture": "tsx scripts/make-fixture.ts --sessions 200 --seed 1",
     "fixture:live": "tsx scripts/make-live-fixture.ts",
+    "fixture:v3": "tsx scripts/make-v3-fixture.ts",
     "fixture:builds": "tsx scripts/make-fixture.ts --sessions 200 --seed 1 --builds 1.0,1.1 --out fixtures/synthetic-builds.json"
   },
   "dependencies": {

@@ -48,6 +48,8 @@ export const CSV_COLUMNS: Record<CsvName, readonly string[]> = {
     'devTrial', 'flaggedBy', 'flaggedAtUtc', 'statusOriginal', 'statusOverride', 'statusSetBy', 'statusSetAtUtc',
     'endReasonLabel', 'lastHeartbeatUtc', 'notes',
     'build', 'headsetId', 'personalization', 'llmAssistant', 'labels',
+    'schemaVersion', 'participantIdSource', 'headsetDevTrial', 'resumeOf', 'site', 'course', 'endRecordedBy', 'eventCount',
+    'm4QuestionsVersion', 'buildCode', 'devBuild', 'deviceModel',
   ],
   'module_visits.csv': [
     'runId', 'module', 'state', 'completed', 'completedSource', 'startedUtc', 'endedUtc', 'activeSec', 'wallSec',
@@ -61,9 +63,9 @@ export const CSV_COLUMNS: Record<CsvName, readonly string[]> = {
   ],
   'answers.csv': [
     'runId', 'sceneVisitId', 'module', 'scene', 'seq', 'questionId', 'phase', 'questionText', 'choice', 'choiceText',
-    'correct', 'graded', 'attempts', 'finalChoice', 'order', 'tSec', 'utc', 'retries',
+    'correct', 'graded', 'attempts', 'finalChoice', 'order', 'tSec', 'utc', 'retries', 'attempt', 'tries',
   ],
-  'tasks.csv': ['runId', 'sceneVisitId', 'module', 'scene', 'taskId', 'durationSec', 'success', 'attempts', 'order', 'tSec', 'extra'],
+  'tasks.csv': ['runId', 'sceneVisitId', 'module', 'scene', 'taskId', 'durationSec', 'success', 'attempts', 'order', 'tSec', 'extra', 'errors', 'firstCorrectSec'],
   'metrics.csv': ['runId', 'sceneVisitId', 'module', 'scene', 'key', 'value'],
   'session_notes.csv': ['runId', 'participantId', 'atUtc', 'by', 'text'],
   'session_labels.csv': ['runId', 'participant', 'labelId', 'labelName', 'on', 'by', 'atUtc'],
@@ -87,6 +89,11 @@ export const CSV_COLUMNS: Record<CsvName, readonly string[]> = {
  * set it and when. Labels never change any other column.
  * `build` is the run's app build ("1.0" when not recorded); `headsetId`, `personalization`, `llmAssistant` are
  * empty until Unity A7 sends them.
+ * schemaVersion 3 run-row columns (empty on older runs): `participantIdSource` (typed / test_code / none / editor),
+ * `headsetDevTrial` (the headset's own mark, not the dashboard flag), `resumeOf`, `site`, `course`, `endRecordedBy`
+ * (live / next_launch), `eventCount`, `m4QuestionsVersion` (empty = built-in questions), `buildCode`, `devBuild` (info
+ * only), `deviceModel`. answers.csv `attempt` / `tries` (run-wide try numbers, "#1 b ✗; #2 c ✓"), tasks.csv `errors` /
+ * `firstCorrectSec` (A4 / A8).
  */
 export function csvRows(sessions: readonly Session[], study?: StudyLookup, opts: CsvOptions = {}): Record<CsvName, CsvRow[]> {
   const out: Record<CsvName, CsvRow[]> = {
@@ -115,6 +122,9 @@ export function csvRows(sessions: readonly Session[], study?: StudyLookup, opts:
       notes: notes.length ? notes.map((n) => n.text).join('; ') : undefined,
       build: s.build, headsetId: s.headsetId, personalization: s.personalization, llmAssistant: s.llmAssistant,
       labels: chips.length ? chips.map((c) => c.name).join('; ') : undefined,
+      schemaVersion: s.schemaVersion, participantIdSource: s.participantIdSource, headsetDevTrial: s.headsetDevTrial,
+      resumeOf: s.resumeOf, site: s.site, course: s.course, endRecordedBy: s.endRecordedBy, eventCount: s.eventCount,
+      m4QuestionsVersion: s.m4QuestionsVersion, buildCode: s.buildCode, devBuild: s.devBuild, deviceModel: s.deviceModel,
     });
     if (opts.labels) out['session_labels.csv'].push(...labelRows(s, opts.labels));
     for (const n of notes) {
@@ -146,12 +156,15 @@ export function csvRows(sessions: readonly Session[], study?: StudyLookup, opts:
           phase: a.phase, questionText: a.questionText, choice: a.choice, choiceText: a.choiceText, correct: a.correct,
           graded: a.graded, attempts: a.attempts, finalChoice: a.finalChoice, order: a.order, tSec: a.tSec, utc: iso(a.utcMs),
           retries: a.retries.length ? a.retries : undefined,
+          attempt: a.attempt,
+          tries: a.tries.length ? a.tries.map((x) => `#${x.n} ${x.choice}${x.correct === true ? ' ✓' : x.correct === false ? ' ✗' : ''}`).join('; ') : undefined,
         });
       }
       for (const t of v.tasks) {
         out['tasks.csv'].push({
           runId: s.runId, sceneVisitId: t.sceneVisitId, module: t.module, scene: t.scene, taskId: t.taskId,
           durationSec: t.durationSec, success: t.success, attempts: t.attempts, order: t.order, tSec: t.tSec, extra: t.extra,
+          errors: t.errors, firstCorrectSec: t.firstCorrectSec,
         });
       }
       for (const m of v.metrics) {

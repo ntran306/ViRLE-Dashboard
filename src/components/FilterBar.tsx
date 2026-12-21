@@ -135,7 +135,7 @@ export function FilterBar({ counts, facets = [], labels }: { counts: FilterCount
       <label className={styles.check}>
         <input
           type="checkbox" checked={f.dev} onChange={(e) => set({ dev: e.target.checked })}
-          title="Dev trials: editor runs, runs before the study start, and participants below the study's first number (modules.json studyFilter)"
+          title="Dev trials: editor runs, runs before the study start, the test code, no-login runs, runs the headset marked as a dev trial, and old User<n> runs below the study's first number (modules.json studyFilter)"
         />
         <Icon icon={FlaskConical} size={14} />Show dev trials
       </label>

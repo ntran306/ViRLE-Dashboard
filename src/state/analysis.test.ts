@@ -79,11 +79,12 @@ describe('D7 subgroup filters reach every chart', () => {
     expect(getAnalysis(dataset, filters({ facets: { build: '1.1' } })).facetChoices().map((c) => c.facet)).toEqual(['build']);
   });
 
-  it('charts and pages read the filtered `a.sessions`: only the Live page reads every session (by design)', () => {
+  // A participant's page lists every run of that person (dev trials behind a toggle), whatever the filters say.
+  it('charts and pages read the filtered `a.sessions`: only the Live and participant pages read every session (by design)', () => {
     const dirs = ['src/charts', 'src/pages'];
     const offenders = dirs.flatMap((d) => readdirSync(`${ROOT}${d}`).filter((f) => f.endsWith('.tsx') || f.endsWith('.ts'))
       .filter((f) => !f.includes('.test.')).map((f) => `${d}/${f}`))
       .filter((f) => /\ballSessions\b|dataset\.sessions/.test(readFileSync(`${ROOT}${f}`, 'utf8')));
-    expect(offenders).toEqual(['src/pages/LivePage.tsx']);
+    expect(offenders).toEqual(['src/pages/LivePage.tsx', 'src/pages/ParticipantPage.tsx']);
   });
 });

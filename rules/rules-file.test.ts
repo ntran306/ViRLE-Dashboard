@@ -25,6 +25,8 @@ import { describe, expect, it } from 'vitest';
 
 const read = (name: string) => readFileSync(resolve(import.meta.dirname, name), 'utf8').replace(/\r\n/g, '\n');
 const CURRENT = read('../database.rules.json');
+/** Published by hand on 2026-12-20 (labels + schemaVersion 3 in one paste): what is live now. */
+const PUBLISHED_1220 = read('published-2026-12-20.rules.json');
 /** main's rules before schemaVersion 3: the 12-12 rules + the custom labels block. */
 const LABELS_BASE = read('base-2026-12-17-labels.rules.json');
 const PUBLISHED_1212 = read('published-2026-12-12.rules.json');
@@ -429,6 +431,14 @@ describe('the labels base (base-2026-12-17-labels) = the 2026-12-12 rules + the 
 });
 
 // ---- schemaVersion 3 (PLAN.md §15, §15.3): database.rules.json = LABELS_BASE + two inserted blocks ----------------
+// Published 2026-12-20 (rules/published-2026-12-20.rules.json, the live baseline from then on; 12-12 kept as history).
+
+describe('the 2026-12-20 publish', () => {
+  it('database.rules.json is byte-identical to the rules published on 2026-12-20 (and to the v3 candidate)', () => {
+    expect(CURRENT).toBe(PUBLISHED_1220);
+    expect(read('v3-candidate.rules.json')).toBe(PUBLISHED_1220);
+  });
+});
 
 const V3_TOP = ['dashboardAdmins', 'publicConfig', 'virleEvents', 'virleParticipants'];
 const V3_DASH = ['idBatches', 'm4QuestionsHistory'];

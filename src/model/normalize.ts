@@ -1,8 +1,8 @@
 // normalize(raw, config, nowMs): Dataset — PLAN.md §4.2. Pure: no React, no Firebase.
-import { moduleDef, optionalNeeded, requiredScenes } from './config.ts';
+import { moduleDef, optionalNeeded, requiredScenes, uncountedScenes } from './config.ts';
 import { pairQuestions, type QuestionMeta } from './pairs.ts';
 import type {
-  AnswerRec, DataWarning, Dataset, EffStatus, Env, M4Branch, M4Version, MetricRec, ModuleDef, ModuleId, ModulesConfig,
+  AnswerRec, AnswerTry, DataWarning, Dataset, EffStatus, Env, M4Branch, M4Version, MetricRec, ModuleDef, ModuleId, ModulesConfig,
   ModuleState, ModuleVisit, Phase, RawStatus, SceneVisit, Score, Session, SessionStatus, TaskRec, WarningCode,
 } from './types.ts';
 import { MODULE_IDS, STUDY_MODULES } from './types.ts';
@@ -198,22 +198,50 @@ export const M4_BRANCH_SCENES = { social: 'SocialIssues', ethical: 'EthicalIssue
 /** The answer id the headset writes when the participant picks an M4 branch (B3, contract §3). */
 export const M4_BRANCH_ANSWER = 'm4_branch';
 
+const branchOf = (v: unknown): 'social' | 'ethical' | undefined => {
+  const s = typeof v === 'string' ? v.trim().toLowerCase() : '';
+  return s === 'social' || s === 'ethical' ? s : undefined;
+};
+
+/** The last pick of one m4_branch answer: its highest try, else finalChoice, else choice. */
+function lastPick(a: AnswerRec): string {
+  return a.tries.length ? a.tries[a.tries.length - 1].choice : a.finalChoice || a.choice;
+}
+
 /**
- * The M4 branch (B3), first match wins:
+ * The M4 branch (B3; v3 fix 2026-12-20), first match wins. "Before" = a lower scene seq than the first COMPLETED visit to
+ * SocialIssues or EthicalIssues (no such visit: every visit counts). A pick or result other than social / ethical
+ * ("unknown", empty) is no branch and falls through.
  *
- * | # | condition                                                          | branch               |
- * | 1 | an answers/m4_branch with choice "social" or "ethical" (first visit) | that choice          |
- * | 2 | completed visits in both branch scenes                             | both                 |
- * | 3 | completed visits in one branch scene                               | social / ethical     |
- * | 4 | otherwise                                                          | none                 |
+ * | # | condition                                                                                   | branch           |
+ * | 1 | the LATEST answers/m4_branch pick (highest seq, then order; its last try) in a visit before   | that pick        |
+ * | 2 | completed visits in both branch scenes                                                      | both             |
+ * | 3 | completed visits in one branch scene                                                        | social / ethical |
+ * | 4 | a visit's `results.m4Branch` (latest visit first)                                           | that value       |
+ * | 5 | otherwise                                                                                   | none             |
+ *
+ * m4_branch is a choice, not a question: it is never graded (parseSceneRow forces graded false), so it never counts
+ * in a score.
  */
 export function m4Branch(visits: readonly SceneVisit[]): M4Branch {
-  const picked = pickAnswers(visits.flatMap((v) => v.answers.filter((a) => a.questionId === M4_BRANCH_ANSWER))).get(M4_BRANCH_ANSWER);
-  const choice = picked?.choice.trim().toLowerCase();
-  if (choice === 'social' || choice === 'ethical') return choice;
+  const isBranchScene = (s: string) => s === M4_BRANCH_SCENES.social || s === M4_BRANCH_SCENES.ethical;
+  const firstDone = Math.min(...visits.filter((v) => isBranchScene(v.scene) && v.status === 'completed').map((v) => v.seq));
+  const picks = visits
+    .filter((v) => v.seq < firstDone)
+    .flatMap((v) => v.answers.filter((a) => a.questionId === M4_BRANCH_ANSWER))
+    .sort((a, b) => b.seq - a.seq || b.order - a.order);
+  for (const a of picks) {
+    const b = branchOf(lastPick(a));
+    if (b) return b;
+  }
   const done = (scene: string) => visits.some((v) => v.scene === scene && v.status === 'completed');
   const social = done(M4_BRANCH_SCENES.social), ethical = done(M4_BRANCH_SCENES.ethical);
-  return social && ethical ? 'both' : social ? 'social' : ethical ? 'ethical' : 'none';
+  if (social || ethical) return social && ethical ? 'both' : social ? 'social' : 'ethical';
+  for (const v of [...visits].sort((a, b) => b.seq - a.seq)) {
+    const b = branchOf(v.results?.m4Branch);
+    if (b) return b;
+  }
+  return 'none';
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -256,8 +284,10 @@ interface RunRow {
   pauseCount: number; pausedTotalSec: number; modulesCompleted: Set<string>;
   /** Unity A7 run-row fields (planned): app build, headset name, condition flags. */
   build?: string; headsetId?: string; personalization?: boolean; llmAssistant?: boolean;
-  /** Run-row `site` / `course` (D7 subgroup filters; not sent yet). */
+  /** Run-row `site` / `course` (D7 subgroup filters). */
   site?: string; course?: string;
+  /** schemaVersion 3 run-row fields (Unity plan §2.3). */
+  v3: V3RunFields;
   /** Run-row `<module>Version` values, e.g. { M4: "old" } from `m4Version` (B3). */
   versions: Partial<Record<ModuleId, unknown>>;
   /** runs/<id>/scenes entries: seq, scene and the row path they point at (C2). */
@@ -274,6 +304,40 @@ class Warnings {
     this.seen.add(k);
     this.add(code, path, detail);
   }
+}
+
+/** The schemaVersion 3 run-row fields, as they go on the Session (each absent when not recorded). */
+type V3RunFields = Pick<Session, 'schemaVersion' | 'participantIdSource' | 'headsetDevTrial' | 'resumeOf' | 'devBuild' | 'buildCode'
+  | 'deviceModel' | 'endRecordedBy' | 'currentScene' | 'currentModule' | 'eventCount' | 'm4QuestionsVersion'>;
+
+const trimmed = (v: unknown): string | undefined => str(typeof v === 'string' ? v.trim() : undefined);
+const bool = (v: unknown): boolean | undefined => (typeof v === 'boolean' ? v : undefined);
+const int = (v: unknown): number | undefined => {
+  const n = num(v);
+  return n !== undefined && Number.isInteger(n) ? n : undefined;
+};
+
+/** Drops undefined values, so absent fields stay absent on the Session. */
+function defined<T extends object>(o: T): T {
+  return Object.fromEntries(Object.entries(o).filter(([, x]) => x !== undefined)) as T;
+}
+
+function parseV3(v: Obj): V3RunFields {
+  return defined({
+    schemaVersion: int(v.schemaVersion),
+    participantIdSource: trimmed(v.participantIdSource),
+    headsetDevTrial: bool(v.devTrial),
+    resumeOf: trimmed(v.resumeOf),
+    devBuild: bool(v.devBuild),
+    buildCode: int(v.buildCode),
+    deviceModel: trimmed(v.deviceModel),
+    endRecordedBy: trimmed(v.endRecordedBy),
+    currentScene: trimmed(v.currentScene),
+    currentModule: trimmed(v.currentModule),
+    eventCount: int(v.eventCount),
+    // Absent (or not a positive integer) = the built-in questions (until Unity WP6 sends a version).
+    m4QuestionsVersion: (() => { const n = int(v.m4QuestionsVersion); return n !== undefined && n >= 1 ? n : undefined; })(),
+  });
 }
 
 function parseRun(runId: string, v: unknown, w: Warnings): RunRow | null {
@@ -304,6 +368,7 @@ function parseRun(runId: string, v: unknown, w: Warnings): RunRow | null {
       const val = v[`${m.toLowerCase()}Version`];
       return val === undefined ? [] : [[m, val]];
     })),
+    v3: parseV3(v),
     sceneEntries: children(v.scenes).map(([key, e]) => ({
       key,
       seq: num(isObj(e) ? e.seq : undefined) ?? num(/^(\d+)/.exec(key)?.[1]) ?? num(/_(\d+)$/.exec(isObj(e) ? str(e.path) ?? '' : '')?.[1]),
@@ -348,20 +413,31 @@ function parseSceneRow(groupKey: string, key: string, v: unknown, config: Module
     if (!isObj(a)) { w.add('W_BAD_RECORD', `${path}/answers/${questionId}`, 'answer is not an object; dropped'); continue; }
     const tSec = num(a.tSec) ?? 0;
     const choice = a.choice === undefined || a.choice === null ? '' : String(a.choice);
+    const branchPick = questionId === M4_BRANCH_ANSWER;
+    // tries/<n>: Firebase may return the "1","2",… keys as an array (index 0 null) or as an object; children() reads both.
+    const tries: AnswerTry[] = children(a.tries).flatMap(([n, t]): AnswerTry[] => {
+      const k = int(n);
+      if (k === undefined || !isObj(t)) return [];
+      return [defined({ n: k, choice: t.choice === undefined || t.choice === null ? '' : String(t.choice), correct: branchPick ? null : triBool(t.correct), tSec: num(t.tSec), utcMs: parseUtc(t.utc) })];
+    }).sort((x, y) => x.n - y.n);
+    const attempt = int(a.attempt);
     answers.push({
       questionId, sceneVisitId, module, scene, seq,
       phase: phaseOf(a.phase),
       questionText: str(a.questionText),
       choice,
       choiceText: str(a.choiceText),
-      correct: triBool(a.correct),
-      graded: a.graded === true,
+      // m4_branch is the M4 branch choice, never a graded question (it has no `correct`), whatever the row says.
+      correct: branchPick ? null : triBool(a.correct),
+      graded: !branchPick && a.graded === true,
       attempts: num(a.attempts) ?? 1,
       finalChoice: a.finalChoice === undefined || a.finalChoice === null ? choice : String(a.finalChoice),
       order: num(a.order) ?? 0,
       tSec,
       utcMs: parseUtc(a.utc) ?? startedMs + tSec * 1000,
       retries: [],
+      ...(attempt !== undefined ? { attempt } : {}),
+      tries,
     });
   }
   answers.sort((a, b) => a.order - b.order || cmp(a.questionId, b.questionId));
@@ -377,6 +453,10 @@ function parseSceneRow(groupKey: string, key: string, v: unknown, config: Module
       order: num(t.order) ?? 0,
       tSec: num(t.tSec) ?? 0,
       ...(isObj(t.extra) ? { extra: t.extra } : {}),
+      ...(int(t.errors) !== undefined ? { errors: int(t.errors) } : {}),
+      // firstCorrectSec: a number, or null when the task was never done right (absent on older rows).
+      ...('firstCorrectSec' in t ? { firstCorrectSec: num(t.firstCorrectSec) ?? null } : {}),
+      ...(num(t.startedTSec) !== undefined ? { startedTSec: num(t.startedTSec) } : {}),
     });
   }
   tasks.sort((a, b) => a.order - b.order || cmp(a.taskId, b.taskId));
@@ -445,7 +525,8 @@ function buildModuleVisit(runId: string, module: ModuleId, visits: SceneVisit[],
 
 /**
  * C2 (row level): runs/<id>/scenes entries with no row at their path, and gaps in the scene seq numbers. A seq
- * the run lists for an untracked scene (it never writes a row) is no gap. One W_MISSING_ROW per missing row.
+ * the run lists for an untracked or recordOnly scene is no missing row (untracked never writes one; a recordOnly row
+ * is never required, §15 #1). One W_MISSING_ROW per missing row.
  */
 function missingRows(runId: string, run: RunRow | undefined, rows: readonly SceneVisit[], rawPaths: ReadonlySet<string>, untracked: ReadonlySet<string>, w: Warnings): number {
   const haveSeq = new Set(rows.map((r) => r.seq));
@@ -469,12 +550,27 @@ function missingRows(runId: string, run: RunRow | undefined, rows: readonly Scen
 
 interface RowIndex { rawPaths: ReadonlySet<string>; untracked: ReadonlySet<string> }
 
-function buildSession(runId: string, run: RunRow | undefined, rows: SceneVisit[], config: ModulesConfig, nowMs: number, pick: AnswerPick, idx: RowIndex, w: Warnings): Session | null {
-  const startedMs = run?.startedMs ?? (rows.length ? Math.min(...rows.map((r) => r.startedMs)) : undefined);
+/** The scene where a resumed run shows the login panel (§15.3, WP5). */
+export const LOGIN_SCENE = 'Introduction';
+
+/**
+ * A resumed run (run-row `resumeOf`) always opens an Introduction row first that only covers the login panel
+ * (~20–30 s, `quit_early` / left_scene). That row = login time: not an abandoned M0, not in the M0 funnel or drop-off,
+ * not a "left" scene. Rule: run has `resumeOf`, the row is M0 `Introduction`, not completed, and it is the run's first
+ * row. M0 completion for the person comes from the merged participant view (B8).
+ */
+export function isLoginVisit(resumeOf: string | undefined, row: SceneVisit, firstSeq: number): boolean {
+  return resumeOf !== undefined && row.module === 'M0' && row.scene === LOGIN_SCENE && row.rawStatus !== 'completed' && row.seq === firstSeq;
+}
+
+function buildSession(runId: string, run: RunRow | undefined, allRows: SceneVisit[], config: ModulesConfig, nowMs: number, pick: AnswerPick, idx: RowIndex, w: Warnings): Session | null {
+  const loginVisit = allRows.find((r) => isLoginVisit(run?.v3.resumeOf, r, allRows[0].seq));
+  const rows = loginVisit ? allRows.filter((r) => r !== loginVisit) : allRows;
+  const startedMs = run?.startedMs ?? (allRows.length ? Math.min(...allRows.map((r) => r.startedMs)) : undefined);
   if (startedMs === undefined) { w.add('W_BAD_RUN', `runs/${runId}`, 'no startedAtMs and no scene rows; run dropped'); return null; }
   if (!run) w.add('W_ORPHAN_ROW', `runs/${runId}`, `${rows.length} scene row(s) without a runs/${runId} row`);
 
-  const rowsLastActivity = rows.length ? Math.max(...rows.map((r) => r.lastActivityMs ?? r.endedMs ?? r.startedMs)) : undefined;
+  const rowsLastActivity = allRows.length ? Math.max(...allRows.map((r) => r.lastActivityMs ?? r.endedMs ?? r.startedMs)) : undefined;
   const runLastActivity = run?.lastActivityMs ?? rowsLastActivity;
   const durationSec = run?.durationSec ?? (runLastActivity !== undefined ? Math.max(0, (runLastActivity - startedMs) / 1000) : undefined);
   // B4: lastActivityMs = max(run lastHeartbeatAtMs, run lastActivityAtMs, newest scene activity).
@@ -494,7 +590,8 @@ function buildSession(runId: string, run: RunRow | undefined, rows: SceneVisit[]
   const allComplete = STUDY_MODULES.every((m) => completion.get(m)?.completed === true);
   const activity = activityStatus(run && { rawStatus: run.rawStatus, ended: run.endReason !== undefined || run.endedMs !== undefined }, lastActivityMs ?? startedMs, nowMs, config.staleAfterHours);
   const status = sessionStatus(allComplete, activity);
-  if (run && run.rawStatus === 'completed' && !allComplete) {
+  // A resumed run holds only what was left; its earlier modules are in the run it resumes (checked on the participant page).
+  if (run && run.rawStatus === 'completed' && !allComplete && !run.v3.resumeOf) {
     const missing = STUDY_MODULES.filter((m) => completion.get(m)?.completed !== true);
     w.add('W_STATUS_MISMATCH', `runs/${runId}`, `the headset says completed, but ${missing.join(', ')} ${missing.length === 1 ? 'is' : 'are'} not complete`);
   } else if (run && run.rawStatus === 'quit_early' && allComplete) {
@@ -525,7 +622,7 @@ function buildSession(runId: string, run: RunRow | undefined, rows: SceneVisit[]
     ...(run?.lastHeartbeatMs !== undefined ? { lastHeartbeatMs: run.lastHeartbeatMs } : {}),
     ...(m4Visits && modules.M4?.version ? { m4Version: modules.M4.version } : {}),
     ...(m4Visits ? { m4Branch: m4Branch(m4Visits) } : {}),
-    missingRows: missingRows(runId, run, rows, idx.rawPaths, idx.untracked, w),
+    missingRows: missingRows(runId, run, allRows, idx.rawPaths, idx.untracked, w),
     startedMs,
     ...(run?.endedMs !== undefined ? { endedMs: run.endedMs } : {}),
     ...(durationSec !== undefined ? { durationSec } : {}),
@@ -537,6 +634,8 @@ function buildSession(runId: string, run: RunRow | undefined, rows: SceneVisit[]
     ...(run?.llmAssistant !== undefined ? { llmAssistant: run.llmAssistant } : {}),
     ...(run?.site !== undefined ? { site: run.site } : {}),
     ...(run?.course !== undefined ? { course: run.course } : {}),
+    ...run?.v3,
+    ...(loginVisit ? { loginVisit } : {}),
     modules,
     sceneVisits: rows,
     ...(rows.length ? { lastScene: rows[rows.length - 1].scene } : {}),
@@ -580,7 +679,7 @@ export function normalize(raw: unknown, config: ModulesConfig, nowMs: number, op
   }
 
   const sessions: Session[] = [];
-  const idx: RowIndex = { rawPaths, untracked: new Set(config.modules.flatMap((m) => m.untracked)) };
+  const idx: RowIndex = { rawPaths, untracked: new Set(config.modules.flatMap(uncountedScenes)) };
   for (const runId of new Set([...runs.keys(), ...rowsByRun.keys()])) {
     const rows = (rowsByRun.get(runId) ?? []).sort((a, b) => a.seq - b.seq || a.startedMs - b.startedMs || cmp(a.sceneVisitId, b.sceneVisitId));
     const s = buildSession(runId, runs.get(runId), rows, config, nowMs, pick, idx, w);
