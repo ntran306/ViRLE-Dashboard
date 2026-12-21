@@ -9,3 +9,5 @@ export * from './csv.ts';
 export * from './exportMeta.ts';
 export * from './analysisExport.ts';
 export * from './paths.ts';
+export * from './events.ts';
+export * from './participants.ts';

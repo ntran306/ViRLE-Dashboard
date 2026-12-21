@@ -3,8 +3,12 @@
 import { localDay } from './aggregate.ts';
 import type { Session, StudyFilterConfig } from './types.ts';
 
-/** Why a session is a dev trial. */
-export type DevTrialReason = 'editor' | 'before_start' | 'low_participant_number' | 'excluded_id' | 'flagged';
+/**
+ * Why a session is a dev trial. schemaVersion 3 adds: `test_code` (logged in with 999999), `no_login` (participantIdSource
+ * "none", participantId "nologin"), `headset_dev_trial` (the run row says `devTrial: true` and no other v3 reason applies).
+ */
+export type DevTrialReason = 'editor' | 'before_start' | 'low_participant_number' | 'test_code' | 'no_login' | 'headset_dev_trial'
+  | 'excluded_id' | 'flagged';
 
 /** A manual decision for one run; `devTrial: false` makes it study data whatever the rule says. */
 export interface DevTrialFlag { devTrial: boolean; note?: string; by?: string; atMs?: number }
@@ -20,15 +24,31 @@ export interface StudyDecision {
   flag?: DevTrialFlag;
 }
 
-export type StudySessionFields = Pick<Session, 'runId' | 'participantId' | 'environment' | 'startedMs'>;
+export type StudySessionFields = Pick<Session, 'runId' | 'participantId' | 'environment' | 'startedMs'>
+  & Partial<Pick<Session, 'participantIdSource' | 'headsetDevTrial' | 'devBuild'>>;
 
 const PARTICIPANT = /^User(\d+)$/;
-export const REASON_ORDER: readonly DevTrialReason[] = ['editor', 'before_start', 'low_participant_number', 'excluded_id', 'flagged'];
+export const REASON_ORDER: readonly DevTrialReason[] = [
+  'editor', 'before_start', 'low_participant_number', 'test_code', 'no_login', 'headset_dev_trial', 'excluded_id', 'flagged',
+];
 
 /**
- * Study data only if ALL hold: environment in `environments`; started on/after `startedOnOrAfter` 00:00 local;
- * participantId is `User<n>` with n ≥ `minParticipantNumber`; runId not in `excludeRunIds`. `includeRunIds`
- * overrides the rule; a flag overrides everything. No config = every session is study data.
+ * Study filter v3 (PLAN §15.3 #2). Study data only if ALL hold: environment in `environments`; started on/after
+ * `startedOnOrAfter` 00:00 local; the participant rule below; runId not in `excludeRunIds`. `includeRunIds` overrides
+ * the rule; a manual flag overrides everything. No config = every session is study data.
+ *
+ * Participant rule, by the run row's `participantIdSource`:
+ *
+ * | participantIdSource          | rule                                                                  |
+ * |------------------------------|-----------------------------------------------------------------------|
+ * | typed                        | passes (a 6-digit study ID; the User<n> ≥ min rule does not apply)    |
+ * | test_code                    | dev trial: test_code                                                  |
+ * | none                         | dev trial: no_login                                                   |
+ * | editor                       | dev trial: editor                                                     |
+ * | absent / counter (old runs)  | participantId is `User<n>` with n ≥ `minParticipantNumber` (as before) |
+ *
+ * Then: run-row `devTrial: true` (e.g. a typed ID in the editor) → dev trial `headset_dev_trial` unless a reason above
+ * already says why. `devBuild` is never read: every llmAssistant study run is a Development Build.
  */
 export function classifySession(s: StudySessionFields, config: StudyFilterConfig | null | undefined, flag?: DevTrialFlag | null): StudyDecision {
   if (flag) return { included: !flag.devTrial, source: 'flag', reasons: flag.devTrial ? ['flagged'] : [], flag };
@@ -37,10 +57,15 @@ export function classifySession(s: StudySessionFields, config: StudyFilterConfig
   const reasons: DevTrialReason[] = [];
   if (config.environments.length && !config.environments.includes(s.environment)) reasons.push('editor');
   if (config.startedOnOrAfter && localDay(s.startedMs) < config.startedOnOrAfter) reasons.push('before_start');
-  if (config.minParticipantNumber !== null) {
+  const source = s.participantIdSource;
+  if (source === 'test_code') reasons.push('test_code');
+  else if (source === 'none') reasons.push('no_login');
+  else if (source === 'editor') { if (!reasons.includes('editor')) reasons.push('editor'); }
+  else if (source !== 'typed' && config.minParticipantNumber !== null) {
     const m = PARTICIPANT.exec(s.participantId);
     if (!m || Number(m[1]) < config.minParticipantNumber) reasons.push('low_participant_number');
   }
+  if (s.headsetDevTrial === true && !reasons.some((r) => r === 'editor' || r === 'test_code' || r === 'no_login')) reasons.push('headset_dev_trial');
   if (config.excludeRunIds.includes(s.runId)) reasons.push('excluded_id');
   return { included: reasons.length === 0, source: 'auto', reasons };
 }
@@ -58,6 +83,9 @@ export function reasonLabel(r: DevTrialReason, config: StudyFilterConfig | null 
     case 'editor': return 'editor run';
     case 'before_start': return `before ${config?.startedOnOrAfter ?? 'the study start'}`;
     case 'low_participant_number': return `below User${config?.minParticipantNumber ?? '?'}`;
+    case 'test_code': return 'test code';
+    case 'no_login': return 'no login';
+    case 'headset_dev_trial': return 'dev trial on the headset';
     case 'excluded_id': return 'excluded run id';
     case 'flagged': return 'flagged by hand';
   }

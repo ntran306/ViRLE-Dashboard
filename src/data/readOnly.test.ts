@@ -247,8 +247,10 @@ describe('read-only guarantee', () => {
       .flatMap((m) => m[1].split(',').map((s) => s.trim()).filter((s) => s && !s.startsWith('type ')));
   };
 
-  it('outside the writer files the database is read only with ref + onValue (plus getDatabase)', () => {
-    expect(new Set(files.filter((f) => !WRITER_FILES.includes(f)).flatMap(dbImports))).toEqual(new Set(['getDatabase', 'onValue', 'ref']));
+  it('outside the writer files the database is read only with ref + onValue (plus getDatabase), and get in one file', () => {
+    expect(new Set(files.filter((f) => !WRITER_FILES.includes(f)).flatMap(dbImports))).toEqual(new Set(['getDatabase', 'onValue', 'ref', 'get']));
+    // get() (a one-shot read) only for the on-demand v3 event log and participant index (PLAN §15.3 #3).
+    expect(files.filter((f) => dbImports(f).includes('get'))).toEqual(['src/data/eventsFirebase.ts']);
   });
 
   it.each(WRITER_FILES)('%s imports exactly onValue, ref, update, serverTimestamp and push', (file) => {

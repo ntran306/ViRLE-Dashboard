@@ -17,6 +17,7 @@ npm ci
 npm run dev:fixture      # http://localhost:5173/sessions, reads fixtures/synthetic-200.json, no sign-in
 npm run dev:viewer       # what a viewer account sees (D5): the summary of the fixture, no sign-in
 npm run dev:labels       # fixtures + 10 demo custom labels on 60 sessions (kept in the tab), no sign-in
+npm run dev:v3           # schemaVersion 3 fixture (events, participant index), e.g. /participants/104521, no sign-in
 npm test                 # Vitest (generates fixtures/synthetic-200.json first if missing)
 npm run build            # type-check (tsc -b) + production build into dist/ (served from /)
 npm run build:pages      # the GitHub Pages build: base /ViRLE-Dashboard/, 404.html fallback, then checks dist/
@@ -140,19 +141,14 @@ everything is in memory in the tab. To try it: `npm run dev:fixture`, open Surve
 ## Database rules
 
 `database.rules.json` is the full rules file to paste in the Firebase console (Realtime Database → Rules). **It is
-the rules published on 2026-12-12 (`rules/published-2026-12-12.rules.json`) plus one block: the four custom-label
-nodes under `dashboard/`**, not published yet ([Custom labels](#custom-labels)). `rules/rules-file.test.ts` fails
-unless cutting that 55-line block out gives the published file byte for byte, every published node is deep-equal, and
-the label rules are exactly the reviewed strings. The 2026-12-12 rules themselves are the
-rules published on 2026-12-10 (`rules/published-2026-12-10.rules.json`: the 2026-12-04 rules plus `dashboardFlags`
-and `dashboardFlagHistory`) plus four nodes, `dashboardStatus`, `dashboardStatusHistory`, `dashboard` and
-`dashboardViewers`, and one optional `reason` line in each of the two flag nodes. `rules/rules-file.test.ts` fails
-unless (a) the file is byte-identical to `rules/base-2026-12-11.rules.json` (main's rules after the status rework: the
-2026-12-10 rules plus the two status nodes) once `dashboard`, `dashboardViewers` and the two `reason` lines are cut
-out, (b) that base is byte-identical to the published file once the two status nodes are cut out, and (c) the file is
-byte-identical to `rules/base-2026-12-11-wp4.rules.json` (main's rules before the viewer work) once `dashboardViewers`
-and `dashboard/summary` + `dashboard/summaryHistory` are cut out. So root, `dashboardReaders`, the rest of the flag
-rules, the status nodes, the rest of `dashboard`, `modules` and `virle` are unchanged.
+the rules published on 2026-12-20** (`rules/published-2026-12-20.rules.json`, the current baseline):
+`rules/rules-file.test.ts` fails unless the two are byte-identical. That publish was the 2026-12-12 rules
+(`rules/published-2026-12-12.rules.json`, kept as history) plus the custom-label block (55 lines under `dashboard/`,
+`rules/base-2026-12-17-labels.rules.json`) plus the schemaVersion 3 blocks (127 lines): `dashboard/idBatches`,
+`dashboard/m4QuestionsHistory`, `dashboardAdmins`, `publicConfig/m4Questions`, `virleEvents` and `virleParticipants`.
+The test also checks that cutting the v3 blocks out of the file gives the labels base byte for byte, and cutting the
+label block out of that gives the 2026-12-12 file, so every earlier rule is unchanged (+182, −0 against 2026-12-12).
+Older bases (`published-2026-12-10`, `base-2026-12-11*`) document how the 2026-12-12 rules were built.
 
 - Flags: a reader on `dashboardReaders/`, a run that exists in `virle/runs`, non-null data (no deletes); `by` must be
   the signer's email, `atMs` the server time, `note` ≤ 200 characters, `reason` ∈ dev_trial / pilot / withdrew /
@@ -169,7 +165,7 @@ rules, the status nodes, the rest of `dashboard`, `modules` and `virle` are unch
   column. `surveyActive/<instrument>` = `{ datasetId, by, atMs, note? ≤ 200 }` must point at a dataset (existing or
   written in the same update) whose instrument is that key; it can be replaced, never deleted; its history is
   write-once. The 2,000-row limit is checked by the client (rules can't count children).
-- Custom labels (not published yet): `dashboard/labelDefs/<labelId>` (`labelId` a 20-character push id) =
+- Custom labels (published 2026-12-20): `dashboard/labelDefs/<labelId>` (`labelId` a 20-character push id) =
   `{ name 1–40 with no leading or trailing space, color ∈ slate / blue / teal / green / amber / orange / red / purple,
   description? ≤ 200, archived boolean, by, atMs }`; `dashboard/sessionLabels/<runId>/<labelId>` = `{ on boolean, by,
   atMs, note? ≤ 200 }`, only for a run in `virle/runs` **and** a label in `labelDefs` (checked against the stored data,
@@ -187,6 +183,22 @@ rules, the status nodes, the rest of `dashboard`, `modules` and `virle` are unch
   (replaced, never deleted); `summaryHistory/<pushId>` is write-once; both are `{ by, atMs, dashboardVersion 1–100,
   rulesVersion 1–100, schema: 1, json: 2–200,000 characters }`, no other keys.
 
+- schemaVersion 3 (published 2026-12-20; Unity VIRLE_FINAL_DATA_PLAN §2, §7, §10). Headsets write without signing
+  in, so every v3 node a headset writes is **write-once** (`!data.exists() && newData.exists()`, no edits, no
+  deletes) with closed keys:
+  - `virleEvents/<runId>/<NNNNNN>`: `event` ∈ the 22 event names, `seq` 1–999 999 and the key ends with it, `runId`,
+    `schemaVersion`; a `task_error` needs `data.code` ∈ wrong_spot / wrong_choice / wrong_touch / wrong_order /
+    dropped; strings capped (participantId 40, module 16, scene 100, sceneRow 200, build 100, …, `data/*` 200); any
+    other top-level key must be a scalar ≤ 200 characters.
+  - `virleParticipants/<6-digit id>/runs/<runId>`: the nine index fields only (`startedAtMs`, `resumeOf` 1–64, `site`
+    ≤ 20, …), nothing else.
+  - `publicConfig/m4Questions`: read by anyone (the headset loads it); written only by an admin
+    (`dashboardAdmins/<key>`, console-only like the reader list) while not `locked`, never deleted; `version` = 1 when
+    new, else the old version + 1, `updatedAtMs` = server time (so a partial edit is refused), questions `pre1…post3`
+    each `{ stem 1–300, options 0/1/2 { id, text }, distinct ids, correctSlot 0|1|2 }`.
+  - `dashboard/m4QuestionsHistory/<id>` and `dashboard/idBatches/<id>`: admin, write-once, `by` = the signer's email,
+    `atMs` = server time.
+
 `npm run test:rules` runs `rules/database.rules.emulator.test.ts` on the Realtime Database emulator under the demo
 project `demo-virle`, so it never reaches the real database: the 12-case flag matrix of PLAN §12.6, the status matrix
 S1–S11, and the `dashboard/` matrices R0–R2 (flag reason; R0: the published shape without a reason still works), D1–D2 (read access, closed elsewhere), N1–N3 (notes), F1–F3
@@ -194,7 +206,9 @@ S1–S11, and the `dashboard/` matrices R0–R2 (flag reason; R0: the published 
 summary, its history and their own entry and nothing else, writes nothing; readers publish; history write-once;
 invalid records; users on neither list denied; removing the entry revokes; headsets unaffected) and the custom-label
 matrix L1–L12 (reads, defs, assignments, missing run, unknown label, deletes, invalid defs, invalid assignments,
-history write-once, non-readers, headsets, other dashboard records unaffected), with headset writes replayed as
+history write-once, non-readers, headsets, other dashboard records unaffected) and the schemaVersion 3 file
+`rules/v3.rules.emulator.test.ts` (182 cases: events E1–E7, participant index P1–P5, M4 questions Q1–Q5, admins A1,
+ID batches B1–B3, history H1, unchanged nodes U1–U2), with headset writes replayed as
 unauthenticated REST PATCH / PUT. Nothing here publishes rules: that is done by hand in the console. `firebase.json`
 has no `database` target, so `firebase deploy` can't publish them either.
 
@@ -202,8 +216,7 @@ has no `database` target, so `firebase deploy` can't publish them either.
 
 1. `npm test` and `npm run test:rules` pass on the commit to publish.
 2. In the console (Realtime Database → Rules), check the live text equals the newest `rules/published-*.rules.json`
-   (now `published-2026-12-12`; the custom-label block is the only difference, `git diff --no-index
-   rules/published-2026-12-12.rules.json database.rules.json` = +55, −0).
+   (now `published-2026-12-20`, which is also `database.rules.json` until the next rules change).
    If it doesn't, stop: someone changed the rules since.
 3. Paste the whole `database.rules.json`, **Publish**.
 4. Rules Playground spot checks (authenticated, provider Google, with `email` and `email_verified: true` in the
@@ -213,7 +226,7 @@ has no `database` target, so `firebase deploy` can't publish them either.
    `dashboard/labelDefs` → denied. As a reader: write `null` to `dashboard/labelDefs/<an existing id>` → denied.
 5. Play one scene in the editor and one on a headset, and confirm both rows arrive (headset writes unchanged).
 6. Copy the published text to `rules/published-<date>.rules.json`, point `rules/rules-file.test.ts` at it as the new
-   baseline (it replaces `published-2026-12-10`, `base-2026-12-11` and `base-2026-12-11-wp4`), and commit. Roll back, if needed, from the console's rules history.
+   baseline (as `published-2026-12-20` replaced `published-2026-12-12`), and commit. Roll back, if needed, from the console's rules history.
 
 ## Viewer accounts (D5)
 
@@ -272,6 +285,7 @@ database.rules.json`): **+141 lines, −0**, every published rule unchanged:
 | File | What | In git |
 |---|---|---|
 | `fixtures/cases.json` | Hand-written runs, one per edge case: full M0→M4, quit in M2, SocialIssues replay, editor run, orphan row, stale run, `pending` participant, one optional M1 trade, M2 retries + pre/post gain, unpaired question, unknown scene, bad row. Written against "now" = 2026-12-02T12:00Z. | yes |
+| `fixtures/synthetic-v3.json` | schemaVersion 3 runs with `virleEvents` and `virleParticipants`: study ID 104521 (a run ended by a crash recorded at the next launch with missing event seqs, a resumed run with a login row and an M4 branch changed from social to ethical, a headset dev trial, an index-only run), the test code 999999, a no-login run and an old `User15` run. `npm run fixture:v3` (`npm run dev:v3` generates it first). | no, generated |
 | `fixtures/synthetic-200.json` | 200 simulated runs (~4.9 MB), `npm run fixture` (= `tsx scripts/make-fixture.ts --sessions 200 --seed 1`). Deterministic for a given seed. | no, generated |
 | `fixtures/surveys-synthetic.csv` | A fake survey export for the Surveys page: User11–User30 (User14 has no run in synthetic-200), `sus_total` and `nasa_tlx` 0–100, a `group` code, free-text `comments`, and fake `name` / `email` columns that the upload locks off. | yes |
 | `fixtures/synthetic-live.json` | 4 runs in progress **now** (one fine, one amber + long scene, one red heartbeat, one editor run) and one finished, for the Live page: `npm run fixture:live`, then `VITE_FIXTURE=synthetic-live` in `.env.fixture.local` and `npm run dev:fixture`. The times are relative to when it was generated: regenerate it after 30 min. | no, generated |
@@ -365,6 +379,11 @@ n ≥ `minParticipantNumber`, and its run id is not in `excludeRunIds`; `include
 else is a dev trial, shown with a "Dev trial (auto)" badge and its reasons; the Overview's Data checks strip lists them grouped by reason, and a
 dev trial's session page still opens by direct link. The environment select (`?env=device`) is an extra filter.
 `cases.json` has only User1–User10, so with the committed rule it shows 0 study sessions: turn on Show dev trials.
+
+schemaVersion 3 runs (6-digit study IDs) skip the `User<n>` rule and are sorted by the run row's
+`participantIdSource`: `typed` → study; `test_code` (999999), `none` (no login) and `editor` → dev trial. A run row
+with `devTrial: true` is a dev trial too ("dev trial on the headset"); `devBuild` alone never is. A Change label flag
+still wins both ways ([DATA_RULES.md](DATA_RULES.md) section 1).
 
 A reader can override the rule for one session on its page (**Change label**): Study or Dev trial, with an optional
 note (≤ 200 characters). The flag lives in `dashboardFlags/<runId>` = `{ devTrial, by, atMs, note? }`, overrides the
@@ -468,6 +487,22 @@ tab; `npm run dev:labels` starts with 10 demo labels on 60 sessions (one archive
   menu. Like Change label and Set status, the box stays hidden while signed out and until the rules are published (the
   read of `dashboard/notes` is denied), and the exports then have no notes. With fixtures, notes stay in memory in the
   tab.
+- **schemaVersion 3** runs also show: where the participant ID came from, the headset's dev-trial mark, site, course,
+  M4 questions (a version, or "built-in" when the run row has none), build code, development build, device; the
+  participant ID links to the participant page; a resumed run links to the run it resumes and shows its Introduction
+  login row apart ("login", not an M0 visit); a crash recorded by the next launch reads "crash (recorded at next
+  launch)"; answers show their tries and tasks their errors and first-correct time. **Event log**: a closed strip that
+  reads `virleEvents/<runId>` once when opened (never with the live data) and lists the events with missing seqs
+  ("13 of 16 events arrived · missing seq 5, 9–10") and a CSV download.
+
+## Participant page
+
+`/participants/:participantId` (B8, `src/model/participants.ts`): every run of one person, oldest first, from the
+participant index `virleParticipants/<id>` (read once when the page opens, only for 6-digit IDs) and from the loaded
+runs with that `participantId` (old `User<n>` runs have no index). Per run: start, status ("not loaded" for a run in
+the index whose rows have not arrived), the run it resumes, the modules it completed, dev trial, build, headset, site
+and where it was found. A module counts as complete for the person when any listed run completed it. Dev trials are
+hidden unless **Show dev trials** on the page is on. `npm run dev:v3`, then `/participants/104521`.
 
 ## Participant flow chart (V26)
 

@@ -1,7 +1,12 @@
 // database.rules.json = the rules the user published on 2026-12-12 (rules/published-2026-12-12.rules.json, what is
-// live) plus ONE block: the custom labels (PLAN.md §14), four new children of dashboard/ inserted between notes and
-// frozen (labelDefs, labelDefHistory, sessionLabels, sessionLabelHistory). The first describe below checks that: cut
-// the block out and the file is byte-identical to the 12-12 baseline, and every other node is deep-equal to it.
+// live) plus two unpublished batches, published together in one paste:
+//   1. the custom labels (PLAN.md §14), four new children of dashboard/ inserted between notes and frozen (labelDefs,
+//      labelDefHistory, sessionLabels, sessionLabelHistory); rules/base-2026-12-17-labels.rules.json is main's file
+//      with them (LABELS_BASE below);
+//   2. schemaVersion 3 (PLAN.md §15, §15.3): four new top-level nodes inserted before modules (dashboardAdmins,
+//      publicConfig, virleEvents, virleParticipants) and two new children of dashboard/ inserted before frozen
+//      (idBatches, m4QuestionsHistory). The last describe checks that: cut the two blocks out and the file is
+//      byte-identical to LABELS_BASE, and every other node is deep-equal to it.
 // The second describe documents how the 12-12 baseline (LIVE below) was built from the earlier published rules:
 // database.rules.json = the rules the user published on 2026-12-10 (rules/published-2026-12-10.rules.json: the
 // 2026-12-04 baseline plus the flag nodes, PLAN.md §12) plus
@@ -20,6 +25,10 @@ import { describe, expect, it } from 'vitest';
 
 const read = (name: string) => readFileSync(resolve(import.meta.dirname, name), 'utf8').replace(/\r\n/g, '\n');
 const CURRENT = read('../database.rules.json');
+/** Published by hand on 2026-12-20 (labels + schemaVersion 3 in one paste): what is live now. */
+const PUBLISHED_1220 = read('published-2026-12-20.rules.json');
+/** main's rules before schemaVersion 3: the 12-12 rules + the custom labels block. */
+const LABELS_BASE = read('base-2026-12-17-labels.rules.json');
 const PUBLISHED_1212 = read('published-2026-12-12.rules.json');
 /** What is live: the old checks below describe this file (database.rules.json before the labels block). */
 const LIVE = PUBLISHED_1212;
@@ -306,17 +315,17 @@ describe('the 2026-12-12 baseline (how it was built)', () => {
   });
 });
 
-// ---- Custom labels (PLAN.md §14): database.rules.json = LIVE + one inserted block -----------------------------------
+// ---- Custom labels (PLAN.md §14): LABELS_BASE = LIVE + one inserted block ------------------------------------------
 
 const LABEL_NODES = ['labelDefs', 'labelDefHistory', 'sessionLabels', 'sessionLabelHistory'];
 const LABEL_COLORS = ['slate', 'blue', 'teal', 'green', 'amber', 'orange', 'red', 'purple'];
 const PUSH = '/^[-A-Za-z0-9_]{20}$/';
 
-describe('database.rules.json = the 2026-12-12 rules + the custom labels block', () => {
-  const cur = JSON.parse(CURRENT) as Rules;
+describe('the labels base (base-2026-12-17-labels) = the 2026-12-12 rules + the custom labels block', () => {
+  const cur = JSON.parse(LABELS_BASE) as Rules;
   const live = JSON.parse(LIVE) as Rules;
   const isReader = (live.rules.virle as Record<string, string>)['.read'];
-  const lines = CURRENT.split('\n');
+  const lines = LABELS_BASE.split('\n');
   const start = lines.indexOf('      "labelDefs": {');
   const end = lines.indexOf('      "frozen": {');
   const dash = cur.rules.dashboard as Record<string, Node>;
@@ -418,5 +427,121 @@ describe('database.rules.json = the 2026-12-12 rules + the custom labels block',
     const text = lines.slice(start, end).join('\n');
     expect(text.match(/virle/g)?.length).toBe(2);
     expect(text.match(/root\.child\('virle'\)\.child\('runs'\)\.child\(\$runId\)\.exists\(\)/g)?.length).toBe(2);
+  });
+});
+
+// ---- schemaVersion 3 (PLAN.md §15, §15.3): database.rules.json = LABELS_BASE + two inserted blocks ----------------
+// Published 2026-12-20 (rules/published-2026-12-20.rules.json, the live baseline from then on; 12-12 kept as history).
+
+describe('the 2026-12-20 publish', () => {
+  it('database.rules.json is byte-identical to the rules published on 2026-12-20 (and to the v3 candidate)', () => {
+    expect(CURRENT).toBe(PUBLISHED_1220);
+    expect(read('v3-candidate.rules.json')).toBe(PUBLISHED_1220);
+  });
+});
+
+const V3_TOP = ['dashboardAdmins', 'publicConfig', 'virleEvents', 'virleParticipants'];
+const V3_DASH = ['idBatches', 'm4QuestionsHistory'];
+const V3_EVENTS = ['run_start', 'login', 'scene_enter', 'scene_exit', 'answer', 'task', 'task_error', 'm4_branch', 'heartbeat',
+  'app_pause', 'app_resume', 'focus_lost', 'focus_gained', 'headset_off', 'headset_on', 'app_quit', 'run_end',
+  'session_flag', 'tutor_question', 'tutor_rating', 'tutor_hint', 'tutor_link'];
+const V3_CODES = ['wrong_spot', 'wrong_choice', 'wrong_touch', 'wrong_order', 'dropped'];
+const WRITE_ONCE = '!data.exists() && newData.exists()';
+
+describe('database.rules.json = the labels base + the schemaVersion 3 blocks', () => {
+  const cur = JSON.parse(CURRENT) as Rules;
+  const base = JSON.parse(LABELS_BASE) as Rules;
+  const isReader = (base.rules.virle as Record<string, string>)['.read'];
+  const isAdmin = isReader.replace("root.child('dashboardReaders')", "root.child('dashboardAdmins')");
+  const author = "newData.child('by').val() == auth.token.email && newData.child('atMs').val() == now";
+  const lines = CURRENT.split('\n');
+  const dStart = lines.indexOf('      "idBatches": {');
+  const dEnd = lines.indexOf('      "frozen": {');
+  const tStart = lines.indexOf('    "dashboardAdmins": {');
+  const tEnd = lines.indexOf('    "modules": {');
+  const dash = cur.rules.dashboard as Record<string, Node>;
+  const events = (cur.rules.virleEvents as Record<string, Record<string, Node>>).$runId.$seq;
+  const index = ((cur.rules.virleParticipants as Record<string, Record<string, Node>>).$pid.runs as Record<string, Node>).$runId;
+  const cfg = (cur.rules.publicConfig as Record<string, Node>).m4Questions;
+  const batches = (dash.idBatches as Record<string, Node>).$batchId;
+  const hist = (dash.m4QuestionsHistory as Record<string, Node>).$entryId;
+
+  it('cutting out the two blocks (dashboard/ before frozen, top level before modules) gives the labels base byte for byte', () => {
+    expect(isAdmin).not.toBe(isReader);
+    expect(0 < dStart && dStart < dEnd && dEnd < tStart && tStart < tEnd).toBe(true);
+    expect(lines[dStart - 1]).toBe('      },');
+    expect(lines[tStart - 1]).toBe('    },');
+    expect(Object.keys(JSON.parse(`{${lines.slice(dStart, dEnd).join('\n').replace(/,\s*$/, '')}}`))).toEqual(V3_DASH);
+    expect(Object.keys(JSON.parse(`{${lines.slice(tStart, tEnd).join('\n').replace(/,\s*$/, '')}}`))).toEqual(V3_TOP);
+    expect([...lines.slice(0, dStart), ...lines.slice(dEnd, tStart), ...lines.slice(tEnd)].join('\n')).toBe(LABELS_BASE);
+  });
+
+  it('a pure addition of 127 lines: nothing of the labels base (or of the live 12-12 file) is edited', () => {
+    expect(lines.length - LABELS_BASE.split('\n').length).toBe(127);
+    expect(dEnd - dStart + (tEnd - tStart)).toBe(127);
+  });
+
+  it('every node of the labels base is deep-equal; the new nodes sit in place', () => {
+    const baseKeys = Object.keys(base.rules);
+    expect(Object.keys(cur.rules)).toEqual([...baseKeys.slice(0, baseKeys.indexOf('modules')), ...V3_TOP, 'modules', 'virle']);
+    for (const k of baseKeys) if (k !== 'dashboard') expect(JSON.stringify(cur.rules[k])).toBe(JSON.stringify(base.rules[k]));
+    const rest = Object.fromEntries(Object.entries(dash).filter(([k]) => !V3_DASH.includes(k)));
+    expect(JSON.stringify(rest)).toBe(JSON.stringify(base.rules.dashboard));
+    const baseDash = Object.keys(base.rules.dashboard as Node);
+    expect(Object.keys(dash)).toEqual([...baseDash.slice(0, baseDash.indexOf('frozen')), ...V3_DASH, ...baseDash.slice(baseDash.indexOf('frozen'))]);
+  });
+
+  it('virleEvents and virleParticipants: read by readers only; one unauthenticated write-once rule each, at the record', () => {
+    for (const k of ['virleEvents', 'virleParticipants']) expect(rulesOf(cur.rules[k], '.read')).toEqual([['', isReader]]);
+    expect(rulesOf(cur.rules.virleEvents, '.write')).toEqual([['/$runId/$seq', WRITE_ONCE]]);
+    expect(rulesOf(cur.rules.virleParticipants, '.write')).toEqual([['/$pid/runs/$runId', WRITE_ONCE]]);
+  });
+
+  it('an event: 6-digit key, seq == key, runId == key, schemaVersion 3, the 22-name list, task_error codes from the 5', () => {
+    expect(String(events['.validate'])).toContain('$seq.matches(/^[0-9]{6}$/)');
+    expect(JSON.stringify(events.seq)).toContain(".endsWith($seq)");
+    expect(events.runId).toEqual({ '.validate': 'newData.isString() && newData.val() == $runId' });
+    expect(events.schemaVersion).toEqual({ '.validate': 'newData.isNumber() && newData.val() == 3' });
+    expect(events.event).toEqual({ '.validate': `newData.isString() && (${V3_EVENTS.map((e) => `newData.val() == '${e}'`).join(' || ')})` });
+    expect(JSON.stringify((events.data as Node).code)).toContain(`(${V3_CODES.map((c) => `newData.val() == '${c}'`).join(' || ')})`);
+    // No closed key list (a new envelope field must not drop events): unknown keys are bounded scalars instead.
+    expect(events.$other).toEqual({ '.validate': '!newData.hasChildren() && (!newData.isString() || newData.val().length <= 200)' });
+  });
+
+  it('an index entry: 6-digit participant key, runId == key, the nine §10.3 fields only, schemaVersion 3', () => {
+    expect(String(index['.validate'])).toContain('$pid.matches(/^[0-9]{6}$/)');
+    expect(Object.keys(index)).toEqual(['.write', '.validate', 'runId', 'startedAtMs', 'startedUtc', 'resumeOf', 'devTrial', 'build', 'headsetId', 'site', 'schemaVersion', '$other']);
+    expect(index.$other).toEqual({ '.validate': false });
+  });
+
+  it('publicConfig: only m4Questions; read by anyone; written by an admin while not locked; version = old + 1', () => {
+    expect(Object.keys(cur.rules.publicConfig as Node)).toEqual(['m4Questions']);
+    expect(cfg['.read']).toBe(true);
+    expect(cfg['.write']).toBe(`${isAdmin} && data.child('locked').val() != true && newData.exists()`);
+    expect(String(cfg['.validate'])).toContain("newData.child('version').val() == data.child('version').val() + 1");
+    expect(Object.keys(cfg)).toEqual(['.read', '.write', '.validate', 'version', 'updatedAtMs', 'locked', 'questions', '$other']);
+  });
+
+  it('the question set is validated the same way in publicConfig and in the history', () => {
+    expect(hist.questions).toEqual(cfg.questions);
+    expect(String((cfg.questions as Node)['.validate'])).toBe("newData.hasChildren(['pre1', 'pre2', 'pre3', 'post1', 'post2', 'post3'])");
+  });
+
+  it('dashboardAdmins is console-only like dashboardViewers (a signed-in user reads only their own key)', () => {
+    expect(cur.rules.dashboardAdmins).toEqual(cur.rules.dashboardViewers);
+  });
+
+  it('the admin-only dashboard/ nodes: write-once by an admin, author + server time, closed keys, read via dashboard/.read', () => {
+    for (const r of [batches, hist]) {
+      expect(r['.write']).toBe(`${isAdmin} && ${WRITE_ONCE}`);
+      expect(String(r['.validate'])).toContain(author);
+      expect(r.$other).toEqual({ '.validate': false });
+    }
+    for (const k of V3_DASH) expect(rulesOf(dash[k], '.read')).toEqual([]);
+    expect(Object.keys(batches)).toEqual(['.write', '.validate', 'site', 'fromSerial', 'toSerial', 'count', 'by', 'atMs', '$other']);
+  });
+
+  it('nothing for the tutor yet (virleTutor waits for IRB sign-off)', () => {
+    expect(CURRENT).not.toContain('virleTutor');
   });
 });

@@ -1,6 +1,6 @@
 # ViRLE data rules
 
-Version: 2026-12-11
+Version: 2026-12-20
 
 How the ViRLE dashboard turns the headset data in the Firebase Realtime Database (`virle/`) into the numbers it shows
 and exports. This file holds rules only, never study data: every example below is made up. The code that applies
@@ -16,6 +16,7 @@ a copy in `docs/data-rules/DATA_RULES_<date>.md`, and is committed as `Data rule
 
 | Version | What changed |
 |---|---|
+| 2026-12-20 | schemaVersion 3 (Unity VIRLE_FINAL_DATA_PLAN v3, database rules published 2026-12-20): study filter by `participantIdSource` and the run-row `devTrial` (section 1); `recordOnly` scenes (section 2); the M4 branch is the latest Pre-visit pick (section 3); a resumed run's login row (section 4); `crash` and `endRecordedBy` from the run row (section 8); event-log gaps (section 9); answer tries and task errors (section 7); the participant view (section 16); v3 fields (section 15). |
 | 2026-12-11 | First version: counting rules (B3–B7), study filter and exclusions (C3), missing rows (C2), analysis export (B9), version and freeze (C5), fields of schemaVersion 2, fields planned in Unity. |
 
 ---
@@ -28,9 +29,24 @@ A session (one run, `runs/<runId>`) is **study data** only if every rule of `stu
 |---|---|---|
 | environment is listed | `["device"]` (headsets only) | `editor` |
 | started on or after (local midnight) | `2026-11-30` | `before_start` |
-| participant is `User<n>` with n ≥ | `11` | `low_participant_number` |
+| participant is `User<n>` with n ≥ (only runs with no `participantIdSource`, i.e. before schemaVersion 3) | `11` | `low_participant_number` |
 | run id not in `excludeRunIds` | `[]` | `excluded_id` |
 | `includeRunIds` | `[]` | always study data, whatever the rules above say |
+
+**schemaVersion 3 runs** (2026-12-20) say how the participant ID was entered (`participantIdSource` on the run row).
+This replaces the `User<n>` rule for them; the environment, date and run-id rules still apply:
+
+| `participantIdSource` | Meaning | Reason |
+|---|---|---|
+| `typed` | a 6-digit study ID typed on the headset (`SNNNNC`, Luhn check digit) | none: study data |
+| `test_code` | the test code `999999` | `test_code` |
+| `none` | no login (`participantId` `"nologin"`) | `no_login` |
+| `editor` | an editor run | `editor` (once, also when the environment rule fails) |
+| absent | an old run: the `User<n>` rule above applies | — |
+
+A run row with `devTrial: true` (the headset's own dev-trial switch) adds `headset_dev_trial`, unless `editor`,
+`test_code` or `no_login` already applies. `devBuild` (a development build of the app) is shown on the session page
+but never decides on its own.
 
 A reader's label on the session page (`dashboardFlags/<runId>`) wins over the rule both ways:
 
@@ -50,8 +66,11 @@ Every page, chart and export shows study sessions only unless "Show dev trials" 
 
 ## 2. Module complete
 
-First match wins. Required scenes = `scenes − optional − untracked` of the module in `modules.json`. Untracked
-scenes (M2 SensorLab and Sensor Placing; M3 Activity Selection, Masonry, Carpentry, Painters) never write a row.
+First match wins. Required scenes = `scenes − optional − untracked − recordOnly` of the module in `modules.json`.
+Untracked scenes never write a row. **Record-only scenes** (2026-12-20: M2 SensorLab and Sensor Placing; M3 Activity
+Selection, Masonry, Carpentry, Painters) write a row with times and tasks since schemaVersion 3, but are never needed
+for completion, are not in the funnels, and a missing row of theirs is no `W_MISSING_ROW` (section 9). They show as
+"record only" in the module's scene list.
 
 | # | Condition | Complete |
 |---|---|---|
@@ -81,9 +100,22 @@ SocialIssues → EthicalIssues, with SocialIssues cut short on purpose and the p
 | new | M4 - PreQuestions completed AND (SocialIssues OR EthicalIssues completed) AND M4 - PostQuestions completed |
 | old | (SocialIssues OR EthicalIssues completed) AND ≥ 1 answer with `phase: "post"` in M4 |
 
-`m4Branch` (first match): `answers/m4_branch.choice` (`social` / `ethical`) if recorded; else the branch scenes with a
-completed visit: one → `social` or `ethical`, both → `both`, none → `none`. Old runs usually show `ethical`, which
-is what was completed.
+`m4Branch` (2026-12-20, first match). "Before" = a lower scene `seq` than the first **completed** visit to SocialIssues
+or EthicalIssues (no such visit: every visit counts). A value other than `social` / `ethical` (e.g. `"unknown"`) is no
+branch and falls through to the next rule.
+
+| # | Condition | m4Branch |
+|---|---|---|
+| 1 | the **latest** `answers/m4_branch` pick (highest `seq`, then `order`; its last try, else `finalChoice`, else `choice`) in a visit before the first completed branch scene | that pick |
+| 2 | completed visits in both branch scenes | `both` |
+| 3 | completed visits in one branch scene | `social` / `ethical` |
+| 4 | a visit's `results.m4Branch` (latest visit first; e.g. the Post scene) | that value |
+| 5 | otherwise | `none` |
+
+So a participant who picks social, goes back and picks ethical before entering a branch scene is `ethical`; a pick
+made after a branch was completed (a replay of the Pre scene) does not change it. `m4_branch` is a choice, not a
+question: it has no `correct` key and is **never graded**, whatever the row says, so it never counts in a score. Old
+runs usually show `ethical`, which is what was completed.
 
 ## 4. Session status
 
@@ -101,7 +133,14 @@ Last activity = the newest of the run's `lastHeartbeatAtMs` (planned), `lastActi
 activity. A session with scene rows but no run row (orphan) is `unknown`. The headset's own `status` is kept as
 "recorded" (`recordedStatus`).
 
-`W_STATUS_MISMATCH`: the headset says `completed` but rule 2 fails, or says `quit_early` but rule 2 passes.
+`W_STATUS_MISMATCH`: the headset says `completed` but rule 2 fails, or says `quit_early` but rule 2 passes. A
+resumed run (below) is never flagged for "says completed": its earlier modules are in the run it resumes.
+
+**Resumed runs** (2026-12-20). A run with `resumeOf` (the participant logged in again and went on from the run named
+there) always opens an Introduction row first that only covers the login panel (~20–30 s, `quit_early`). That row is
+**login time**, not an M0 visit: it is left out of M0, the funnels, drop-off and module states, and shown on the
+session page as "login". Rule: the run has `resumeOf`, the row is M0 `Introduction`, not completed, and it is the
+run's first row. It still counts for last activity. M0 for the person comes from the participant view (section 16).
 
 ## 5. Status overrides
 
@@ -128,6 +167,10 @@ A session quits in at most one module. "Where people stop" (drop-off, Quit here 
 
 - **First attempt.** Per question per session, the answer from the visit with the lowest `seq` counts, with its
   `correct`, which the headset sets from the first answer inside that visit (retries only raise `attempts`).
+- **Tries** (schemaVersion 3): an answer may carry `attempt` (the scene attempt it was given in) and `tries/<n>` =
+  `{ choice, correct, tSec, utc }`, one per answer given in that visit. `tries` keys may come back as an array or an
+  object; both read the same, sorted by `n`. They are shown on the session page and in `answers.csv` (`tries` =
+  `#1 b ✗; #2 c ✓`); the score still uses the answer's own `correct` (the first try).
 - **Score** of a module phase = correct / graded first-attempt answers × 100. Ungraded answers (`correct: null`) don't
   count.
 - **Paired set** P of a module = sessions with ≥ 1 graded pre answer AND ≥ 1 graded post answer there. Mean pre,
@@ -149,14 +192,18 @@ First match wins.
 | `new_participant` | new participant | `endReason == "new_participant"` | in use |
 | `app_closed` | app closed | `endReason == "app_closed"` | in use |
 | `headset_off` | headset off / asleep | `endReason == "headset_off"`, or the last event was a pause with no resume | planned (Unity A5) |
+| `crash` | crash | run `endReason == "crash"` (schemaVersion 3: written by the next launch for a run that never ended) | in use (2026-12-20) |
 | (other value) | as sent, `_` read as spaces | any other non-empty `endReason` | in use |
-| `still_running` | still running | no `endReason` AND a heartbeat ≤ 2 min old | planned (Unity A5) |
-| `crash` | crash | no `endReason` AND the heartbeat stopped > 2 min | planned (Unity A5) |
+| `still_running` | still running | no `endReason` AND a heartbeat ≤ 2 min old | in use |
+| `crash` | crash | no `endReason` AND the heartbeat stopped > 2 min | in use |
 | `still_running` | still running | no `endReason`, no heartbeat data, AND the computed status (before any override) is `in_progress` | in use |
 | `no_end_recorded` | no end recorded | no `endReason` and no heartbeat data (every run before A5) | in use |
 
 The session page, `sessions.csv` (`endReasonLabel`) and the analysis export (`end_reason`) all use this one rule
 (`endReason` in `src/model/endReason.ts`), evaluated at the data time.
+
+The end reason is read from the **run row only**. The open scene row of a crashed run keeps its own `app_closed`.
+The run row's `endRecordedBy` (`live` / `next_launch`) is shown with it: "crash (recorded at next launch)".
 
 ## 9. Missing rows (C2)
 
@@ -165,7 +212,12 @@ The session page, `sessions.csv` (`endReasonLabel`) and the analysis export (`en
   was dropped as `W_BAD_ROW` is not missing);
 - a gap in the scene `seq` numbers between the lowest and the highest one seen.
 
-Planned (Unity A2): gaps in a per-event `seq` → `W_MISSING_EVENT` with a count.
+A seq the run lists for an untracked or record-only scene (section 2) is never a missing row.
+
+**Event log** (schemaVersion 3): `virleEvents/<runId>/<NNNNNN>` holds one event per key, `seq` 1, 2, … . The dashboard
+reads it only when a session page's Event log is opened (with its own CSV download), never with the live data. Missing events =
+the seqs from 1 to max(run-row `eventCount`, highest seq seen) with no event, shown as ranges ("5, 9–10") on the
+session page. The keys may come back as an array or an object; both read the same.
 
 Other data warnings: `W_BAD_ROOT`, `W_BAD_GROUP`, `W_BAD_ROW` (row missing `runId` / `module` / `scene` /
 `startedAtMs`, dropped), `W_BAD_RUN`, `W_BAD_RECORD`, `W_UNKNOWN_MODULE` (shown under `unlisted`),
@@ -179,6 +231,7 @@ Other data warnings: `W_BAD_ROOT`, `W_BAD_GROUP`, `W_BAD_ROW` (row missing `runI
 - Pauses are recorded per run only (`pauseCount`, `pausedTotalSec`, no times), so they can't be assigned to a module
   and are **not** subtracted from active time. Once Unity sends pause times per scene, active time will subtract them
   (a new version of these rules).
+- **Last activity** = the newest of the run's `lastActivityAtMs`, `lastHeartbeatAtMs` and its scene rows' activity.
 - Dates in file names and filters are local time; `*Utc` columns are ISO 8601 UTC.
 
 ## 11. App build and other run fields
@@ -186,6 +239,11 @@ Other data warnings: `W_BAD_ROOT`, `W_BAD_GROUP`, `W_BAD_ROW` (row missing `runI
 - `build` = the run row's `build`; when absent, **`1.0`** (every run so far is the first iteration of the app). A
   number is kept as text.
 - `headsetId`, `personalization`, `llmAssistant` = the run row's values; empty when absent.
+- schemaVersion 3 adds, from the run row: `site`, `course` (`"unset"` = not set), `buildCode`, `devBuild`,
+  `deviceModel`, `participantIdSource`, `devTrial` (`headsetDevTrial` in `sessions.csv`), `resumeOf`, `endRecordedBy`,
+  `eventCount`, `m4QuestionsVersion`. All are columns at the end of `sessions.csv`.
+- `m4QuestionsVersion` absent (or not a whole number ≥ 1) = the **built-in** M4 questions of the app; a number = that
+  version of `publicConfig/m4Questions`.
 
 ## 12. Analysis export (B9)
 
@@ -270,9 +328,32 @@ Scene row `virle/<groupKey>/<runId>_<NN>` (groupKey = `module<N>_<scene_snake>` 
 | `metrics/<key>` | any JSON; M2/M3 write `<questionId>_attempt<N>` per retry | retries per answer |
 | `results` | `{ … }` (what the scene's CompleteScene was given) | — |
 
-## 15. Fields planned in Unity (not sent yet)
+## 15. schemaVersion 3 fields (2026-12-20)
 
-The dashboard already reads these names; anything missing shows as "not recorded" and nothing breaks.
+Sent by the app from schemaVersion 3 on (Unity VIRLE_FINAL_DATA_PLAN v3); the database rules for the new nodes were
+published on 2026-12-20. Example values are made up.
+
+| Field | Where | Example | Used for |
+|---|---|---|---|
+| `participantId` | run row + every row | `"104521"` (`SNNNNC`: site 1–8, 4-digit serial, Luhn check digit over the first 5); `"999999"` test code; `"nologin"` | sections 1, 16 |
+| `participantIdSource` | run row | `"typed"` / `"test_code"` / `"none"` / `"editor"` | section 1 |
+| `devTrial` | run row, participant index | `false` | section 1 (`headset_dev_trial`) |
+| `resumeOf` | run row, participant index | `"20261219T140000Z_0a1b"` | sections 4, 16 |
+| `site`, `course` | run row | `"1"`, `"unset"` | section 11 |
+| `build`, `buildCode`, `devBuild`, `deviceModel`, `headsetId` | run row | `"1.0.0+20261219.abc1234"`, `12`, `false`, `"Quest 3"`, `"Quest-02"` | section 11 |
+| `endReason: "crash"`, `endRecordedBy` | run row | `"next_launch"` | section 8 |
+| `lastHeartbeatAtMs` | run row | ms since epoch | sections 4, 8, 10 |
+| `currentScene`, `currentModule` | run row | `"M2 - Sensor Placing"`, `"M2"` | read, not used yet (the Live page takes the open scene row) |
+| `eventCount` | run row | `27` | section 9 |
+| `m4QuestionsVersion` | run row | `1` (absent = built-in) | section 11 |
+| `answers/<id>/attempt`, `answers/<id>/tries/<n>` | answer | `2`, `{ "choice": "c", "correct": true, "tSec": 31 }` | section 7 |
+| `tasks/<id>/errors`, `tasks/<id>/firstCorrectSec`, `tasks/<id>/startedTSec` | task | `1`, `31.2`, `4.0` | session page, `tasks.csv` |
+| event log | `virleEvents/<runId>/<NNNNNN>` | `{ "event": "task_error", "seq": 7, "runId": "…", "schemaVersion": 3, "module": "M2", "scene": "…", "data": { "code": "wrong_spot" } }` | section 9 |
+| participant index | `virleParticipants/<id>/runs/<runId>` | `{ "startedAtMs": …, "resumeOf": "…", "devTrial": false, "build": "…", "headsetId": "…", "site": "1" }` | section 16 |
+
+## 15b. Fields planned in Unity before schemaVersion 3
+
+Kept for older runs. The dashboard reads these names; anything missing shows as "not recorded" and nothing breaks.
 
 | Field | Where | Type / values | Rule it feeds | Status |
 |---|---|---|---|---|
@@ -282,8 +363,17 @@ The dashboard already reads these names; anything missing shows as "not recorded
 | `headsetId` | run row | string, e.g. `"Quest-03"` | sections 11, 12 | planned (Unity A7) |
 | `m4Version` | run row | `"old"` \| `"new"` | section 3 | planned (Unity A3) |
 | `personalization`, `llmAssistant` | run row | bool | sections 11, 12 | planned (Unity A7) |
-| `participantId` (typed study ID) | run row + every row | e.g. `"045"`; test code `"999"` = dev trial | sections 1, 12 | planned (Unity A1) |
+| `participantId` (typed study ID) | run row + every row | superseded by section 15: 6-digit IDs, test code `"999999"` | sections 1, 12 | planned (Unity A1) |
 | `lastHeartbeatAtMs` | run row, every 30 s | ms since epoch | sections 4, 8 | planned (Unity A5) |
 | `endReason: "headset_off"` | run row | string | section 8 | planned (Unity A5) |
 | `answers/<id>/attempt` | answer | int, 1-based | section 7 (`attempt == 1` wins once sent) | planned (Unity A4) |
 | event log | e.g. `virle/events/<runId>/<seq>` | `{ event, seq, module, scene, headsetUtc, serverMs }` | section 9 | planned (Unity A2) |
+
+## 16. Participant view (2026-12-20)
+
+`/participants/<id>` lists every run of one person, oldest first: the runs in the participant index
+`virleParticipants/<id>/runs` (read once when the page opens, never with the live data) plus every loaded run with that
+`participantId` (old `User<n>` runs have no index entry). A run in the index only is "not loaded" (its rows have not
+arrived, or it is filtered out). Dev trials (`devTrial: true`) are hidden unless "Show dev trials" is on. A module is
+complete for the person when it is complete (section 2) in **any** of the runs listed; resumed runs link to the run
+they resume.

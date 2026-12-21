@@ -26,11 +26,19 @@ export interface AnswerRec {
   correct: boolean | null; graded: boolean; attempts: number; finalChoice: string;
   order: number; tSec: number; utcMs: number;
   retries: { attempt: number; value: unknown }[];   // from metrics <questionId>_attempt<N>, sorted by N
+  /** schemaVersion 3 (A4): run-wide try number of this visit's first answer (1 = first ever in the run). */
+  attempt?: number;
+  /** schemaVersion 3 (A4): every try in this visit, from `tries/<n>` (array or object), sorted by n. */
+  tries: AnswerTry[];
 }
+/** One `answers/<q>/tries/<n>` entry (n = run-wide try number). */
+export interface AnswerTry { n: number; choice: string; correct: boolean | null; tSec?: number; utcMs?: number }
 export interface TaskRec {
   taskId: string; sceneVisitId: string; module: ModuleId; scene: string;
   durationSec: number; success: boolean | null; attempts: number; order: number; tSec: number;
   extra?: Record<string, unknown>;
+  /** schemaVersion 3 (A8): TaskError calls + failed results; seconds from task start to the first success (null = never). */
+  errors?: number; firstCorrectSec?: number | null; startedTSec?: number;
 }
 export interface MetricRec { key: string; sceneVisitId: string; module: ModuleId; scene: string; value: unknown }
 
@@ -84,8 +92,29 @@ export interface Session {
   build: string;
   /** Unity A7 run-row fields; absent when not recorded (every run so far). */
   headsetId?: string; personalization?: boolean; llmAssistant?: boolean;
-  /** Run-row `site` / `course` (DEV_TASKS D7; Unity A1/A7, not sent yet): where and in which course the run took place. */
+  /** Run-row `site` (schemaVersion 3: from the study ID's first digit, "unset" for test / no login) and `course`
+   *  (always "unset" from the headset; joined later from a survey or a label, D7). */
   site?: string; course?: string;
+  // ---- schemaVersion 3 run-row fields (PLAN §15 #5, Unity plan §2.3); every one absent on older runs ----
+  schemaVersion?: number;
+  /** How the participant id was set: typed | test_code | none | editor (| counter on older runs). Drives the study filter. */
+  participantIdSource?: string;
+  /** The headset's own dev-trial mark (test code, no login, editor). Not the dashboard flag. */
+  headsetDevTrial?: boolean;
+  /** The run this one continues ("Continue where you stopped?" = Yes). */
+  resumeOf?: string;
+  /** `Debug.isDebugBuild`: shown as info only, never makes a dev trial on its own. */
+  devBuild?: boolean;
+  buildCode?: number; deviceModel?: string;
+  /** live | next_launch: who wrote the run's end reason. */
+  endRecordedBy?: string;
+  currentScene?: string; currentModule?: string;
+  /** Last event seq the run reported (events gap check). */
+  eventCount?: number;
+  /** M4 question set version; absent = the built-in questions. */
+  m4QuestionsVersion?: number;
+  /** A resumed run's Introduction row that only covers the login panel (§15.3): kept out of M0 and the paths. */
+  loginVisit?: SceneVisit;
   modules: Partial<Record<ModuleId, ModuleVisit>>;   // a module without scene visits (not_started) is absent
   sceneVisits: SceneVisit[];     // seq order
   lastScene?: string;
@@ -113,6 +142,11 @@ export type WarningCode =
 export interface ModuleDef {
   id: Exclude<ModuleId, 'unlisted'>; title: string; subtitle: string;
   scenes: string[]; optional: string[]; untracked: string[];
+  /**
+   * schemaVersion 3 `recordOnlyScenes` (Unity plan §2.7): the scene writes a row and events, but never counts toward
+   * completion or optionalMin, and a missing row is no warning (modules.json `recordOnly`, default []).
+   */
+  recordOnly: string[];
   /** How many optional scenes must be completed (modules.json `optionalMin`, default 1; ignored when `optional` is empty). */
   optionalMin: number;
   /** An older scene layout of the same module still in the data (M4 before the split). */

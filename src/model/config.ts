@@ -1,4 +1,4 @@
-// Module config helpers (PLAN.md §3). `required(M) = scenes − optional − untracked`.
+// Module config helpers (PLAN.md §3). `required(M) = scenes − optional − recordOnly − untracked`.
 import rawConfig from '../config/modules.json';
 import type { LegacyLayout, ModuleDef, ModuleId, ModulesConfig, Phase, QuestionPairConfig, StudyFilterConfig } from './types.ts';
 import { MODULE_IDS } from './types.ts';
@@ -31,6 +31,8 @@ export function parseConfig(json: unknown): ModulesConfig {
       scenes: strList(m.scenes),
       optional: strList(m.optional),
       untracked: strList(m.untracked),
+      // Unity's ModuleMenuConfig calls the list `recordOnlyScenes`; modules.json uses `recordOnly` (either is read).
+      recordOnly: strList(m.recordOnly ?? m.recordOnlyScenes).filter((s) => !strList(m.optional).includes(s)),
       optionalMin: countOr(m.optionalMin, 1),
       ...(parseLegacy(m.legacy) ? { legacy: parseLegacy(m.legacy) } : {}),
     };
@@ -81,9 +83,14 @@ export function moduleLabel(config: ModulesConfig, id: ModuleId): string {
   return sub ? `${id} ${sub}` : id;
 }
 
-/** required(M) = scenes − optional − untracked, in config order. */
+/** required(M) = scenes − optional − recordOnly − untracked, in config order. */
 export function requiredScenes(def: ModuleDef): string[] {
-  return def.scenes.filter((s) => !def.optional.includes(s) && !def.untracked.includes(s));
+  return def.scenes.filter((s) => !def.optional.includes(s) && !def.untracked.includes(s) && !def.recordOnly.includes(s));
+}
+
+/** Scenes that never count for completion and whose rows may be absent without a warning: recordOnly + untracked. */
+export function uncountedScenes(def: ModuleDef): string[] {
+  return def.scenes.filter((s) => def.untracked.includes(s) || def.recordOnly.includes(s));
 }
 
 /** How many optional scenes a complete module needs: `optionalMin`, capped at the number of optional scenes. */
@@ -91,7 +98,7 @@ export function optionalNeeded(def: ModuleDef): number {
   return Math.min(def.optionalMin, def.optional.length);
 }
 
-/** Scenes that can produce rows (scenes − untracked), in config order. */
+/** Scenes that can produce rows (scenes − untracked; recordOnly scenes do write rows), in config order. */
 export function trackedScenes(def: ModuleDef): string[] {
   return def.scenes.filter((s) => !def.untracked.includes(s));
 }

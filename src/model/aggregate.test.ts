@@ -88,10 +88,12 @@ describe('moduleSummary on cases.json', () => {
     expect(m.metrics.find((x) => x.key === 'intro_video_watched')?.categorical).toEqual([{ value: 'true', n: 3 }]);
     expect(m.tasks.find((t) => t.taskId === 'exo_station_2')).toMatchObject({ n: 3, successPct: 0 });
   });
-  it('M2/M3: untracked scenes are left out; unknown scenes go at the end', () => {
-    expect(moduleSummary(cases, 'M2', config).scenes.map((s) => s.scene)).not.toContain('M2 - SensorLab');
+  it('M2/M3: recordOnly scenes are listed but never required; unknown scenes go at the end', () => {
+    const m2 = moduleSummary(cases, 'M2', config).scenes;
+    expect(m2.find((s) => s.scene === 'M2 - SensorLab')).toMatchObject({ required: false, optional: false, recordOnly: true });
+    expect(m2.find((s) => s.scene === 'M2 - PreQuestion1')).toMatchObject({ required: true, recordOnly: false });
     const m3 = moduleSummary(cases, 'M3', config).scenes;
-    expect(m3.at(-1)).toMatchObject({ scene: 'M3 - Bonus Lab', required: false, optional: false, visits: 1 });
+    expect(m3.at(-1)).toMatchObject({ scene: 'M3 - Bonus Lab', required: false, optional: false, recordOnly: false, visits: 1 });
   });
 });
 

@@ -42,7 +42,7 @@ describe('csv', () => {
       expect(lines.length, name).toBe(rows[name as keyof typeof rows].length + 1);
     }
     expect(files['sessions.csv'].split('\r\n')[0]).toBe(
-      'runId,participantId,environment,status,endReason,orphan,startedUtc,endedUtc,startedMs,endedMs,durationSec,pauseCount,pausedTotalSec,sceneVisits,lastScene,M0_state,M1_state,M2_state,M3_state,M4_state,recordedStatus,lastActivityUtc,m4Version,m4Branch,missingRows,devTrial,flaggedBy,flaggedAtUtc,statusOriginal,statusOverride,statusSetBy,statusSetAtUtc,endReasonLabel,lastHeartbeatUtc,notes,build,headsetId,personalization,llmAssistant,labels');
+      'runId,participantId,environment,status,endReason,orphan,startedUtc,endedUtc,startedMs,endedMs,durationSec,pauseCount,pausedTotalSec,sceneVisits,lastScene,M0_state,M1_state,M2_state,M3_state,M4_state,recordedStatus,lastActivityUtc,m4Version,m4Branch,missingRows,devTrial,flaggedBy,flaggedAtUtc,statusOriginal,statusOverride,statusSetBy,statusSetAtUtc,endReasonLabel,lastHeartbeatUtc,notes,build,headsetId,personalization,llmAssistant,labels,schemaVersion,participantIdSource,headsetDevTrial,resumeOf,site,course,endRecordedBy,eventCount,m4QuestionsVersion,buildCode,devBuild,deviceModel');
     expect(files['module_visits.csv'].split('\r\n')[0]).toMatch(/,lastScene,m4Version,m4Branch$/);
     const c001 = cases.find((s) => s.runId.endsWith('c001'));
     expect(rows['sessions.csv'].find((r) => r.runId === c001?.runId)).toMatchObject({ recordedStatus: 'completed', m4Version: 'old', m4Branch: 'both', missingRows: 0 });
@@ -122,7 +122,7 @@ describe('csv: end reason (B7) and researcher notes (D2)', () => {
     const files = buildCsvFiles([s1], undefined, { labels: { defs, assigns } });
     expect(files['session_labels.csv'].split('\r\n')[0]).toBe('runId,participant,labelId,labelName,on,by,atUtc');
     expect(files['session_labels.csv']).toContain(`'${L1},Pilot,true`);
-    expect(files['sessions.csv'].split('\r\n')[0].endsWith(',llmAssistant,labels')).toBe(true);
+    expect(files['sessions.csv'].split('\r\n')[0].includes(',llmAssistant,labels,')).toBe(true);
   });
   it('no labels (read denied, or none yet): empty column and a header-only session_labels.csv', () => {
     const files = buildCsvFiles([s1]);

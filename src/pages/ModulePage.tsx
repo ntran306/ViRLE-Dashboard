@@ -69,7 +69,7 @@ export function ModulePage() {
 
   const sceneCols: Column<SceneSummary>[] = [
     { key: 'scene', label: 'Scene', value: (r) => r.scene, render: (r) => <Link to={to('/sessions', { module, scene: r.scene })} className={ui.textLink}>{r.scene}</Link> },
-    { key: 'kind', label: 'Kind', value: (r) => (r.required ? 'required' : r.optional ? 'optional' : 'not in config') },
+    { key: 'kind', label: 'Kind', value: (r) => (r.required ? 'required' : r.optional ? 'optional' : r.recordOnly ? 'record only' : 'not in config') },
     { key: 'sessions', label: 'Sessions', value: (r) => r.sessions, num: true, small: (r) => r.sessions < smallN },
     { key: 'visits', label: 'Visits', value: (r) => r.visits, num: true },
     { key: 'completion', label: 'Completed', value: (r) => r.completionPct, bar: (r) => r.completionPct, render: (r) => `${fmtPct(r.completionPct)} (${r.completedSessions})`, num: true, small: (r) => r.sessions < smallN },

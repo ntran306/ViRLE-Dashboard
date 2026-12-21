@@ -18,7 +18,8 @@ import { NotesBox } from '../notes/NotesBox.tsx';
 import { LabelHistory } from '../labels/LabelHistory.tsx';
 import { SessionLabels } from '../labels/SessionLabels.tsx';
 import { SurveyScoresBlock } from '../surveys/SurveyViews.tsx';
-import { endReason, type EndInfo } from '../model/endReason.ts';
+import { endLabel, endReason, type EndInfo } from '../model/endReason.ts';
+import { EventLog } from './EventLog.tsx';
 import { etClock, etDateTime } from '../model/sceneTimeline.ts';
 import { SceneTimelineTable } from './SceneTimelineTable.tsx';
 import { MODULE_IDS, moduleDef, type AnswerRec, type MetricRec, type ModuleVisit, type SceneVisit, type Session, type TaskRec } from '../model/index.ts';
@@ -67,7 +68,7 @@ export function SessionDetailPage() {
     <main className={ui.page}>
       <Link to={to('/sessions')} className={`${ui.textLink} ${ui.back}`}><Icon icon={ArrowLeft} size={14} /> All sessions</Link>
       <div className={ui.pageHead}>
-        <h1>What did {s.participantId} do in this session?</h1>
+        <h1>What did <Link to={to(`/participants/${encodeURIComponent(s.participantId)}`)} className={ui.textLink} title="Every session of this participant">{s.participantId}</Link> do in this session?</h1>
         <span className={ui.mono}>{s.runId}</span>
         {/* Status badge and the status-override control (src/status/). */}
         <span className={styles.studyGroup}>
@@ -105,9 +106,31 @@ export function SessionDetailPage() {
         <Stat label="Automatic status" value={statusWord(recordedStatus(s))} />
         <Stat label="Final status" value={`${statusWord(s.status)}${s.override ? ' (manual)' : ''}`} />
         {s.recordedStatus ? <Stat label="Recorded by headset" value={statusWord(s.recordedStatus)} /> : null}
-        <Stat label="End reason" value={end.label} />
+        <Stat label="End reason" value={endLabel(end)} />
         <Stat label="Last activity" value={fmtDateTime(s.lastActivityMs)} />
+        {/* schemaVersion 3 run-row fields (absent on older runs). */}
+        {s.participantIdSource ? <Stat label="Participant ID from" value={ID_SOURCE[s.participantIdSource] ?? s.participantIdSource} /> : null}
+        {s.headsetDevTrial !== undefined ? <Stat label="Headset dev trial" value={s.headsetDevTrial ? 'yes' : 'no'} /> : null}
+        {s.site ? <Stat label="Site" value={s.site} /> : null}
+        {s.course && s.course !== 'unset' ? <Stat label="Course" value={s.course} /> : null}
+        {s.schemaVersion !== undefined && s.schemaVersion >= 3 ? <Stat label="M4 questions" value={s.m4QuestionsVersion !== undefined ? `version ${s.m4QuestionsVersion}` : 'built-in'} /> : null}
+        {s.buildCode !== undefined ? <Stat label="Build code" value={String(s.buildCode)} /> : null}
+        {s.devBuild !== undefined ? <Stat label="Development build" value={s.devBuild ? 'yes (info only)' : 'no'} /> : null}
+        {s.deviceModel ? <Stat label="Device" value={s.deviceModel} /> : null}
       </div>
+      {s.resumeOf ? (
+        <p className={ui.note}>
+          Continues session <Link to={to(`/sessions/${s.resumeOf}`)} className={`${ui.textLink} ${ui.mono}`}>{s.resumeOf}</Link>
+          {' '}(“Continue where you stopped?”). Modules done there count for the participant: see{' '}
+          <Link to={to(`/participants/${encodeURIComponent(s.participantId)}`)} className={ui.textLink}>all sessions of {s.participantId}</Link>.
+        </p>
+      ) : null}
+      {s.loginVisit ? (
+        <p className={ui.note}>
+          Login: the {s.loginVisit.scene} row #{s.loginVisit.seq} ({fmtSecAsMin(s.loginVisit.durationSec)}) only covers the login panel of this
+          resumed session, so it is not counted as an M0 visit.
+        </p>
+      ) : null}
       {warnings.length ? (
         <div className={`${ui.notice} ${styles.warnings}`}>
           <strong className={ui.withIcon}><span style={{ display: 'inline-flex', color: 'var(--warning)' }}><Icon icon={TriangleAlert} /></span> {warnings.length} data warning{warnings.length === 1 ? '' : 's'} for this run</strong>
@@ -122,6 +145,7 @@ export function SessionDetailPage() {
         {s.sceneVisits.length ? <Timeline session={s} onPick={openVisit} /> : null}
         {s.sceneVisits.length ? <SceneTimelineTable session={s} onPick={openVisit} /> : null}
         <AnswerGrid session={s} cohort={a.all().questions} smallN={a.config.smallN} />
+        <EventLog session={s} />
       </div>
 
       <h2 className={ui.sectionTitle}>Which scenes did they visit?</h2>
@@ -130,9 +154,14 @@ export function SessionDetailPage() {
   );
 }
 
+const ID_SOURCE: Record<string, string> = {
+  typed: 'typed study ID', test_code: 'test code', none: 'no login', editor: 'editor', counter: 'User counter (older build)',
+};
+
 /** B7: "Ended: app closed · last activity 14:32 ET" ("last heartbeat" once the run sends one, Unity A5). */
 function EndLine({ end }: { end: EndInfo }) {
-  const head = end.kind === 'running' ? 'Still running' : end.kind === 'no_end' ? 'No end recorded' : end.kind === 'crash' ? 'Ended: crash (heartbeat stopped)' : `Ended: ${end.label}`;
+  const head = end.kind === 'running' ? 'Still running' : end.kind === 'no_end' ? 'No end recorded'
+    : end.kind === 'crash' ? (end.recordedBy ? `Ended: ${endLabel(end)}` : 'Ended: crash (heartbeat stopped)') : `Ended: ${endLabel(end)}`;
   return (
     <p className={styles.ended}>
       <strong>{head}</strong>
@@ -215,6 +244,7 @@ function VisitRow({ v }: { v: SceneVisit }) {
                 { key: 'final', label: 'Final choice', value: (r) => r.finalChoice },
                 { key: 't', label: 't (s)', value: (r) => r.tSec, num: true },
                 { key: 'retries', label: 'Retries', value: (r) => (r.retries.length ? r.retries.map((x) => `#${x.attempt} ${json(x.value)}`).join('; ') : '') },
+                { key: 'tries', label: 'Tries (run-wide #)', value: (r) => r.tries.map((x) => `#${x.n} ${x.choice}${x.correct === true ? ' ✓' : x.correct === false ? ' ✗' : ''}`).join('; ') },
               ]}
             />
           </>
@@ -230,6 +260,8 @@ function VisitRow({ v }: { v: SceneVisit }) {
                 { key: 'dur', label: 'Duration', value: (r) => r.durationSec, render: (r) => fmtSecAsMin(r.durationSec), num: true },
                 { key: 'success', label: 'Success', value: (r) => bool(r.success), render: (r) => boolCell(r.success) },
                 { key: 'attempts', label: 'Attempts', value: (r) => r.attempts, num: true },
+                { key: 'errors', label: 'Errors', value: (r) => r.errors ?? null, num: true },
+                { key: 'first', label: 'First correct (s)', value: (r) => (r.firstCorrectSec === undefined ? null : r.firstCorrectSec ?? 'never') },
                 { key: 'extra', label: 'Extra', value: (r) => (r.extra ? json(r.extra) : '') },
               ]}
             />

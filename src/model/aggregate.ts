@@ -29,7 +29,10 @@ export interface ModuleSummary {
   scenes: SceneSummary[]; questions: QuestionSummary[]; tasks: TaskSummary[]; metrics: MetricSummary[];
 }
 export interface SceneSummary {
-  scene: string; required: boolean; optional: boolean; visits: number; sessions: number;
+  scene: string; required: boolean; optional: boolean;
+  /** A recordOnly scene (schemaVersion 3): has rows, never counts for completion. */
+  recordOnly: boolean;
+  visits: number; sessions: number;
   completedVisits: number;
   completedSessions: number;                                // sessions with ≥ 1 completed visit
   completionPct: number | null;                             // completedSessions / sessions
@@ -347,7 +350,8 @@ export function moduleSummary(sessions: readonly Session[], module: ModuleId, co
     const replayRuns = new Set(vs.filter((v) => v.sceneAttempt > 1).map((v) => v.runId)).size;
     const optional = def?.optional.includes(scene) ?? false;
     return {
-      scene, required: def ? known.includes(scene) && !optional : false, optional,
+      scene, required: def ? known.includes(scene) && !optional && !def.recordOnly.includes(scene) : false, optional,
+      recordOnly: def?.recordOnly.includes(scene) ?? false,
       visits: vs.length, sessions: runs.size,
       completedVisits: completedVs.length, completedSessions: completedRuns,
       completionPct: pct(completedRuns, runs.size),
