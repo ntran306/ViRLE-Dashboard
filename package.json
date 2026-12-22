@@ -25,6 +25,7 @@
     "test": "vitest run --exclude src/model/perf.test.ts && vitest run src/model/perf.test.ts",
     "test:rules": "firebase emulators:exec --only database --project demo-virle \"vitest run --config vitest.rules.config.ts\"",
     "test:watch": "vitest",
+    "mock:lab": "tsx scripts/mock-lab-api.ts",
     "fixture": "tsx scripts/make-fixture.ts --sessions 200 --seed 1",
     "fixture:live": "tsx scripts/make-live-fixture.ts",
     "fixture:v3": "tsx scripts/make-v3-fixture.ts",
