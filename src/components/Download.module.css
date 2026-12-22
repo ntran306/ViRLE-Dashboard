@@ -17,6 +17,8 @@
 }
 .item:hover:not([aria-disabled='true']) { background: var(--surface-2); }
 .item[aria-disabled='true'] { color: var(--text-2); cursor: not-allowed; }
+.withIcon { display: inline-flex; align-items: baseline; gap: 8px; }
+.withIcon > svg { align-self: center; flex: none; }
 .hint { color: var(--text-2); font-size: 11px; }
 .error { color: var(--serious); font-size: 12px; margin: 4px 8px; max-width: 240px; }
 
@@ -29,6 +31,13 @@
 }
 .exportAll:hover:not(:disabled) { background: var(--surface-2); }
 .exportAll:disabled { cursor: progress; color: var(--text-2); }
+
+/* The labelled menu (Overview, Export): right-aligned like the Raw data menu. */
+.textMenu { margin-left: auto; }
+.textMenu > .exportAll { list-style: none; width: fit-content; }
+.textMenu > .exportAll::-webkit-details-marker { display: none; }
+.textMenu[open] > .exportAll { background: var(--surface-2); }
+.textMenu > .panel { width: max-content; max-width: calc(100vw - 32px); }
 
 /* Saved: the icon is a Check for 1.2 s (useSavedFlag); the text goes to screen readers. */
 [data-saved] { color: var(--good) !important; }

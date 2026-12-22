@@ -289,7 +289,7 @@ Database → Data → add `dashboardViewers/<email lower-cased, every "." replac
 anything but `true`) revokes access on their next read. Don't also add them to `dashboardReaders/`: a reader gets the
 full app.
 
-**Publishing the summary** (a reader, Overview → **Publish summary for viewers**, next to Freeze dataset; the button
+**Publishing the summary** (a reader, Overview → **Export** → **Publish summary for viewers**; the menu
 shows when it was last published): builds `src/model/summary.ts` `buildSummary()` over every study session with no
 other filters (the Overview's default view) and writes it as one JSON string to `dashboard/summary/latest`, plus a
 write-once copy under `dashboard/summaryHistory/`. Viewers see it as of that moment; publish again after new
@@ -389,7 +389,8 @@ Every chart has a **Download** menu (the icon next to Show table) with three for
   "Including dev trials") and the active filters, the data time, the legend, and the chart.
 - **CSV** of the rows in the chart's table view.
 
-Every table also has a **CSV** button. On the Overview, **Export all** saves one `.zip` with every chart as PNG and CSV,
+Every table also has a **CSV** button. The Overview's **Export** menu holds Export all, Analysis export, Freeze dataset,
+Publish summary for viewers and Summary PDF. **Export all** saves one `.zip` with every chart as PNG and CSV,
 every table as CSV, and a `README.txt` that lists the filters, the data time, the counts, the dashboard version and the
 DATA_RULES.md version. All files follow the current filters and the Show dev trials toggle, and are named
 `virle_<page>_<chartId>_<YYYY-MM-DD>_<study|all>.<ext>`, for example `virle_overview_v6_2026-12-04_study.png`. CSVs are
@@ -401,7 +402,7 @@ e.g. `0.3.0+de838d8 2026-12-11` (`+unknown` without git), defined as `__APP_VERS
 export) ends in a `dashboard_version` column, the Export all `README.txt` has `Dashboard:` and `Rules:` lines, and every
 PNG / SVG caption ends in `Dashboard <version>`.
 
-**Analysis export (B9).** The Overview's **Analysis export** saves `virle_analysis_<YYYY-MM-DD>_<study|all>.csv`: one
+**Analysis export (B9).** **Analysis export**, in the Overview's **Export** menu, saves `virle_analysis_<YYYY-MM-DD>_<study|all>.csv`: one
 row per participant × module M0–M4 (every participant gets all five rows), for matching to surveys by participant ID.
 Columns: `participant_id, run_ids, module, completed, active_minutes, pre_first_pct, post_first_pct, m4_branch,
 m4_version, end_reason, build, headset_id, personalization, llm_assistant, dashboard_version, data_snapshot_utc`.
@@ -410,7 +411,7 @@ only (`pauseCount`, `pausedTotalSec`, no times), so they can't be put in a modul
 else `1.0`; `headset_id`, `personalization`, `llm_assistant` stay empty until Unity sends them. Built by
 `analysisRows()` in `src/model/analysisExport.ts`; every rule is in [DATA_RULES.md](DATA_RULES.md) §12.
 
-**Freeze dataset (C5).** Next to it, **Freeze dataset** (signed-in readers) writes one write-once record through
+**Freeze dataset (C5).** In the same menu, **Freeze dataset** (signed-in readers) writes one write-once record through
 `src/data/frozen.ts`: `dashboard/frozen/<YYYY-MM-DD>_<pushId>` = `{ by, atMs, dashboardVersion, rulesVersion,
 rawSha256, analysisCsv }`, where `analysisCsv` is the analysis export of every study session (no other filters),
 `rulesVersion` the `Version:` line of DATA_RULES.md and `rawSha256` the SHA-256 of the raw `virle` snapshot as JSON with
@@ -608,7 +609,7 @@ shows its choice breakdown (V9) at the top.
 
 ## Summary PDF
 
-**Summary PDF** on the Overview prints one US Letter page (in Chrome: Save as PDF): the date, the dashboard version
+**Summary PDF** in the Overview's **Export** menu prints one US Letter page (in Chrome: Save as PDF): the date, the dashboard version
 (once the build defines `__APP_VERSION__`), the filters and data time, enrolled / included / excluded / completed
 counts, completion by module (V2), pre → post by module over paired sessions (V4) and the flow chart (V26). It uses
 `window.print()` and a print stylesheet (no library); the sheet is in light colours whatever the theme, and is capped

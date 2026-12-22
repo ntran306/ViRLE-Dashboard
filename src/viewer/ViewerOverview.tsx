@@ -9,6 +9,7 @@ import { FlowSvg } from '../charts/flow.tsx';
 import { runsTextDefault, type FlowText } from '../charts/flowText.ts';
 import flowStyles from '../charts/flow.module.css';
 import { bandPadding, fifty, PCT_DOMAIN, pctFormat, pctTicks, Plot, plot, TIP } from '../charts/plot.ts';
+import { countAxis, maxOf } from '../charts/ticks.ts';
 import { FORCED_VIEWER } from '../data/index.ts';
 import { DataContext, type DataState } from '../data/useData.ts';
 import { dayToDate, fmtDate, fmtDateTime, fmtGain, fmtPct, fmtPts } from '../lib/format.ts';
@@ -66,7 +67,7 @@ function Funnel({ s, subtitle }: { s: SummaryBody; subtitle: string }) {
   const render = useCallback((width: number) => plot({
     width, height: rows.length * 40 + 30, marginLeft: 190, marginRight: 130,
     // At least 0–3 on x: with every module hidden all bars are 0 and the axis would have no range.
-    x: { label: 'sessions', grid: true, nice: true, domain: [0, Math.max(s.smallN, ...rows.map((r) => r.started))], tickFormat: (d: number) => (Number.isInteger(d) ? String(d) : '') },
+    x: { label: 'sessions', grid: true, ...countAxis(Math.max(s.smallN, maxOf(rows, (r) => r.started))) },
     y: { domain: rows.map((r) => r.name), label: null, padding: bandPadding(40) },
     marks: [
       Plot.barX(rows, { y: 'name', x: 'started', fill: 'var(--seq-250)', rx2: 4 }),
@@ -225,7 +226,7 @@ export function ViewerOverview() {
   else if (summary.status === 'error') {
     body = <Notice title="Can't load the summary.">{summary.readDenied ? 'The database refused the read: this account is not on the viewer list (or the viewer rules are not published yet).' : summary.error}</Notice>;
   } else if (summary.status !== 'ready' || (FORCED_VIEWER && !latest)) body = <p className={ui.meta}>Loading the summary…</p>;
-  else if (!latest) body = <Notice title="No summary published yet.">The study team publishes it from the dashboard (Overview → Publish summary for viewers). Check back later.</Notice>;
+  else if (!latest) body = <Notice title="No summary published yet.">The study team publishes it from the dashboard (Overview → Export → Publish summary for viewers). Check back later.</Notice>;
   else {
     const s = latest.body;
     const range = s.firstDay && s.lastDay ? `sessions ${fmtDate(dayToDate(s.firstDay).getTime())} to ${fmtDate(dayToDate(s.lastDay).getTime())}` : 'no sessions yet';

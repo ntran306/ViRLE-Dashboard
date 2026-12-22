@@ -54,7 +54,7 @@ export type CorrMeasure = 'minutes' | 'post' | 'gain';
 export const CORR_MEASURES: { key: CorrMeasure; label: string; title: string }[] = [
   { key: 'minutes', label: 'Minutes in module', title: 'Active minutes: the sum of the module’s scene-visit durations' },
   { key: 'post', label: 'Post %', title: 'Post-test score, % correct of the graded post-test answers' },
-  { key: 'gain', label: 'Gain', title: 'Normalized learning gain (post − pre) / (100 − pre), paired participants only (B6)' },
+  { key: 'gain', label: 'Gain', title: 'Normalized learning gain (post − pre) / (100 − pre), paired participants only' },
 ];
 
 const MEASURE: Record<CorrMeasure, (mv: ModuleVisit) => number | null> = {

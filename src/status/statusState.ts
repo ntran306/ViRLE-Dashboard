@@ -50,6 +50,28 @@ export function reasonProblem(note: string): string | null {
 /** The status the headset data gives (before any override). */
 export const recordedStatus = (s: Pick<Session, 'status' | 'override'>): SessionStatus => s.override?.statusOriginal ?? s.status;
 
+export interface StatusFacts {
+  /** The status the dashboard's counting rules give. */
+  automatic: SessionStatus;
+  /** The status in effect: the one set by hand, else the automatic one. */
+  final: SessionStatus;
+  byHand: boolean;
+  /** What the headset itself wrote; undefined on a session without a run row. */
+  headset?: SessionStatus;
+  /** True when these are not all the same: the session page then says so without its Details being opened. */
+  differ: boolean;
+}
+
+/** The three statuses of a session, compared. A status the headset never wrote is not a difference. */
+export function statusFacts(s: Pick<Session, 'status' | 'override' | 'recordedStatus'>): StatusFacts {
+  const automatic = recordedStatus(s);
+  const headset = s.recordedStatus;
+  return {
+    automatic, final: s.status, byHand: s.override !== undefined, ...(headset ? { headset } : {}),
+    differ: automatic !== s.status || (headset !== undefined && headset !== automatic),
+  };
+}
+
 /** The dialog's starting point: the override in effect, else "as recorded". */
 export function draftFor(s: Session): StatusDraft {
   const status = s.override && s.status !== 'stale' && s.status !== 'unknown' ? s.status : 'recorded';

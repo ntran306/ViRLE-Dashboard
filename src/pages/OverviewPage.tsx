@@ -1,16 +1,13 @@
 // `/` Overview (PLAN.md §5, §5a.3): KPI strip, module funnel, pre → post by module, sessions per day, V27 module path,
-// module table, session matrix. Header actions: Export all, Analysis export (B9), Freeze dataset (C5), Publish summary
-// for viewers (D5).
+// module table, session matrix. The header's Export menu: Export all, Analysis export (B9), Freeze dataset (C5),
+// Publish summary for viewers (D5), Summary PDF (D6).
 import { Link } from 'react-router';
 import { FlowChart } from '../charts/flow.tsx';
 import { PathSankey } from '../charts/paths.tsx';
 import { KpiStrip, ModuleFunnel, PrePostByModule, SessionMatrix, SessionsPerDay } from '../charts/overview.tsx';
-import { AnalysisExportButton, FreezeDataset } from '../components/AnalysisExport.tsx';
 import { DataChecks } from '../components/DataChecks.tsx';
-import { PublishSummary } from '../components/PublishSummary.tsx';
-import { ExportAllButton, ExportScope } from '../components/ExportAll.tsx';
+import { ExportActions, ExportScope } from '../components/ExportActions.tsx';
 import { DataTable, type Column } from '../components/DataTable.tsx';
-import { SummaryPdfButton } from '../components/SummaryPrint.tsx';
 import ui from '../components/ui.module.css';
 import { fmtGain, fmtPct, fmtPts, fmtSecAsMin } from '../lib/format.ts';
 import { TERMS } from '../lib/terms.ts';
@@ -54,11 +51,7 @@ export function OverviewPage() {
       <div className={ui.pageHead}>
         <h1>How is the study going?</h1>
         <span className={ui.meta}>{sub} · {a.sessions.length} sessions</span>
-        <ExportAllButton pageTitle="Overview" />
-        <AnalysisExportButton />
-        <FreezeDataset />
-        <PublishSummary />
-        <SummaryPdfButton />
+        <ExportActions pageTitle="Overview" />
       </div>
       <KpiStrip sessions={a.sessions} smallN={smallN} />
       <DataChecks />

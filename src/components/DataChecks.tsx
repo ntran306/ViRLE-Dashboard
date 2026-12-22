@@ -7,6 +7,7 @@ import { ShieldCheck, TriangleAlert } from 'lucide-react';
 import { useCallback, useMemo } from 'react';
 import { Link } from 'react-router';
 import { bandPadding, Plot, plot, TIP } from '../charts/plot.ts';
+import { countAxis, maxOf } from '../charts/ticks.ts';
 import { useData } from '../data/useData.ts';
 import { fmtBytes, fmtDateTime, fmtSecAsMin } from '../lib/format.ts';
 import type { DataWarning, Session } from '../model/index.ts';
@@ -115,7 +116,7 @@ function ChecksBody() {
 
   const render = useCallback((width: number) => plot({
     width, height: counts.length * 32 + 34, marginLeft: 190, marginRight: 60,
-    x: { label: 'warnings', grid: true, nice: true, tickFormat: (d: number) => (Number.isInteger(d) ? String(d) : '') },
+    x: { label: 'warnings', grid: true, ...countAxis(maxOf(counts, (c) => c.n)) },
     y: { domain: counts.map((c) => c.code), label: null, padding: bandPadding(32) },
     marks: [
       // Warning counts are absolute, not estimates: no small-n greying here.
@@ -212,7 +213,7 @@ function ChecksBody() {
         <h3 className={ui.subTitle}>Orphan sessions (scene rows without a run row)</h3>
         <DataTable columns={sCols} rows={orphans} rowKey={(s) => s.runId} rowClassName={devRow} caption="Orphan sessions" download={{ id: 'orphans', title: 'Orphan sessions' }} empty="No orphan sessions in the data." />
         <TutorChecks />
-        <p className={ui.note}>Plan §6.3: consider the incremental cache when the data passes 5 MB.</p>
+        <p className={ui.note}>Consider the incremental cache when the data passes 5 MB.</p>
       </div>
   );
 }

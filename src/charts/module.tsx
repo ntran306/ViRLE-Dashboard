@@ -16,6 +16,7 @@ import {
 import { TERMS } from '../lib/terms.ts';
 import { useGo } from '../state/url.ts';
 import { bandPadding, fifty, modColor, PCT_DOMAIN, pctFormat, pctTicks, Plot, plot, SMALL_N, TIP } from './plot.ts';
+import { countAxis, maxOf } from './ticks.ts';
 import styles from './charts.module.css';
 
 // ---- V14 -----------------------------------------------------------------------------------------------------------
@@ -58,8 +59,8 @@ export function PairedPrePost({ sessions, module, subtitle, smallN }: { sessions
   const hist = useCallback((width: number) => plot({
     width, height: 300, marginLeft: 40, marginTop: 16,
     x: { domain: [-1, 1], label: 'learning gain', ticks: [-1, -0.5, 0, 0.5, 1] },
-    // Explicit domain: with no gains (every pre at 100 %) all bins are 0 and an automatic [0, 0] domain drew full-height bars.
-    y: { domain: [0, Math.max(1, ...bins.map((b) => b.n))], ticks: Math.min(5, Math.max(1, ...bins.map((b) => b.n))), label: 'sessions', grid: true, nice: true, tickFormat: (d: number) => (Number.isInteger(d) ? String(d) : '') },
+    // countAxis is at least 0–1: with no gains (every pre at 100 %) all bins are 0 and a [0, 0] domain drew full-height bars.
+    y: { label: 'sessions', grid: true, ...countAxis(maxOf(bins, (b) => b.n)) },
     marks: [
       Plot.rectY(bins, {
         x1: 'x0', x2: 'x1', y: 'n', insetLeft: 1, insetRight: 1, ry2: 2,
@@ -105,7 +106,7 @@ export function SceneFunnel({ sessions, module, config, subtitle, smallN }: { se
   const rows = useMemo(() => sceneFunnel(sessions, module, config), [sessions, module, config]);
   const render = useCallback((width: number) => plot({
     width, height: rows.length * 34 + 34, marginLeft: 200, marginRight: 90,
-    x: { label: 'sessions with a completed visit', grid: true, nice: true, domain: [0, Math.max(1, rows[0]?.started ?? 1)] },
+    x: { label: 'sessions with a completed visit', grid: true, ...countAxis(rows[0]?.started ?? 0) },
     y: { domain: rows.map((r) => r.label), label: null, padding: bandPadding(34) },
     marks: [
       Plot.barX(rows, { y: 'label', x: 'completedSessions', fill: (d: SceneFunnelRow) => (d.started < smallN ? SMALL_N : modColor(module)), rx2: 4 }),
@@ -234,7 +235,7 @@ function MetricChart({ metric, sessions, module, smallN, subtitle }: { metric: M
       return plot({
         width, height: 200, marginLeft: 40,
         x: { label: metric.key, nice: false },
-        y: { label: 'count', grid: true, nice: true, tickFormat: (d: number) => (Number.isInteger(d) ? String(d) : '') },
+        y: { label: 'count', grid: true, ...countAxis(maxOf(bins, (b) => b.n)) },
         marks: [
           bins.length === 1
             ? Plot.barY(bins, { x: 'label', y: 'n', fill: modColor(module), ry2: 3 })
@@ -246,7 +247,7 @@ function MetricChart({ metric, sessions, module, smallN, subtitle }: { metric: M
     }
     return plot({
       width, height: Math.min(12, cats.length) * 30 + 34, marginLeft: 160, marginRight: 60,
-      x: { label: 'count', grid: true, nice: true },
+      x: { label: 'count', grid: true, ...countAxis(maxOf(cats, (c) => c.n)) },
       y: { domain: cats.slice(0, 12).map((c) => c.value), label: null, tickFormat: (v: string) => clip(v, 24), padding: bandPadding(30) },
       marks: [
         Plot.barX(cats.slice(0, 12), { y: 'value', x: 'n', fill: (d: CatRow) => (d.n < smallN ? SMALL_N : modColor(module)), rx2: 4 }),
@@ -294,7 +295,7 @@ export function BranchPicked({ summary, subtitle, smallN }: { summary: ModuleSum
   const total = rows.reduce((s, r) => s + r.n, 0);
   const render = useCallback((width: number) => plot({
     width, height: rows.length * 32 + 34, marginLeft: 80, marginRight: 80,
-    x: { label: 'sessions', grid: true, nice: true, domain: [0, Math.max(1, ...rows.map((r) => r.n))], tickFormat: (d: number) => (Number.isInteger(d) ? String(d) : '') },
+    x: { label: 'sessions', grid: true, ...countAxis(maxOf(rows, (r) => r.n)) },
     y: { domain: rows.map((r) => r.branch), label: null, padding: bandPadding(32) },
     marks: [
       Plot.barX(rows, { y: 'branch', x: 'n', fill: (d: BranchRow) => (d.n < smallN ? SMALL_N : modColor('M4')), rx2: 4 }),
@@ -324,7 +325,7 @@ export function DropOff({ summary, module, subtitle, smallN }: { summary: Module
   const rows = summary.dropOff;
   const render = useCallback((width: number) => plot({
     width, height: rows.length * 32 + 34, marginLeft: 200, marginRight: 60,
-    x: { label: 'sessions that quit here', grid: true, nice: true, tickFormat: (d: number) => (Number.isInteger(d) ? String(d) : '') },
+    x: { label: 'sessions that quit here', grid: true, ...countAxis(maxOf(rows, (r) => r.n)) },
     y: { domain: rows.map((r) => r.lastScene), label: null, padding: bandPadding(32) },
     marks: [
       Plot.barX(rows, { y: 'lastScene', x: 'n', fill: (d: DropRow) => (d.n < smallN ? SMALL_N : 'var(--serious)'), rx2: 4 }),

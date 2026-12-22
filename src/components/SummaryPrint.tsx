@@ -1,10 +1,8 @@
-// D6 "Summary PDF": a button that prints ONE Letter page (Chrome: Save as PDF) with the participants, completion by
-// module (V2), pre → post by module (V4), the flow chart (V26), the dashboard version (when the build defines
+// D6 "Summary PDF" (started by useSummaryPdf.tsx, in the Overview's Export menu): prints ONE Letter page (Chrome:
+// Save as PDF) with the participants, completion by module (V2), pre → post by module (V4), the flow chart (V26), the dashboard version (when the build defines
 // __APP_VERSION__) and the date. No library: a print-only sheet rendered into <body> while printing, plus
 // @media print rules that hide the app and pin the sheet to one page. The sheet uses fixed light colours (paper),
 // whatever the screen theme. The charts here are compact print versions of V2 / V4 with the same numbers.
-import { Printer } from 'lucide-react';
-import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { FlowSvg } from '../charts/flow.tsx';
 import { useFlowCounts } from '../charts/useFlowCounts.ts';
@@ -13,8 +11,6 @@ import { moduleDef, type ModulesConfig, type OverviewStats } from '../model/inde
 import { pairedModuleMeans, type PairedModuleRow } from '../model/visuals.ts';
 import { useAnalysis } from '../state/AnalysisContext.ts';
 import { describeFilters } from '../state/url.ts';
-import { Icon } from './Icon.tsx';
-import dl from './Download.module.css';
 import styles from './SummaryPrint.module.css';
 
 // Module-scoped, so it never clashes with a global declaration; Vite's `define` replaces the identifier when set.
@@ -103,11 +99,11 @@ function SummarySheet({ printedAt }: { printedAt: number }) {
         {stats.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}
       </dl>
       <div className={styles.pair}>
-        <section><h2>How far do people get? (V2)</h2><FunnelPrint funnel={all.overview.funnel} config={a.config} /></section>
-        <section><h2>Did people learn, module by module? (V4, paired sessions)</h2><PrePostPrint rows={prepost} /></section>
+        <section><h2>How far do people get?</h2><FunnelPrint funnel={all.overview.funnel} config={a.config} /></section>
+        <section><h2>Did people learn, module by module? (paired sessions)</h2><PrePostPrint rows={prepost} /></section>
       </div>
       <section className={styles.flow}>
-        <h2>Participant flow (V26)</h2>
+        <h2>Participant flow</h2>
         <FlowSvg flow={flow} config={a.config.studyFilter} width={600} />
       </section>
       <footer className={styles.foot}>Computed live from the study data in the dashboard; nothing typed by hand.</footer>
@@ -115,22 +111,7 @@ function SummarySheet({ printedAt }: { printedAt: number }) {
   );
 }
 
-export function SummaryPdfButton() {
-  const [printedAt, setPrintedAt] = useState<number | null>(null);
-  useEffect(() => {
-    if (printedAt === null) return;
-    const done = () => setPrintedAt(null);
-    window.addEventListener('afterprint', done);
-    // Two frames: the sheet is in the DOM and laid out before the print dialog snapshots it.
-    let id = requestAnimationFrame(() => { id = requestAnimationFrame(() => window.print()); });
-    return () => { cancelAnimationFrame(id); window.removeEventListener('afterprint', done); };
-  }, [printedAt]);
-  return (
-    <>
-      <button type="button" className={dl.exportAll} onClick={() => setPrintedAt(Date.now())} title="Print a one-page summary (choose “Save as PDF” in the print dialog)">
-        <Icon icon={Printer} /> Summary PDF
-      </button>
-      {printedAt !== null ? createPortal(<div className={styles.root} data-print-summary><SummarySheet printedAt={printedAt} /></div>, document.body) : null}
-    </>
-  );
+/** The sheet, rendered into <body> while printing. */
+export function SummaryPrint({ printedAt }: { printedAt: number }) {
+  return createPortal(<div className={styles.root} data-print-summary><SummarySheet printedAt={printedAt} /></div>, document.body);
 }
