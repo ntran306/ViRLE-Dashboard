@@ -1,4 +1,4 @@
-// "Publish summary for viewers" (D5), next to Freeze dataset on the Overview. Builds the aggregate summary of every
+// "Publish summary for viewers" (D5), in the Overview's Export menu (ExportActions.tsx). Builds the aggregate summary of every
 // study session with no other filters (src/model/summary.ts: aggregates only, small cells suppressed), shows what is
 // written, and writes dashboard/summary/latest + a write-once history entry (src/data/summary.ts). Viewers
 // (dashboardViewers/) read only that. Hidden while signed out or while the database refuses to read
@@ -16,8 +16,7 @@ import { DEFAULT_VIEW } from '../state/url.ts';
 import { useStatusOverrides } from '../status/StatusContext.ts';
 import { useSummary } from '../viewer/useSummary.ts';
 import { APP_VERSION, RULES_VERSION } from '../version.ts';
-import dl from './Download.module.css';
-import { Icon } from './Icon.tsx';
+import type { DialogAction } from './ExportActions.tsx';
 import ui from './ui.module.css';
 
 interface Plan { body: SummaryBody; json: string; suppressed: number; cells: number }
@@ -31,7 +30,7 @@ function countCells(v: unknown, acc = { cells: 0, suppressed: 0 }): typeof acc {
   return acc;
 }
 
-export function PublishSummary() {
+export function usePublishSummary(): DialogAction | null {
   const a = useAnalysis();
   const data = useData();
   const { flags } = useFlags();
@@ -82,13 +81,12 @@ export function PublishSummary() {
   };
   const t = plan?.body.totals;
 
-  return (
-    <span className={dl.menu} data-export-skip>
-      <button type="button" className={dl.exportAll} onClick={open}
-        title="Publish the Overview's totals and charts (no individual sessions) for viewer accounts">
-        <Icon icon={Users} />Publish summary for viewers
-        <span className={ui.meta}> · {last ? `last ${fmtDateTime(last.atMs)}` : 'never published'}</span>
-      </button>
+  return {
+    item: {
+      key: 'publish', label: 'Publish summary for viewers', hint: last ? `last ${fmtDateTime(last.atMs)}` : 'never published', icon: Users, opens: true, run: open,
+      title: "Publish the Overview's totals and charts (no individual sessions) for viewer accounts",
+    },
+    dialog: (
       <dialog ref={dialog} className={flagStyles.dialog} aria-labelledby={titleId} onCancel={(e) => { if (busy) e.preventDefault(); }}
         style={{ width: 'min(640px, calc(100vw - 32px))' }}>
         <h2 id={titleId}>Publish summary for viewers</h2>
@@ -121,6 +119,6 @@ export function PublishSummary() {
           </button>
         </div>
       </dialog>
-    </span>
-  );
+    ),
+  };
 }

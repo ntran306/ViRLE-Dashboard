@@ -1,4 +1,4 @@
-// Overview actions next to Export all:
+// Two actions of the Overview's Export menu (ExportActions.tsx):
 //   Analysis export (B9)  one CSV row per participant × module, the sessions that pass the current filters
 //                         (study only unless Show dev trials), virle_analysis_<YYYY-MM-DD>_<study|all>.csv
 //   Freeze dataset (C5)   writes the analysis CSV of every study session (no other filters) with the dashboard and
@@ -19,34 +19,28 @@ import { fmtDateTime } from '../lib/format.ts';
 import { analysisCsv, analysisFileName, frozenFileName, groupByParticipant } from '../model/index.ts';
 import { useAnalysis } from '../state/AnalysisContext.ts';
 import { APP_VERSION, RULES_VERSION } from '../version.ts';
-import dl from './Download.module.css';
-import { SavedIcon } from './DownloadMenu.tsx';
-import { Icon } from './Icon.tsx';
+import type { DownloadItem } from './DownloadMenu.tsx';
+import type { DialogAction } from './ExportActions.tsx';
 import ui from './ui.module.css';
-import { useSavedFlag } from './useTableMotion.ts';
 
-export function AnalysisExportButton() {
+export function useAnalysisExport(): DownloadItem {
   const a = useAnalysis();
   const meta = useExportMeta();
-  const [saved, markSaved] = useSavedFlag();
   const participants = useMemo(() => groupByParticipant(a.sessions).length, [a.sessions]);
   const run = () => {
     const csv = analysisCsv({ sessions: a.sessions, dashboardVersion: APP_VERSION, snapshotMs: meta.datasetMs });
     saveBlob(analysisFileName(Date.now(), a.filters.dev), csvBlob(csv));
-    markSaved();
   };
-  return (
-    <button type="button" className={dl.exportAll} onClick={run} disabled={participants === 0} data-export-skip
-      title={participants === 0 ? 'No sessions pass the current filters'
-        : `One row per participant × module (${participants} × 5 = ${participants * 5} rows), for matching to surveys by participant ID`}>
-      {saved ? <SavedIcon /> : <Icon icon={FileSpreadsheet} />}{saved ? 'Saved' : 'Analysis export'}
-    </button>
-  );
+  return {
+    key: 'analysis', label: 'Analysis export', hint: '.csv', icon: FileSpreadsheet, run,
+    ...(participants === 0 ? { disabled: 'No sessions pass the current filters' } : {}),
+    title: `One row per participant × module (${participants} × 5 = ${participants * 5} rows), for matching to surveys by participant ID`,
+  };
 }
 
 const shortSha = (sha: string): string => `${sha.slice(0, 12)}…`;
 
-export function FreezeDataset() {
+export function useFreezeDataset(): DialogAction | null {
   const a = useAnalysis();
   const data = useData();
   const meta = useExportMeta();
@@ -93,12 +87,12 @@ export function FreezeDataset() {
   };
   const download = (f: Frozen) => saveBlob(frozenFileName(f.id), csvBlob(f.analysisCsv));
 
-  return (
-    <span className={dl.menu} data-export-skip>
-      <button type="button" className={dl.exportAll} onClick={() => void open()}
-        title="Save the analysis export of all study sessions with the versions and a hash of the raw data, to reproduce the numbers later">
-        <Icon icon={Snowflake} />Freeze dataset{frozen.list.length ? <span className={ui.meta}> · {frozen.list.length} frozen</span> : null}
-      </button>
+  return {
+    item: {
+      key: 'freeze', label: 'Freeze dataset', hint: frozen.list.length ? `${frozen.list.length} frozen` : '', icon: Snowflake, opens: true, run: open,
+      title: 'Save the analysis export of all study sessions with the versions and a hash of the raw data, to reproduce the numbers later',
+    },
+    dialog: (
       <dialog ref={dialog} className={flagStyles.dialog} aria-labelledby={titleId} onCancel={(e) => { if (busy) e.preventDefault(); }}
         style={{ width: 'min(640px, calc(100vw - 32px))' }}>
         <h2 id={titleId}>Freeze dataset</h2>
@@ -151,6 +145,6 @@ export function FreezeDataset() {
           </div>
         ) : <p className={ui.meta}>None yet.</p>}
       </dialog>
-    </span>
-  );
+    ),
+  };
 }

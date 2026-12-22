@@ -2,39 +2,28 @@
 // README.txt (filters, data time, counts, file list). Charts and tables join through ExportScope while mounted.
 // fflate is loaded only when the button is used, so it costs the first paint nothing.
 import { FileArchive } from 'lucide-react';
-import { useContext, useState, type ReactNode } from 'react';
+import { useContext, useState } from 'react';
 import { BOM, saveBlob } from '../export/download.ts';
-import { ExportRegistryContext, orderedEntries, type ExportRegistry } from '../export/registry.ts';
+import { ExportRegistryContext, orderedEntries } from '../export/registry.ts';
 import { svgToPng } from '../export/snapshot.ts';
 import { useExportMeta } from '../export/useExportMeta.ts';
 import { useLabels } from '../labels/LabelsContext.ts';
 import { csvRows, exportReadme, toCsv, withVersion, CSV_COLUMNS } from '../model/index.ts';
 import { useAnalysis } from '../state/AnalysisContext.ts';
 import { APP_VERSION, RULES_VERSION } from '../version.ts';
-import dl from './Download.module.css';
-import { SavedIcon } from './DownloadMenu.tsx';
-import { Icon } from './Icon.tsx';
-import { useSavedFlag } from './useTableMotion.ts';
+import type { DownloadItem } from './DownloadMenu.tsx';
 
-export function ExportScope({ children }: { children: ReactNode }) {
-  const [registry] = useState<ExportRegistry>(() => new Map());
-  return <ExportRegistryContext.Provider value={registry}>{children}</ExportRegistryContext.Provider>;
-}
-
-/** Must sit inside ExportScope. */
-export function ExportAllButton({ pageTitle }: { pageTitle: string }) {
+/** The Export menu's item. Must be used inside ExportScope (ExportActions.tsx). */
+export function useExportAll(pageTitle: string): DownloadItem {
   const registry = useContext(ExportRegistryContext);
   const meta = useExportMeta();
   const a = useAnalysis();
   const lab = useLabels();
-  const [busy, setBusy] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [saved, markSaved] = useSavedFlag();
+  const [progress, setProgress] = useState<string | null>(null);
 
   const run = async () => {
     if (!registry) return;
-    setError(null);
-    setBusy('Preparing…');
+    setProgress('Preparing…');
     try {
       const { zipSync, strToU8 } = await import('fflate');
       const files: Record<string, Uint8Array | [Uint8Array, { level: 0 }]> = {};
@@ -42,7 +31,7 @@ export function ExportAllButton({ pageTitle }: { pageTitle: string }) {
       const entries = orderedEntries(registry);
       let i = 0;
       for (const [id, e] of entries) {
-        setBusy(`Preparing ${++i} of ${entries.length}…`);
+        setProgress(`Preparing ${++i} of ${entries.length}…`);
         if (e.image) {
           const png = meta.fileName(id, 'png');
           // PNG is already compressed: store it as is.
@@ -67,21 +56,13 @@ export function ExportAllButton({ pageTitle }: { pageTitle: string }) {
         dashboardVersion: APP_VERSION, rulesVersion: RULES_VERSION, ...(meta.labelCaption ? { labelFilter: meta.labelCaption } : {}),
       }));
       saveBlob(meta.fileName('all', 'zip'), new Blob([zipSync(files, { level: 6 }).slice()], { type: 'application/zip' }));
-      markSaved();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
     } finally {
-      setBusy(null);
+      setProgress(null);
     }
   };
 
-  return (
-    <span className={dl.menu} data-export-skip>
-      <button type="button" className={dl.exportAll} onClick={() => void run()} disabled={busy !== null}
-        title="Every chart on this page as PNG + CSV, the tables as CSV, and a README, in one .zip">
-        {saved ? <SavedIcon /> : <Icon icon={FileArchive} />}{busy ?? (saved ? 'Saved' : 'Export all')}
-      </button>
-      {error ? <span className={dl.error} role="alert">{error}</span> : null}
-    </span>
-  );
+  return {
+    key: 'all', label: 'Export all', hint: '.zip', icon: FileArchive, progress, run,
+    title: 'Every chart on this page as PNG + CSV, the tables as CSV, and a README, in one .zip',
+  };
 }
