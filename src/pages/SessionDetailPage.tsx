@@ -26,7 +26,7 @@ import { SceneTimelineTable } from './SceneTimelineTable.tsx';
 import { MODULE_IDS, moduleDef, type AnswerRec, type MetricRec, type ModuleVisit, type SceneVisit, type Session, type TaskRec } from '../model/index.ts';
 import { BRANCH_DEF } from '../charts/module.tsx';
 import { statusWord } from '../model/statusOverride.ts';
-import { recordedStatus } from '../status/statusState.ts';
+import { statusFacts } from '../status/statusState.ts';
 import { useAnalysis } from '../state/AnalysisContext.ts';
 import { useLinkTo } from '../state/url.ts';
 import styles from './SessionDetailPage.module.css';
@@ -64,6 +64,8 @@ export function SessionDetailPage() {
   const warnings = a.dataset.warnings.filter((w) => w.path.includes(s.runId));
   const modules = MODULE_IDS.flatMap((m) => (s.modules[m] ? [s.modules[m]] : [])) as ModuleVisit[];
   const end = endReason(s, a.dataset.loadedAtMs);
+  const status = statusFacts(s);
+  const finalStatus = `${statusWord(status.final)}${status.byHand ? ' (manual)' : ''}`;
 
   return (
     <main className={ui.page}>
@@ -95,30 +97,44 @@ export function SessionDetailPage() {
         </p>
       ) : null}
       <div className={ui.stats}>
-        <Stat label="Environment" value={s.environment} />
-        <Stat label="App build" value={s.build} />
-        {s.headsetId ? <Stat label="Headset" value={s.headsetId} /> : null}
         <Stat label="Start" value={fmtDateTime(s.startedMs)} />
-        <Stat label="End" value={fmtDateTime(s.endedMs)} />
         <Stat label="Duration" value={fmtSecAsMin(s.durationSec)} />
-        <Stat label="Pauses" value={`${s.pauseCount} · ${fmtSecAsMin(s.pausedTotalSec)}`} />
         <Stat label="Scene visits" value={String(s.sceneVisits.length)} />
-        <Stat label="Replays" value={String(s.sceneVisits.filter((v) => v.sceneAttempt > 1).length)} />
-        <Stat label="Automatic status" value={statusWord(recordedStatus(s))} />
-        <Stat label="Final status" value={`${statusWord(s.status)}${s.override ? ' (manual)' : ''}`} />
-        {s.recordedStatus ? <Stat label="Recorded by headset" value={statusWord(s.recordedStatus)} /> : null}
-        <Stat label="End reason" value={endLabel(end)} />
-        <Stat label="Last activity" value={fmtDateTime(s.lastActivityMs)} />
-        {/* schemaVersion 3 run-row fields (absent on older runs). */}
-        {s.participantIdSource ? <Stat label="Participant ID from" value={ID_SOURCE[s.participantIdSource] ?? s.participantIdSource} /> : null}
-        {s.headsetDevTrial !== undefined ? <Stat label="Headset dev trial" value={s.headsetDevTrial ? 'yes' : 'no'} /> : null}
-        {s.site ? <Stat label="Site" value={s.site} /> : null}
-        {s.course && s.course !== 'unset' ? <Stat label="Course" value={s.course} /> : null}
-        {s.schemaVersion !== undefined && s.schemaVersion >= 3 ? <Stat label="M4 questions" value={s.m4QuestionsVersion !== undefined ? `version ${s.m4QuestionsVersion}` : 'built-in'} /> : null}
-        {s.buildCode !== undefined ? <Stat label="Build code" value={String(s.buildCode)} /> : null}
-        {s.devBuild !== undefined ? <Stat label="Development build" value={s.devBuild ? 'yes (info only)' : 'no'} /> : null}
-        {s.deviceModel ? <Stat label="Device" value={s.deviceModel} /> : null}
+        {s.headsetId ? <Stat label="Headset" value={s.headsetId} /> : null}
+        <Stat label="App build" value={s.build} />
       </div>
+      {status.differ ? (
+        <p className={styles.statusDiff}>
+          <Icon icon={TriangleAlert} size={14} />
+          <span>
+            The statuses differ: automatic <strong>{statusWord(status.automatic)}</strong> · final <strong>{finalStatus}</strong>
+            {status.headset ? <> · recorded by headset <strong>{statusWord(status.headset)}</strong></> : null}
+          </span>
+        </p>
+      ) : null}
+      <details className={styles.facts}>
+        <summary>Details</summary>
+        <div className={ui.stats}>
+          <Stat label="Environment" value={s.environment} />
+          <Stat label="End" value={fmtDateTime(s.endedMs)} />
+          <Stat label="Pauses" value={`${s.pauseCount} · ${fmtSecAsMin(s.pausedTotalSec)}`} />
+          <Stat label="Replays" value={String(s.sceneVisits.filter((v) => v.sceneAttempt > 1).length)} />
+          <Stat label="Automatic status" value={statusWord(status.automatic)} />
+          <Stat label="Final status" value={finalStatus} />
+          {status.headset ? <Stat label="Recorded by headset" value={statusWord(status.headset)} /> : null}
+          <Stat label="End reason" value={endLabel(end)} />
+          <Stat label="Last activity" value={fmtDateTime(s.lastActivityMs)} />
+          {/* schemaVersion 3 run-row fields (absent on older runs). */}
+          {s.participantIdSource ? <Stat label="Participant ID from" value={ID_SOURCE[s.participantIdSource] ?? s.participantIdSource} /> : null}
+          {s.headsetDevTrial !== undefined ? <Stat label="Headset dev trial" value={s.headsetDevTrial ? 'yes' : 'no'} /> : null}
+          {s.site ? <Stat label="Site" value={s.site} /> : null}
+          {s.course && s.course !== 'unset' ? <Stat label="Course" value={s.course} /> : null}
+          {s.schemaVersion !== undefined && s.schemaVersion >= 3 ? <Stat label="M4 questions" value={s.m4QuestionsVersion !== undefined ? `version ${s.m4QuestionsVersion}` : 'built-in'} /> : null}
+          {s.buildCode !== undefined ? <Stat label="Build code" value={String(s.buildCode)} /> : null}
+          {s.devBuild !== undefined ? <Stat label="Development build" value={s.devBuild ? 'yes (info only)' : 'no'} /> : null}
+          {s.deviceModel ? <Stat label="Device" value={s.deviceModel} /> : null}
+        </div>
+      </details>
       {s.resumeOf ? (
         <p className={ui.note}>
           Continues session <Link to={to(`/sessions/${s.resumeOf}`)} className={`${ui.textLink} ${ui.mono}`}>{s.resumeOf}</Link>

@@ -12,10 +12,10 @@
 .visit > summary {
   display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: center; padding: 6px 10px; cursor: pointer; list-style: none;
 }
-.visit > summary::-webkit-details-marker, .raw > summary::-webkit-details-marker { display: none; }
+.visit > summary::-webkit-details-marker, .raw > summary::-webkit-details-marker, .facts > summary::-webkit-details-marker { display: none; }
 /* Chevron: rotates 90° over 150 ms as the visit opens (the body itself: motion.css, 180 ms). */
-.visit > summary::before, .raw > summary::before { content: ''; width: 14px; height: 14px; flex: none; background: currentColor; mask: var(--icon-chevron-right) center / 14px no-repeat; color: var(--text-2); transition: transform 150ms ease-out; margin-right: -6px; }
-.visit[open] > summary::before, .raw[open] > summary::before { transform: rotate(90deg); }
+.visit > summary::before, .raw > summary::before, .facts > summary::before { content: ''; width: 14px; height: 14px; flex: none; background: currentColor; mask: var(--icon-chevron-right) center / 14px no-repeat; color: var(--text-2); transition: transform 150ms ease-out; margin-right: -6px; }
+.visit[open] > summary::before, .raw[open] > summary::before, .facts[open] > summary::before { transform: rotate(90deg); }
 .seq { font-variant-numeric: tabular-nums; color: var(--text-2); min-width: 28px; }
 .scene { font-weight: 600; min-width: 180px; }
 .dur { min-width: 70px; }
@@ -26,6 +26,14 @@
   overflow: auto; max-height: 360px;
 }
 .raw > summary { cursor: pointer; color: var(--text-2); font-size: 12px; list-style: none; display: flex; align-items: center; gap: 6px; }
+/* The facts beyond the main five, and the line shown when the automatic, final and headset statuses are not the same. */
+.facts { margin: -10px 0 24px; }
+.facts > summary { width: fit-content; cursor: pointer; color: var(--text-2); font-size: 13px; list-style: none; display: flex; align-items: center; gap: 10px; }
+.facts > summary:hover { color: var(--text); }
+.facts > div { margin: 12px 0 0; }
+.statusDiff { display: flex; align-items: baseline; gap: 6px; margin: -10px 0 20px; font-size: 13px; color: var(--text-2); }
+.statusDiff > svg { flex: none; color: var(--warning); align-self: center; }
+.statusDiff strong { color: var(--text); font-weight: 600; }
 .histories { display: grid; gap: 2px; margin: -8px 0 16px; }
 .histories > * { margin: 0; }
 .histories:empty { display: none; }

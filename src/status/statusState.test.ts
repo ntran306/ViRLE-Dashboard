@@ -3,7 +3,7 @@ import { defaultConfig as config } from '../model/config.ts';
 import { normalize } from '../model/normalize.ts';
 import { applyOverride } from '../model/statusOverride.ts';
 import { CASES_NOW, loadFixture } from '../test/fixtures.ts';
-import { assertReason, clearInput, draftFor, draftInput, markCompleted, REASON_MIN, reasonProblem, recordedStatus, statusEditBlocker, statusErrorMessage } from './statusState.ts';
+import { assertReason, clearInput, draftFor, draftInput, markCompleted, REASON_MIN, reasonProblem, recordedStatus, statusEditBlocker, statusErrorMessage, statusFacts } from './statusState.ts';
 
 const cases = normalize(loadFixture('cases'), config, CASES_NOW).sessions;
 // User2: quit_early, M0 + M1 completed, M2 left.
@@ -27,6 +27,32 @@ describe('dialog drafts (overall status only)', () => {
   it('draftInput: nothing to write when as recorded; trims the reason; never has modules', () => {
     expect(draftInput(draftFor(U2))).toBeNull();
     expect(draftInput({ status: 'in_progress', note: '  still going  ' })).toEqual({ status: 'in_progress', note: 'still going' });
+  });
+});
+
+describe('statusFacts: the session page shows a difference without opening Details', () => {
+  const quit = { status: 'quit_early', recordedStatus: 'quit_early' } as const;
+  it('all three agree: no difference', () => {
+    expect(statusFacts(quit)).toEqual({ automatic: 'quit_early', final: 'quit_early', byHand: false, headset: 'quit_early', differ: false });
+  });
+  it('set by hand to another status: the final one differs', () => {
+    const e = applyOverride(U2, { status: 'completed', by: 'a', atMs: 1 });
+    expect(statusFacts(e)).toMatchObject({ automatic: 'quit_early', final: 'completed', byHand: true, differ: true });
+  });
+  it('set by hand to the status it already had: marked manual, but no difference', () => {
+    const e = applyOverride({ ...U2, recordedStatus: 'quit_early' }, { status: 'quit_early', by: 'a', atMs: 1 });
+    expect(statusFacts(e)).toMatchObject({ byHand: true, differ: false });
+  });
+  it('the headset wrote something else than the counting rules give', () => {
+    expect(statusFacts({ status: 'completed', recordedStatus: 'quit_early' })).toMatchObject({ byHand: false, differ: true });
+    expect(statusFacts({ status: 'stale', recordedStatus: 'in_progress' }).differ).toBe(true);
+  });
+  it('set by hand to what the headset wrote: the automatic one still differs', () => {
+    const e = applyOverride({ ...U2, recordedStatus: 'completed' }, { status: 'completed', by: 'a', atMs: 1 });
+    expect(statusFacts(e)).toMatchObject({ automatic: 'quit_early', final: 'completed', headset: 'completed', differ: true });
+  });
+  it('no headset status (scene rows without a run row) is not a difference', () => {
+    expect(statusFacts({ status: 'unknown' })).toEqual({ automatic: 'unknown', final: 'unknown', byHand: false, differ: false });
   });
 });
 
