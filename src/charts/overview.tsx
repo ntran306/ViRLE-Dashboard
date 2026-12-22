@@ -29,6 +29,7 @@ import {
 import { statusWord } from '../model/statusOverride.ts';
 import { useFilters, useGo, useLinkTo } from '../state/url.ts';
 import { bandPadding, fifty, PCT_DOMAIN, pctFormat, pctTicks, Plot, plot, SMALL_N, TIP } from './plot.ts';
+import { countAxis, maxOf } from './ticks.ts';
 import styles from './charts.module.css';
 
 const moduleName = (config: ModulesConfig, m: ModuleId): string => moduleLabel(config, m);
@@ -126,7 +127,7 @@ export function ModuleFunnel({ funnel, config, subtitle, smallN }: { funnel: Ove
   }), [funnel, config]);
   const render = useCallback((width: number) => plot({
     width, height: rows.length * 40 + 30, marginLeft: 190, marginRight: 120,
-    x: { label: 'sessions', grid: true, nice: true },
+    x: { label: 'sessions', grid: true, ...countAxis(maxOf(rows, (r) => r.started)) },
     y: { domain: rows.map((r) => r.name), label: null, padding: bandPadding(40) },
     marks: [
       Plot.barX(rows, { y: 'name', x: 'started', fill: 'var(--seq-250)', rx2: 4 }),
@@ -192,7 +193,7 @@ export function SessionsPerDay({ sessions, subtitle }: { sessions: readonly Sess
     return plot({
       width, height: 240, marginLeft: 40, marginBottom: 30,
       x: { domain: days, label: null, tickFormat: (d: string, i: number) => (i % every ? '' : fmtDate(dayToDate(d).getTime())), tickSize: 0, padding: days.length > 60 ? 0.1 : 0.25 },
-      y: { label: 'sessions', grid: true, nice: true, tickFormat: (d: number) => (Number.isInteger(d) ? String(d) : '') },
+      y: { label: 'sessions', grid: true, ...countAxis(maxOf(rows, (r) => r.dayTotal)) },
       color: { domain: [...DAY_STATUS_ORDER], range: DAY_STATUS_ORDER.map((s) => STATUS_STYLE[s].color) },
       marks: [
         Plot.barY(rows, { x: 'day', y: 'n', fill: 'status', order: [...DAY_STATUS_ORDER], insetTop: 1, insetBottom: 1, ry2: days.length > 60 ? 0 : 2 }),
