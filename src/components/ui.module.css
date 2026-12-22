@@ -10,7 +10,7 @@
 .mono { font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace; font-size: 12px; color: var(--text-2); }
 .srOnly { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
-.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(440px, 1fr)); gap: 40px 40px; margin: 8px 0 40px; }
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(440px, 100%), 1fr)); gap: 40px 40px; margin: 8px 0 40px; }
 .grid > .wide { grid-column: 1 / -1; }
 .stack { display: grid; gap: 24px; margin-bottom: 32px; }
 

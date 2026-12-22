@@ -8,6 +8,8 @@
   white-space: nowrap;
 }
 
+@media (max-width: 1499px) { .compact .email { display: none; } }
+
 .button {
   font: inherit;
   font-size: 13px;
@@ -17,6 +19,7 @@
   background: var(--surface);
   color: var(--text);
   cursor: pointer;
+  white-space: nowrap;
 }
 
 .button:hover { background: var(--surface-2); }
