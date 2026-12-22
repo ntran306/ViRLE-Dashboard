@@ -17,8 +17,9 @@ export function LiveIndicator() {
       return <span className={styles.live}><Icon icon={Wifi} size={14} /> Connecting…</span>;
     case 'online':
       return (
-        <span className={styles.live} title="New uploads appear within seconds">
-          <span className={styles.liveDot}><Icon icon={Wifi} size={14} /></span> Live{live.lastUpdateMs ? ` · updated ${fmtClock(live.lastUpdateMs)}` : ''}
+        <span className={styles.live} title={`New uploads appear within seconds${live.lastUpdateMs ? ` · updated ${fmtClock(live.lastUpdateMs)}` : ''}`}>
+          <span className={styles.liveDot}><Icon icon={Wifi} size={14} /></span> Live
+          {live.lastUpdateMs ? <span className={styles.updated}>· updated {fmtClock(live.lastUpdateMs)}</span> : null}
         </span>
       );
     case 'offline':

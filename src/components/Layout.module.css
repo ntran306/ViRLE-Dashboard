@@ -15,8 +15,6 @@
 }
 .tab:hover { color: var(--text); }
 .tab[aria-current='page'] { color: var(--text); border-bottom-color: var(--text); font-weight: 650; }
-/* Phones: words only, so more tabs fit before the row scrolls. */
-@media (max-width: 640px) { .tab svg { display: none; } }
 
 .right { margin-left: auto; display: flex; align-items: center; gap: 12px; min-width: 0; }
 .live { color: var(--text-2); font-size: 13px; white-space: nowrap; display: inline-flex; align-items: center; gap: 5px; }
@@ -27,8 +25,29 @@
   border: 1px solid var(--border); background: var(--surface); border-radius: 6px; width: 30px; height: 28px;
   cursor: pointer; display: inline-grid; place-items: center; padding: 0; color: var(--text-2);
 }
+/* Surveys and Settings: icon + word where the bar has room, the icon alone (word as tooltip) below that. */
+.iconLink { text-decoration: none; }
+.iconLink span { display: none; }
+@media (min-width: 1320px) {
+  .iconLink { width: auto; grid-auto-flow: column; gap: 6px; padding: 0 10px; font-size: 13px; font-weight: 500; }
+  .iconLink span { display: inline; }
+}
 .iconButton:hover { background: var(--surface-2); color: var(--text); }
 .iconButton[aria-current='page'] { background: var(--surface-2); color: var(--text); border-color: var(--text-2); }
+
+/* Tablets: drop the update time (still the tooltip) and the brand's second word, so the bar stays on one row. */
+@media (max-width: 1240px) {
+  .brand span, .updated { display: none; }
+  .tabs { min-height: 44px; }
+}
+/* Phones: brand and controls on the first row, every tab as a word on its own row (it scrolls if it still can't fit). */
+@media (max-width: 640px) {
+  .bar { padding: 0 12px; gap: 0 10px; }
+  .right { gap: 8px; min-height: 44px; flex-wrap: wrap; justify-content: flex-end; }
+  .tabs { order: 1; flex: 0 0 100%; min-height: 40px; gap: 0; scrollbar-width: none; }
+  .tab { flex: 1 0 auto; justify-content: center; padding: 0 5px; font-size: 13px; }
+  .tab svg { display: none; }
+}
 
 .filters {
   display: flex; align-items: center; gap: 8px 16px; flex-wrap: wrap; padding: 6px 28px 8px; font-size: 13px;
