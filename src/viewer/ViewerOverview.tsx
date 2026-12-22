@@ -85,7 +85,7 @@ function Funnel({ s, subtitle }: { s: SummaryBody; subtitle: string }) {
   ];
   return (
     <ChartCard
-      id="V2" title="How far do people get?" subtitle={subtitle} n={s.modules[0]?.started.value ?? 0} csv={false}
+      id="V2" title="How far do people get?" subtitle={subtitle} n={s.modules[0]?.started.value ?? 0} nUnit="session" csv={false}
       table={{ columns, rows: s.modules, rowKey: (r) => r.module }}
       legend={<><Swatch color="var(--seq-250)" label="started" /><Swatch color="var(--seq-600)" label="completed" /></>}
     >
@@ -142,7 +142,7 @@ function PrePost({ s, subtitle }: { s: SummaryBody; subtitle: string }) {
     <ChartCard
       id="V4" title="Did people learn, module by module?" csv={false}
       subtitle={`${subtitle} · sessions with both pre and post only${hidden.length ? ` · ${hidden.join(', ')} hidden (n < ${s.smallN})` : ''}`}
-      n={rows.reduce((t, r) => t + r.n, 0)} table={{ columns, rows: s.modules, rowKey: (r) => r.module }}
+      n={rows.reduce((t, r) => t + r.n, 0)} nUnit="module visit" table={{ columns, rows: s.modules, rowKey: (r) => r.module }}
       legend={<><Swatch color="var(--phase-pre)" label="pre" /><Swatch color="var(--phase-post)" label="post" /><span title={TERMS.likelyRange.def}>{TERMS.likelyRange.label}</span></>}
     >
       {rows.length
@@ -171,7 +171,7 @@ function Flow({ s, subtitle }: { s: SummaryBody; subtitle: string }) {
     { key: 'runs', label: 'Runs', value: (r) => r.runs, num: true },
   ];
   return (
-    <ChartCard id="v26" title="How many people got from enrolment to analysis?" subtitle={subtitle} n={s.flow.started.participants.value ?? 0} wide csv={false}
+    <ChartCard id="v26" title="How many people got from enrolment to analysis?" subtitle={subtitle} n={s.flow.started.participants.value ?? 0} nUnit="participant" wide csv={false}
       table={{ columns, rows, rowKey: (r) => r.box }}>
       <div className={flowStyles.wrap}><FlowSvg flow={flow} config={null} text={text} /></div>
     </ChartCard>

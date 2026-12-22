@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { CASES_NOW, loadFixture, rawAnswer, rawVirle, type RunIn } from '../test/fixtures.ts';
 import {
-  aggregateAll, dist, isoWeek, itemStats, localDay, makePercentile, meanGain, moduleSummary, overviewStats,
+  aggregateAll, answerKey, dist, isoWeek, itemStats, localDay, makePercentile, meanGain, moduleSummary, overviewStats,
   pearson, percentileOf, questionPairSummaries, questionSummaries, weeklyAccuracy,
 } from './aggregate.ts';
 import { defaultConfig as config } from './config.ts';
 import { normalize } from './normalize.ts';
 import { autoPairKey, pairQuestions } from './pairs.ts';
+import { applySubset } from './subset.ts';
 import type { ModulesConfig } from './types.ts';
 
 const cases = normalize(loadFixture('cases'), config, CASES_NOW).sessions;
@@ -97,6 +98,45 @@ describe('moduleSummary on cases.json', () => {
   });
 });
 
+describe('answer options: placements that share a code (D3)', () => {
+  const base = Date.UTC(2026, 11, 1);
+  const RIGHT = 'EMG on Arm, IMU on Waist', RIGHT_SWAPPED_ORDER = 'IMU on Waist, EMG on Arm', WRONG = 'EMG on Waist, IMU on Arm';
+  const run = (i: number, choice: string, choiceText: string | undefined, correct: boolean): RunIn => ({
+    runId: `r${i}`, startedAtMs: base + i,
+    rows: [{ seq: 1, module: 'M2', scene: 'M2 - PreQuestion3', startedAtMs: base + i, answers: { m2_pre3_x: rawAnswer('pre', choice, correct, 1, choiceText ? { choiceText } : {}) } }],
+  });
+  const summary = (...runs: RunIn[]) => {
+    const { sessions } = normalize(rawVirle(...runs), config, base);
+    return { sessions, q: questionSummaries(sessions)[0] };
+  };
+
+  it('answerKey: placements by their parts in any order, everything else by code', () => {
+    expect(answerKey({ choice: 'emg+imu', choiceText: RIGHT })).toBe(RIGHT);
+    expect(answerKey({ choice: 'imu+emg', choiceText: RIGHT_SWAPPED_ORDER })).toBe(RIGHT);
+    expect(answerKey({ choice: 'emg+imu', choiceText: WRONG })).toBe(WRONG);
+    expect(answerKey({ choice: 'b', choiceText: 'Focus on the task, not the tool' })).toBe('b');
+    expect(answerKey({ choice: 'b' })).toBe('b');
+  });
+  it('a wrong placement is never merged into the right one; the right one counts once whatever the order', () => {
+    const { q } = summary(run(1, 'emg+imu', RIGHT, true), run(2, 'emg+imu', WRONG, false), run(3, 'emg+imu', WRONG, false), run(4, 'imu+emg', RIGHT_SWAPPED_ORDER, true), run(5, 'imu+emg', RIGHT_SWAPPED_ORDER, true));
+    expect(q.choices.map((c) => [c.choiceText, c.n, c.correct])).toEqual([[RIGHT, 3, true], [WRONG, 2, false]]);
+    expect(q.topWrongChoice).toMatchObject({ key: WRONG, n: 2 });
+    expect(q.correctPct).toBe(60);
+  });
+  it('the sessions link finds exactly the people counted; an old link by code still works', () => {
+    const { sessions } = summary(run(1, 'emg+imu', RIGHT, true), run(2, 'emg+imu', WRONG, false), run(3, 'imu+emg', RIGHT_SWAPPED_ORDER, true));
+    const ids = (choice: string) => applySubset(sessions, { question: 'm2_pre3_x', choice }).map((s) => s.runId).sort();
+    expect(ids(RIGHT)).toEqual(['r1', 'r3']);
+    expect(ids(WRONG)).toEqual(['r2']);
+    expect(ids('emg+imu')).toEqual(['r1', 'r2']);
+  });
+  it('one answer marked right in some runs and wrong in others is "mixed", never the top wrong answer', () => {
+    const { q } = summary(run(1, 'red', 'Red', true), run(2, 'red', 'Red', false), run(3, 'red', 'Red', false), run(4, 'green', 'Green', false));
+    expect(q.choices[0]).toEqual({ key: 'red', choice: 'red', choiceText: 'Red', n: 3, correct: null, mixed: true });
+    expect(q.topWrongChoice).toMatchObject({ key: 'green', n: 1 });
+  });
+});
+
 describe('questionSummaries on cases.json', () => {
   const qs = questionSummaries(cases);
   it('graded question: % correct, choices, top wrong choice, attempts', () => {
@@ -105,10 +145,10 @@ describe('questionSummaries on cases.json', () => {
     expect(q?.correctPct).toBeCloseTo(66.667, 2);
     expect(q?.meanAttempts).toBeCloseTo(4 / 3);
     expect(q?.choices).toEqual([
-      { choice: 'b', choiceText: 'EMG', n: 2, correct: true },
-      { choice: 'd', choiceText: 'Thermometer', n: 1, correct: false },
+      { key: 'b', choice: 'b', choiceText: 'EMG', n: 2, correct: true },
+      { key: 'd', choice: 'd', choiceText: 'Thermometer', n: 1, correct: false },
     ]);
-    expect(q?.topWrongChoice).toEqual({ choice: 'd', choiceText: 'Thermometer', n: 1 });
+    expect(q?.topWrongChoice).toEqual({ key: 'd', choice: 'd', choiceText: 'Thermometer', n: 1 });
   });
   it('ungraded question: choice counts, no % correct', () => {
     const q = qs.find((x) => x.questionId === 'm1_reba_activity');

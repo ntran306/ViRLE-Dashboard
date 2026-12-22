@@ -82,7 +82,7 @@ export function PairedPrePost({ sessions, module, subtitle, smallN }: { sessions
   ];
   return (
     <ChartCard
-      id="V14" wide title="Did each person improve, and by how much?" subtitle={`${subtitle} · sessions with both pre and post`} n={rows.length}
+      id="V14" wide title="Did each person improve, and by how much?" subtitle={`${subtitle} · sessions with both pre and post`} n={rows.length} nUnit="session"
       table={{ columns, rows, rowKey: (r) => r.runId, rowClassName: (r) => dev.rowClass(r.runId) }}
       legend={<>
         <Swatch line color="var(--neutral-ink)" label="one session" /><Swatch line color="var(--phase-post)" label="mean" />
@@ -124,7 +124,7 @@ export function SceneFunnel({ sessions, module, config, subtitle, smallN }: { se
     { key: 'started', label: 'Started module', value: (r) => r.started, num: true, small: (r) => r.started < smallN },
   ];
   return (
-    <ChartCard id="V15" title="Where inside the module do people stop?" subtitle={subtitle} n={rows[0]?.started ?? 0} table={{ columns, rows, rowKey: (r) => r.label }}>
+    <ChartCard id="V15" title="Where inside the module do people stop?" subtitle={subtitle} n={rows[0]?.started ?? 0} nUnit="session" table={{ columns, rows, rowKey: (r) => r.label }}>
       <PlotFigure<SceneFunnelRow> draw="barsX" render={render} label="Sessions completing each required scene"
         onPick={(d) => go('/sessions', d.scenes.length === 1 ? { module, scene: d.scenes[0] } : { module })} />
       {rows.some((r) => r.scenes.length > 1) ? <p className={ui.note}>“{optionalLabel(module)}” = at least one of {rows.find((r) => r.scenes.length > 1)?.scenes.join(' / ')} completed.{module === 'M4' ? ' Runs from before the M4 split have no question scenes.' : ''}</p> : null}
@@ -175,7 +175,7 @@ export function SceneTimes({ sessions, module, config, subtitle, smallN }: { ses
     { key: 'max', label: 'Max', value: (r) => r.box?.max, render: (r) => fmtMin(r.box?.max), num: true },
   ];
   return (
-    <ChartCard id="V16" title="Which scenes take longest, or vary most?" subtitle={subtitle} n={rows.reduce((s, r) => s + (r.box?.n ?? 0), 0)}
+    <ChartCard id="V16" title="Which scenes take longest, or vary most?" subtitle={subtitle} n={rows.reduce((s, r) => s + (r.box?.n ?? 0), 0)} nUnit="scene visit"
       table={{ columns, rows, rowKey: (r) => r.scene }}
       legend={<span title="Box: the middle half of visits (25th to 75th percentile). Thick tick: the median. Lines: out to 1.5 × the box's width. Dots: single visits (only the unusual ones when there are more than 50).">box = middle half of visits · tick = median</span>}>
       <PlotFigure<Dot> draw="box" render={render} label="Minutes per scene visit" onPick={(d) => { if ('runId' in d) go(`/sessions/${d.runId}`); }} />
@@ -217,7 +217,7 @@ export function Tasks({ sessions, module, subtitle, smallN }: { sessions: readon
     { key: 'succ', label: 'Success', value: (r) => r.successPct, render: (r) => (r.successPct === null ? '–' : `${fmtPct(r.successPct)} (${r.successN}/${r.knownN})`), num: true },
   ];
   return (
-    <ChartCard id="V18" title="How long do hands-on tasks take, and how often do they succeed?" subtitle={subtitle} n={rows.reduce((s, r) => s + r.n, 0)} table={{ columns, rows, rowKey: (r) => r.taskId }}>
+    <ChartCard id="V18" title="How long do hands-on tasks take, and how often do they succeed?" subtitle={subtitle} n={rows.reduce((s, r) => s + r.n, 0)} nUnit="task attempt" table={{ columns, rows, rowKey: (r) => r.taskId }}>
       <PlotFigure<TaskRow> draw="barsX" render={render} label="Task duration and success" onPick={(d) => go('/sessions', { module, task: d.taskId })} />
     </ChartCard>
   );
@@ -267,11 +267,11 @@ function MetricChart({ metric, sessions, module, smallN, subtitle }: { metric: M
   ];
   const title = metric.key === 'm1_reba_activity' ? 'Which REBA trade do people pick?' : `What values does “${metric.key}” take?`;
   return metric.numeric ? (
-    <ChartCard id={`V19-${metric.key}`} title={title} subtitle={`${subtitle} · numeric, 10 bins`} n={metric.n} table={{ columns: numCols, rows: bins, rowKey: (r) => r.label }}>
+    <ChartCard id={`V19-${metric.key}`} title={title} subtitle={`${subtitle} · numeric, 10 bins`} n={metric.n} nUnit="value" table={{ columns: numCols, rows: bins, rowKey: (r) => r.label }}>
       <PlotFigure<Bin> draw="barsY" render={render} label={`Histogram of ${metric.key}`} />
     </ChartCard>
   ) : (
-    <ChartCard id={`V19-${metric.key}`} title={title} subtitle={`${subtitle}${cats.length > 12 ? ' · top 12 shown' : ''}`} n={metric.n} table={{ columns: catCols, rows: cats.slice(0, 12), rowKey: (r) => r.value }}>
+    <ChartCard id={`V19-${metric.key}`} title={title} subtitle={`${subtitle}${cats.length > 12 ? ' · top 12 shown' : ''}`} n={metric.n} nUnit="value" table={{ columns: catCols, rows: cats.slice(0, 12), rowKey: (r) => r.value }}>
       <PlotFigure<CatRow> draw="barsX" render={render} label={`Counts of ${metric.key}`} />
     </ChartCard>
   );
@@ -309,7 +309,7 @@ export function BranchPicked({ summary, subtitle, smallN }: { summary: ModuleSum
     { key: 'n', label: 'Sessions', value: (r) => r.n, num: true, small: (r) => r.n < smallN },
   ];
   return (
-    <ChartCard id="V27" title="Which M4 branch did people pick?" subtitle={`${subtitle} · sessions that reached M4`} n={total}
+    <ChartCard id="V27" title="Which M4 branch did people pick?" subtitle={`${subtitle} · sessions that reached M4`} n={total} nUnit="session"
       table={{ columns, rows, rowKey: (r) => r.branch }} legend={<span title={BRANCH_DEF}>social / ethical / both / none</span>}>
       <PlotFigure<BranchRow> draw="barsX" render={render} label="Sessions per M4 branch" />
     </ChartCard>
@@ -339,7 +339,7 @@ export function DropOff({ summary, module, subtitle, smallN }: { summary: Module
     { key: 'n', label: 'Sessions', value: (r) => r.n, num: true, small: (r) => r.n < smallN },
   ];
   return (
-    <ChartCard id="V20" title="When people stop in this module, where are they?" subtitle={`${subtitle} · module state “quit here”: the session ended in this module unfinished (“moved on” is not counted)`} n={rows.reduce((s, r) => s + r.n, 0)}
+    <ChartCard id="V20" title="When people stop in this module, where are they?" subtitle={`${subtitle} · module state “quit here”: the session ended in this module unfinished (“moved on” is not counted)`} n={rows.reduce((s, r) => s + r.n, 0)} nUnit="session"
       table={{ columns, rows, rowKey: (r) => r.lastScene }} legend={<Swatch color="var(--serious)" icon="⏏" label="quit here" />}>
       <PlotFigure<DropRow> draw="barsX" render={render} label="Last scene of sessions that stopped in the module" onPick={(d) => go('/sessions', { module, state: 'left', lastScene: d.lastScene })} />
     </ChartCard>

@@ -208,22 +208,22 @@ export function accuracyRows(questions: readonly QuestionSummary[], smallN: numb
 }
 
 export interface ChoiceSegment {
-  questionId: string; choice: string; label: string; n: number; pct: number;
+  questionId: string; key: string; choice: string; label: string; n: number; pct: number;
   x1: number; x2: number;                                 // cumulative % extent of the segment (0–100)
-  correct: boolean | null; topDistractor: boolean; smallN: boolean;
+  correct: boolean | null; mixed: boolean; topDistractor: boolean; smallN: boolean;
 }
 
 /** V9: one 100 % stacked bar, segments ordered by count (desc). */
 export function choiceSegments(q: QuestionSummary, smallN: number): ChoiceSegment[] {
   const total = q.choices.reduce((s, c) => s + c.n, 0);
   if (total === 0) return [];
-  const top = q.choices.filter((c) => c.correct !== true).sort((a, b) => b.n - a.n)[0];
+  const top = q.choices.filter((c) => c.correct === false).sort((a, b) => b.n - a.n)[0];
   let x = 0;
-  return [...q.choices].sort((a, b) => b.n - a.n || natural(a.choice, b.choice)).map((c) => {
+  return [...q.choices].sort((a, b) => b.n - a.n || natural(a.key, b.key)).map((c) => {
     const p = (100 * c.n) / total;
     const seg: ChoiceSegment = {
-      questionId: q.questionId, choice: c.choice, label: c.choiceText ?? c.choice, n: c.n, pct: p,
-      x1: x, x2: x + p, correct: c.correct, topDistractor: q.graded && c === top, smallN: c.n < smallN,
+      questionId: q.questionId, key: c.key, choice: c.choice, label: c.choiceText ?? c.choice, n: c.n, pct: p,
+      x1: x, x2: x + p, correct: c.correct, mixed: c.mixed ?? false, topDistractor: q.graded && c === top, smallN: c.n < smallN,
     };
     x += p;
     return seg;

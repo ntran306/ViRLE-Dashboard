@@ -77,7 +77,7 @@ export function Timeline({ session, onPick }: { session: Session; onPick: (seq: 
 
   return (
     <ChartCard
-      id="V21" wide title="What did this person do, in what order, for how long?" subtitle={`${session.participantId} · clock time`} n={bars.length}
+      id="V21" wide title="What did this person do, in what order, for how long?" subtitle={`${session.participantId} · clock time`} n={bars.length} nUnit="scene visit"
       table={{ columns, rows: bars, rowKey: (r) => r.sceneVisitId }}
       legend={<>
         {[...new Set(bars.map((b) => b.module))].map((m) => <Swatch key={m} color={`var(--mod-${m})`} label={m} />)}
@@ -144,7 +144,9 @@ const RESULT = {
   unanswered: { icon: null, text: '–', label: 'not answered', cls: styles.resultNone, tick: 'var(--neutral-ink)' },
 } as const;
 
-export function AnswerGrid({ session, cohort, smallN }: { session: Session; cohort: readonly QuestionSummary[]; smallN: number }) {
+export function AnswerGrid({ session, cohort, cohortSessions, smallN }: {
+  session: Session; cohort: readonly QuestionSummary[]; cohortSessions: number; smallN: number;
+}) {
   const rows = useMemo(() => answerGrid(session, cohort), [session, cohort]);
   const { bind, node } = useHoverTip();
   const body = useRef<HTMLTableSectionElement>(null);
@@ -171,11 +173,11 @@ export function AnswerGrid({ session, cohort, smallN }: { session: Session; coho
   ];
   return (
     <ChartCard
-      id="V22" wide title="How did this person answer, compared with everyone?" subtitle="cohort = sessions passing the filters"
-      n={rows.length} table={{ columns, rows, rowKey: (r) => r.questionId }}
+      id="V22" wide title="How did this person answer, compared with everyone?" subtitle="everyone = the sessions passing the filters"
+      n={cohortSessions} nUnit="session" table={{ columns, rows, rowKey: (r) => r.questionId }}
       legend={<>
         <Swatch color="var(--good)" icon={RESULT_ICON.correct} label="correct" /><Swatch color="var(--critical)" icon={RESULT_ICON.wrong} label="wrong" />
-        <span>– not answered · bar = everyone's % correct, tick = this person</span>
+        <span>– not answered · % = everyone's % correct<span className={styles.wideOnly}> (bar), tick = this person</span></span>
       </>}
     >
       <table className={styles.answerGrid}>
@@ -210,8 +212,8 @@ export function AnswerGrid({ session, cohort, smallN }: { session: Session; coho
                 <tr data-row={r.questionId} data-inmodule={inModule ? r.module : undefined} tabIndex={0} aria-label={text} {...bind(text)}>
                   <td className={`${styles.result} ${res.cls}`}>{res.icon ? <Icon icon={res.icon} size={14} /> : <span aria-hidden="true">{res.text}</span>}</td>
                   <td><span className={ui.tag}>{phaseTag(r.phase)}</span> {clip(r.label, 80)}</td>
-                  <td>{r.choiceLabel ? clip(r.choiceLabel, 40) : '–'}</td>
-                  <td>
+                  <td className={styles.theirChoice}>{r.choiceLabel ? clip(r.choiceLabel, 40) : '–'}</td>
+                  <td className={styles.everyone}>
                     {r.cohortPct !== null ? (
                       <div className={styles.cohort}>
                         <div data-bar className={styles.cohortBar} style={{ width: `${r.cohortPct}%`, background: small ? 'var(--small-n)' : undefined }} />

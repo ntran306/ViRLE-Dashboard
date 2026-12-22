@@ -1,6 +1,6 @@
 # ViRLE data rules
 
-Version: 2026-12-20
+Version: 2026-12-22
 
 How the ViRLE dashboard turns the headset data in the Firebase Realtime Database (`virle/`) into the numbers it shows
 and exports. This file holds rules only, never study data: every example below is made up. The code that applies
@@ -16,6 +16,7 @@ a copy in `docs/data-rules/DATA_RULES_<date>.md`, and is committed as `Data rule
 
 | Version | What changed |
 |---|---|
+| 2026-12-22 | Answer options: placement answers count by placement, not by code (section 7). The learning gain shows the n it is averaged over (section 7). No score, % correct or gain changed. |
 | 2026-12-20 | schemaVersion 3 (Unity VIRLE_FINAL_DATA_PLAN v3, database rules published 2026-12-20): study filter by `participantIdSource` and the run-row `devTrial` (section 1); `recordOnly` scenes (section 2); the M4 branch is the latest Pre-visit pick (section 3); a resumed run's login row (section 4); `crash` and `endRecordedBy` from the run row (section 8); event-log gaps (section 9); answer tries and task errors (section 7); the participant view (section 16); v3 fields (section 15). |
 | 2026-12-11 | First version: counting rules (B3–B7), study filter and exclusions (C3), missing rows (C2), analysis export (B9), version and freeze (C5), fields of schemaVersion 2, fields planned in Unity. |
 
@@ -171,13 +172,16 @@ A session quits in at most one module. "Where people stop" (drop-off, Quit here 
   `{ choice, correct, tSec, utc }`, one per answer given in that visit. `tries` keys may come back as an array or an
   object; both read the same, sorted by `n`. They are shown on the session page and in `answers.csv` (`tries` =
   `#1 b ✗; #2 c ✓`); the score still uses the answer's own `correct` (the first try).
+- **Answer options** (choice breakdown, "All options", top wrong answer): answers are grouped by `choice`. Placement
+  answers, whose `choiceText` is only `X on Y` parts, are grouped by those parts in any order, because one code covers
+  several placements. An option is right or wrong when all its graded answers agree; when they don't, it is shown as
+  "marked right in some runs, wrong in others" and is never the top wrong answer.
 - **Score** of a module phase = correct / graded first-attempt answers × 100. Ungraded answers (`correct: null`) don't
   count.
 - **Paired set** P of a module = sessions with ≥ 1 graded pre answer AND ≥ 1 graded post answer there. Mean pre,
-  mean post, improvement (post − pre) and gain use only P, and each shows n = |P|. n < `smallN` (3) is tagged
-  "small n".
+  mean post and improvement (post − pre) use only P, and each shows n = |P|. n < `smallN` (3) is tagged "small n".
 - **Normalized gain** g = (post − pre) / (100 − pre) per session, then averaged. Sessions with pre = 100 % have no gain
-  and are left out of g only, shown as "k left out (100 % pre)". There is no gain across modules.
+  and are left out of g only, shown as "k left out (100 % pre)"; g shows n = |P| − k. There is no gain across modules.
 - **Question pairs** (per-question pre → post): in M1–M3, pre #N ↔ post #N. Explicit `questionPairs` in `modules.json`
   win: M4 pre 1 ↔ post 2, pre 2 ↔ post 3, pre 3 ↔ post 1. A pre/post question with no partner raises
   `W_UNPAIRED_QUESTION`.

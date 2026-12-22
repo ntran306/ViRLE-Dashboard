@@ -162,7 +162,7 @@ export function SessionDetailPage() {
         {s.sceneVisits.length ? <Timeline session={s} onPick={openVisit} /> : null}
         {s.sceneVisits.length ? <SceneTimelineTable session={s} onPick={openVisit} /> : null}
         <TutorCard session={s} />
-        <AnswerGrid session={s} cohort={a.all().questions} smallN={a.config.smallN} />
+        <AnswerGrid session={s} cohort={a.all().questions} cohortSessions={a.sessions.length} smallN={a.config.smallN} />
         <EventLog session={s} />
       </div>
 

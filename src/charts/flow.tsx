@@ -178,7 +178,7 @@ export function FlowChart({ subtitle }: { subtitle: string }) {
   const rows = useMemo(() => flowRows(flow, (r) => reasonLabel(r, a.config.studyFilter)), [flow, a.config.studyFilter]);
   return (
     <ChartCard
-      id="v26" title="How many people got from enrolment to analysis?" subtitle={subtitle} n={flow.started.participants} wide
+      id="v26" title="How many people got from enrolment to analysis?" subtitle={subtitle} n={flow.started.participants} nUnit="participant" wide
       table={{ columns: COLUMNS, rows, rowKey: (r) => r.box }}
     >
       <div className={styles.wrap}>
