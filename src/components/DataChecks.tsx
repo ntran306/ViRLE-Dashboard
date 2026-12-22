@@ -187,7 +187,7 @@ function ChecksBody() {
         ))}
 
         <div className={ui.grid}>
-          <ChartCard id="V25" title="What data-quality problems are there?" subtitle="warnings by code, all data" n={warnings.length}
+          <ChartCard id="V25" title="What data-quality problems are there?" subtitle="warnings by code, all data" n={warnings.length} nUnit="warning"
             table={{ columns: [{ key: 'code', label: 'Code', value: (r: CodeRow) => r.code }, { key: 'm', label: 'Meaning', value: (r: CodeRow) => MEANING[r.code] ?? '' }, { key: 'n', label: 'n', value: (r: CodeRow) => r.n, num: true }], rows: counts, rowKey: (r) => r.code }}
             legend={<Swatch color="var(--warning)" icon="⏱" label="warnings" />}>
             <PlotFigure<CodeRow> render={render} label="Data warnings by code" />

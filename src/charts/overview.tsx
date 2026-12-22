@@ -148,7 +148,7 @@ export function ModuleFunnel({ funnel, config, subtitle, smallN }: { funnel: Ove
   ];
   return (
     <ChartCard
-      id="V2" title="How far do people get?" subtitle={subtitle} n={rows[0]?.started ?? 0}
+      id="V2" title="How far do people get?" subtitle={subtitle} n={rows[0]?.started ?? 0} nUnit="session"
       table={{ columns, rows, rowKey: (r) => r.module }}
       legend={<><Swatch color="var(--seq-250)" label="started" /><Swatch color="var(--seq-600)" label="completed" /></>}
     >
@@ -221,7 +221,7 @@ export function SessionsPerDay({ sessions, subtitle }: { sessions: readonly Sess
   ];
   return (
     <ChartCard
-      id="V3" wide title="When did data come in, and how did those sessions end?" subtitle={subtitle} n={sessions.length}
+      id="V3" wide title="When did data come in, and how did those sessions end?" subtitle={subtitle} n={sessions.length} nUnit="session"
       table={{ columns, rows, rowKey: (r) => `${r.day}|${r.status}` }}
       legend={present.map((s) => <Swatch key={s} color={STATUS_STYLE[s].color} icon={STATUS_STYLE[s].icon} label={STATUS_STYLE[s].label} />)}
       controls={filters.from || filters.to ? <button type="button" className={styles.smallButton} onClick={() => setFilters({ from: undefined, to: undefined })}>Clear dates</button> : null}
@@ -283,7 +283,7 @@ export function PrePostByModule({ sessions, config, subtitle, smallN }: { sessio
   return (
     <ChartCard
       id="V4" title="Did people learn, module by module?" subtitle={`${subtitle} · sessions with both pre and post only`}
-      n={rows.reduce((s, r) => s + r.pairedN, 0)} table={{ columns, rows, rowKey: (r) => r.module }}
+      n={rows.reduce((s, r) => s + r.pairedN, 0)} nUnit="module visit" table={{ columns, rows, rowKey: (r) => r.module }}
       legend={<><Swatch color="var(--phase-pre)" label="pre" /><Swatch color="var(--phase-post)" label="post" /><span title={TERMS.likelyRange.def}>{TERMS.likelyRange.label}</span></>}
     >
       <PlotFigure<DumbbellRow> draw="dumbbell" render={render} label="Mean pre and post score per module" onPick={(d) => go(`/modules/${d.module}`)} />
@@ -338,7 +338,7 @@ export function SessionMatrix({ sessions, subtitle }: { sessions: readonly Sessi
   ];
   return (
     <ChartCard
-      id="V6" wide title="Who got where?" subtitle={`${subtitle} · newest first`} n={rows.length}
+      id="V6" wide title="Who got where?" subtitle={`${subtitle} · newest first`} n={rows.length} nUnit="session"
       table={{ columns, rows, rowKey: (r) => r.runId, rowClassName: (r) => dev.rowClass(r.runId) }}
       legend={<>
         <Swatch color="var(--state-done-fill)" icon="✓" label="completed" /><Swatch color="var(--neutral-fill)" icon="●" label="in progress" />

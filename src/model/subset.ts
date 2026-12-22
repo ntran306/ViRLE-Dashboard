@@ -1,7 +1,7 @@
 // Drill-down subsets of the Sessions list, reached by click-through from charts (PLAN.md §5a.1 "Click-through").
 // They narrow the already-filtered sessions further and live in the URL next to the global filters (§4.3).
 // Pure: no React, no Firebase.
-import { sessionAnswers } from './aggregate.ts';
+import { answerKey, sessionAnswers } from './aggregate.ts';
 import { stateWord } from './statusOverride.ts';
 import type { ModuleId, ModuleState, Session } from './types.ts';
 import { MODULE_IDS } from './types.ts';
@@ -12,7 +12,7 @@ export interface SessionSubset {
   lastScene?: string;     // module visit's last scene (needs module)
   scene?: string;         // has ≥ 1 visit to this scene (in `module` when given)
   question?: string;      // answered this question (first answer, §4.2 step 7)
-  choice?: string;        // … with this choice (needs question)
+  choice?: string;        // … with this answer: its answerKey, or its code (needs question)
   task?: string;          // has this task (in `module` when given)
 }
 
@@ -54,7 +54,7 @@ export function matchesSubset(s: Session, sub: SessionSubset): boolean {
   if (sub.question) {
     const a = sessionAnswers(s).find((x) => x.questionId === sub.question);
     if (!a) return false;
-    if (sub.choice !== undefined && a.choice !== sub.choice) return false;
+    if (sub.choice !== undefined && answerKey(a) !== sub.choice && a.choice !== sub.choice) return false;
   }
   return true;
 }

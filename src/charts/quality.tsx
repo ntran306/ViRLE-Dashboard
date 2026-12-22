@@ -46,7 +46,7 @@ export function QuestionQuality({ questions, items, config, onSelect }: {
       render: (r) => (
         <span className={styles.options} title={optionsText(r.options)}>
           {r.options.map((o) => (
-            <span key={o.choice} className={o.correct === true ? styles.correct : r.topDistractor?.choice === o.choice ? styles.top : undefined}>
+            <span key={o.key} className={o.correct === true ? styles.correct : r.topDistractor?.key === o.key ? styles.top : undefined}>
               {o.correct === true ? <Icon icon={Check} size={14} label="correct" /> : null}{clip(o.text, 34)} <b>{o.n}</b>
             </span>
           ))}

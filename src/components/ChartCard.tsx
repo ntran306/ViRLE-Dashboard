@@ -14,11 +14,16 @@ import styles from './ui.module.css';
 
 export interface TableSpec<T> { columns: Column<T>[]; rows: readonly T[]; rowKey: (row: T, i: number) => string; rowClassName?: (row: T) => string | undefined }
 
-export function ChartCard<T>({ id, title, subtitle, n, table, legend, controls, children, wide, csv = true }: {
+/** What a chart's n counts, always printed with it: "n = 192 answers". */
+export type CountUnit = 'session' | 'participant' | 'answer' | 'answer pair' | 'scene visit' | 'module visit' | 'task attempt' | 'value' | 'warning';
+const countOf = (n: number, unit: CountUnit): string => `n = ${n.toLocaleString()} ${unit}${n === 1 ? '' : 's'}`;
+
+export function ChartCard<T>({ id, title, subtitle, n, nUnit, table, legend, controls, children, wide, csv = true }: {
   id: string;
   title: string;
   subtitle?: string;
   n: number;
+  nUnit: CountUnit;
   table: TableSpec<T>;
   legend?: ReactNode;
   controls?: ReactNode;
@@ -37,7 +42,7 @@ export function ChartCard<T>({ id, title, subtitle, n, table, legend, controls, 
   const extra = subtitle?.startsWith(common) ? subtitle.slice(common.length).replace(/^ · /, '') : subtitle;
   const empty = table.rows.length === 0;
   const allDownloads = useChartExport({
-    id, title, note: [extra, `n = ${n.toLocaleString()}`].filter(Boolean).join(' · '), hasData: !empty,
+    id, title, note: [extra, countOf(n, nUnit)].filter(Boolean).join(' · '), hasData: !empty,
     parts: [legendRef, body], frame, csv: () => tableCsv(table.columns, table.rows),
   });
   const downloads = csv ? allDownloads : allDownloads.filter((d) => d.key !== 'csv');
@@ -56,7 +61,7 @@ export function ChartCard<T>({ id, title, subtitle, n, table, legend, controls, 
       <header className={styles.cardHead}>
         <div>
           <h2 id={`${id}-title`} className={styles.cardTitle}>{title}</h2>
-          <p className={styles.cardSub}>{subtitle ? `${subtitle} · ` : ''}n = {n.toLocaleString()}</p>
+          <p className={styles.cardSub}>{subtitle ? `${subtitle} · ` : ''}{countOf(n, nUnit)}</p>
         </div>
         <div className={styles.cardTools}>
           {controls}

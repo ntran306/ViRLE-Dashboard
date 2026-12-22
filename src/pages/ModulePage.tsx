@@ -94,11 +94,11 @@ export function ModulePage() {
         {stat('Started', String(s.started))}
         {stat('Completed', `${s.completed} · ${fmtPct(s.completionPct)}`, s.started)}
         {stat('Median active time', fmtSecAsMin(s.activeSec?.median), s.activeSec?.n ?? 0)}
-        {/* B6: mean pre, mean post, Δ and gain all over the paired set P, so they show the same n. */}
+        {/* B6: mean pre, mean post and Δ over the paired set P. Gain leaves out pre = 100 %, so it shows its own n. */}
         {stat('Mean pre', fmtPct(s.prePct?.mean), s.pairedN, TERMS.paired.def)}
         {stat('Mean post', fmtPct(s.postPct?.mean), s.pairedN, TERMS.paired.def)}
         {stat(TERMS.improvement.label, fmtPts(s.meanDeltaPct), s.pairedN, TERMS.improvement.def)}
-        {stat(TERMS.gain.label, fmtGain(s.meanGain), s.pairedN, TERMS.gain.def, s.gainLeftOut ? `${s.gainLeftOut} left out (100 % pre)` : undefined)}
+        {stat(TERMS.gain.label, fmtGain(s.meanGain), s.gainN, TERMS.gain.def, s.gainLeftOut ? `${s.gainLeftOut} left out (100 % pre)` : undefined)}
         {stat('Sessions with a replay', fmtPct(s.replaySessionsPct), s.started)}
         {stat('Quit here', String(s.dropOff.reduce((t, d) => t + d.n, 0)), undefined, 'Sessions that ended in this module before completing it.')}
         {s.movedOn ? stat('Moved on', String(s.movedOn), undefined, 'Sessions that left this module unfinished and went on to another module. Not counted as quitting.') : null}

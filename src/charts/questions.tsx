@@ -72,7 +72,7 @@ export function QuestionAccuracy({ questions, smallN, subtitle, order, onOrder, 
   ];
   return (
     <ChartCard
-      id="V8" wide title="Which questions do people get wrong most?" subtitle={subtitle} n={rows.reduce((s, r) => s + r.n, 0)}
+      id="V8" wide title="Which questions do people get wrong most?" subtitle={subtitle} n={rows.reduce((s, r) => s + r.n, 0)} nUnit="answer"
       table={{ columns, rows, rowKey: (r) => r.questionId }}
       legend={<>
         <Swatch color="var(--phase-pre)" label="pre-test" />
@@ -100,9 +100,12 @@ export function QuestionAccuracy({ questions, smallN, subtitle, order, onOrder, 
 
 // ---- V9 ------------------------------------------------------------------------------------------------------------
 
+/** One answer, two marks: the headset's answer key differed between builds. */
+const MIXED = 'marked right in some runs, wrong in others';
+
 const segFill = (graded: boolean) => (d: ChoiceSegment): string =>
   !graded ? (d.smallN ? SMALL_N : 'var(--seq-450)')
-    : d.correct === true ? 'var(--good)' : d.topDistractor ? 'var(--neutral-ink)' : 'var(--axis)';
+    : d.correct === true ? 'var(--good)' : d.mixed ? 'var(--warning)' : d.topDistractor ? 'var(--neutral-ink)' : 'var(--axis)';
 
 export function ChoiceBreakdown({ question, smallN, subtitle, compact }: { question: QuestionSummary; smallN: number; subtitle?: string; compact?: boolean }) {
   const go = useGo();
@@ -123,29 +126,29 @@ export function ChoiceBreakdown({ question, smallN, subtitle, compact }: { quest
         }),
         Plot.tip(segs, Plot.pointerX({
           y: () => question.questionId, x: (d: ChoiceSegment) => (d.x1 + d.x2) / 2, ...TIP,
-          title: (d: ChoiceSegment) => `${d.correct === true ? '✓ correct' : d.correct === false ? '✗ wrong' : 'ungraded'}${d.topDistractor ? ' · top distractor' : ''}\n${d.label}${d.label !== d.choice ? ` (${d.choice})` : ''}\n${d.n} of ${question.n} · ${fmtPct(d.pct)}${d.smallN ? ' · small n' : ''}\nclick: sessions that picked it`,
+          title: (d: ChoiceSegment) => `${d.correct === true ? '✓ correct' : d.correct === false ? '✗ wrong' : d.mixed ? MIXED : 'ungraded'}${d.topDistractor ? ' · top distractor' : ''}\n${d.label}${d.label !== d.choice ? ` (${d.choice})` : ''}\n${d.n} of ${question.n} · ${fmtPct(d.pct)}${d.smallN ? ' · small n' : ''}\nclick: sessions that picked it`,
         })),
       ],
     });
   }, [segs, question]);
   const columns: Column<ChoiceSegment>[] = [
-    { key: 'c', label: '', value: (r) => (r.correct === true ? '✓' : r.correct === false ? '✗' : ''), render: (r) => (r.correct === null ? '' : <Icon icon={r.correct ? RESULT_ICON.correct : RESULT_ICON.wrong} size={14} />) },
+    { key: 'c', label: '', value: (r) => (r.correct === true ? '✓' : r.correct === false ? '✗' : r.mixed ? '±' : ''), render: (r) => (r.correct === null ? (r.mixed ? <span title={MIXED}>±</span> : '') : <Icon icon={r.correct ? RESULT_ICON.correct : RESULT_ICON.wrong} size={14} />) },
     { key: 'label', label: 'Choice', value: (r) => r.label },
     { key: 'n', label: 'n', value: (r) => r.n, num: true, small: (r) => r.smallN },
     { key: 'pct', label: '%', value: (r) => r.pct, render: (r) => fmtPct(r.pct), num: true },
   ];
-  const sessionsFor = (d: ChoiceSegment) => go('/sessions', { question: question.questionId, choice: d.choice });
+  const sessionsFor = (d: ChoiceSegment) => go('/sessions', { question: question.questionId, choice: d.key });
   const body = (
     <>
       <PlotFigure<ChoiceSegment> draw="barsX" render={render} label={`Choices picked for ${question.questionId}`} onPick={sessionsFor} />
       <ul className={styles.choiceList}>
         {segs.map((s) => (
-          <li key={s.choice}>
-            <span aria-label={s.correct === true ? 'correct' : s.correct === false ? 'wrong' : 'ungraded'} style={{ color: s.correct === true ? 'var(--good)' : s.correct === false ? 'var(--critical)' : undefined }}>
-              {s.correct === null ? '·' : <Icon icon={s.correct ? RESULT_ICON.correct : RESULT_ICON.wrong} size={14} />}
+          <li key={s.key}>
+            <span aria-label={s.correct === true ? 'correct' : s.correct === false ? 'wrong' : s.mixed ? MIXED : 'ungraded'} style={{ color: s.correct === true ? 'var(--good)' : s.correct === false ? 'var(--critical)' : undefined }}>
+              {s.correct === null ? (s.mixed ? '±' : '·') : <Icon icon={s.correct ? RESULT_ICON.correct : RESULT_ICON.wrong} size={14} />}
             </span>
-            <Link to={to('/sessions', { question: question.questionId, choice: s.choice })}>
-              {s.label}{s.topDistractor ? <span className={ui.meta}> — most-picked wrong answer</span> : null}
+            <Link to={to('/sessions', { question: question.questionId, choice: s.key })}>
+              {s.label}{s.topDistractor ? <span className={ui.meta}> — most-picked wrong answer</span> : s.mixed ? <span className={ui.meta}> — {MIXED}</span> : null}
             </Link>
             <span className={`${ui.num} ${s.smallN ? ui.smallN : ''}`}>{s.n} · {fmtPct(s.pct)}</span>
           </li>
@@ -158,7 +161,7 @@ export function ChoiceBreakdown({ question, smallN, subtitle, compact }: { quest
     <ChartCard
       id="V9" wide title={`What do people pick instead? — ${clip(questionLabel(question), 90)}`}
       subtitle={`${question.module} · ${phaseTag(question.phase)} · ${question.questionId}${subtitle ? ` · ${subtitle}` : ''}`}
-      n={question.n} table={{ columns, rows: segs, rowKey: (r) => r.choice }}
+      n={question.n} nUnit="answer" table={{ columns, rows: segs, rowKey: (r) => r.key }}
       legend={question.graded
         ? <><Swatch color="var(--good)" icon={RESULT_ICON.correct} label="correct" /><Swatch color="var(--neutral-ink)" icon={RESULT_ICON.wrong} label="most-picked wrong answer" /><Swatch color="var(--axis)" icon={RESULT_ICON.wrong} label="other wrong answers" /></>
         : <span>Ungraded: choice counts only, no % correct.</span>}
@@ -248,7 +251,7 @@ export function PairSlope({ pairs, questions, unpaired, smallN, subtitle }: {
   return (
     <ChartCard
       id="V10" wide title="Which topics improved after the module, which didn't?" subtitle={subtitle}
-      n={usable.reduce((s, p) => s + Math.min(p.nPre, p.nPost), 0)} table={{ columns, rows: usable, rowKey: (r) => `${r.module}|${r.pairKey}` }}
+      n={usable.reduce((s, p) => s + Math.min(p.nPre, p.nPost), 0)} nUnit="answer pair" table={{ columns, rows: usable, rowKey: (r) => `${r.module}|${r.pairKey}` }}
       legend={<>
         <Swatch line color="var(--div-pos)" label="improved ≥ 5 pts" /><Swatch line color="var(--div-neg)" label="dropped ≥ 5 pts" />
         <Swatch line color="var(--neutral-ink)" label="within ±5 pts" />

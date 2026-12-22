@@ -190,7 +190,7 @@ export function PathSankey({ scope, subtitle }: { scope: PathScope; subtitle: st
   );
   return (
     <ChartCard
-      id={scope === 'modules' ? 'v27-modules' : `v27-${scope}`} title={title} subtitle={subtitle} n={p.n} wide legend={legend}
+      id={scope === 'modules' ? 'v27-modules' : `v27-${scope}`} title={title} subtitle={subtitle} n={p.n} nUnit="session" wide legend={legend}
       table={{ columns, rows, rowKey: (r) => r.key }}
     >
       <div className={styles.wrap}>

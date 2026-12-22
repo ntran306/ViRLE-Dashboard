@@ -39,11 +39,19 @@ export interface SceneSummary {
   durationSec: Dist | null;                                 // completed visits
   replaySessionsPct: number | null; entryCounts: Record<string, number>;
 }
+/** One option people picked. `key` (answerKey) identifies it: two placements that share a code are two options. */
+export interface ChoiceCount {
+  key: string; choice: string; choiceText?: string; n: number;
+  /** true / false when every graded answer agrees; null when ungraded, or `mixed`. */
+  correct: boolean | null;
+  /** The same answer was marked right in some runs and wrong in others (the answer key changed between builds). */
+  mixed?: true;
+}
 export interface QuestionSummary {
   questionId: string; module: ModuleId; phase: Phase; questionText?: string; n: number; graded: boolean;
   correctPct: number | null; meanAttempts: number;
-  choices: { choice: string; choiceText?: string; n: number; correct: boolean | null }[];
-  topWrongChoice?: { choice: string; choiceText?: string; n: number };
+  choices: ChoiceCount[];
+  topWrongChoice?: { key: string; choice: string; choiceText?: string; n: number };
   pctMultiAttempt: number;
 }
 export interface TaskSummary { taskId: string; n: number; successPct: number | null; durationSec: Dist | null }
@@ -221,6 +229,18 @@ export function sessionAnswers(s: Session, module?: ModuleId, pick: AnswerPick =
   return out;
 }
 
+const PLACEMENT = /^\S+ on \S+$/;
+
+/**
+ * What was answered. Sensor questions reuse one code for different placements ("emg+imu" is both the right and the
+ * swapped one), so an answer whose text is all "X on Y" parts is identified by those parts, whatever their order.
+ * Every other answer is identified by its code, so rewording an option doesn't split it.
+ */
+export function answerKey(a: { choice: string; choiceText?: string }): string {
+  const parts = a.choiceText?.split(', ') ?? [];
+  return parts.length > 0 && parts.every((p) => PLACEMENT.test(p)) ? parts.sort().join(', ') : a.choice;
+}
+
 export function questionSummaries(sessions: readonly Session[], module?: ModuleId, pick: AnswerPick = ANSWER_PICK): QuestionSummary[] {
   const byQ = new Map<string, AnswerRec[]>();
   for (const s of sessions) for (const a of sessionAnswers(s, module, pick)) {
@@ -230,21 +250,23 @@ export function questionSummaries(sessions: readonly Session[], module?: ModuleI
   const out: QuestionSummary[] = [];
   for (const [questionId, list] of byQ) {
     const graded = list.filter((a) => a.graded);
-    const choiceMap = new Map<string, { choiceText?: string; n: number; sawTrue: boolean; sawFalse: boolean }>();
+    const choiceMap = new Map<string, { choice: string; choiceText?: string; n: number; sawTrue: boolean; sawFalse: boolean }>();
     for (const a of list) {
-      let c = choiceMap.get(a.choice);
-      if (!c) choiceMap.set(a.choice, (c = { n: 0, sawTrue: false, sawFalse: false }));
+      const key = answerKey(a);
+      let c = choiceMap.get(key);
+      if (!c) choiceMap.set(key, (c = { choice: a.choice, n: 0, sawTrue: false, sawFalse: false }));
       c.n++;
-      if (!c.choiceText && a.choiceText) c.choiceText = a.choiceText;
+      if (!c.choiceText && a.choiceText) c.choiceText = key === a.choice ? a.choiceText : key;
       if (a.graded && a.correct === true) c.sawTrue = true;
       if (a.graded && a.correct === false) c.sawFalse = true;
     }
     const choices = [...choiceMap]
-      .map(([choice, c]) => ({
-        choice, ...(c.choiceText ? { choiceText: c.choiceText } : {}), n: c.n,
-        correct: c.sawTrue ? true : c.sawFalse ? false : null,
+      .map(([key, c]): ChoiceCount => ({
+        key, choice: c.choice, ...(c.choiceText ? { choiceText: c.choiceText } : {}), n: c.n,
+        correct: c.sawTrue === c.sawFalse ? null : c.sawTrue,
+        ...(c.sawTrue && c.sawFalse ? { mixed: true } : {}),
       }))
-      .sort((a, b) => b.n - a.n || natural(a.choice, b.choice));
+      .sort((a, b) => b.n - a.n || natural(a.key, b.key));
     const topWrong = choices.find((c) => c.correct === false);
     const text = list.find((a) => a.questionText)?.questionText;
     out.push({
@@ -255,7 +277,7 @@ export function questionSummaries(sessions: readonly Session[], module?: ModuleI
       correctPct: pct(graded.filter((a) => a.correct === true).length, graded.length),
       meanAttempts: mean(list.map((a) => a.attempts)) ?? 0,
       choices,
-      ...(topWrong ? { topWrongChoice: { choice: topWrong.choice, ...(topWrong.choiceText ? { choiceText: topWrong.choiceText } : {}), n: topWrong.n } } : {}),
+      ...(topWrong ? { topWrongChoice: { key: topWrong.key, choice: topWrong.choice, ...(topWrong.choiceText ? { choiceText: topWrong.choiceText } : {}), n: topWrong.n } } : {}),
       pctMultiAttempt: pct(list.filter((a) => a.attempts > 1).length, list.length) ?? 0,
     });
   }

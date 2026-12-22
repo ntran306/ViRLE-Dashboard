@@ -114,7 +114,7 @@ describe('questions (V8, V9, V10)', () => {
   it('choice segments add to 100 %, top distractor is the biggest wrong choice', () => {
     const q: QuestionSummary = {
       questionId: 'q', module: 'M2', phase: 'pre', n: 10, graded: true, correctPct: 50, meanAttempts: 1, pctMultiAttempt: 0,
-      choices: [{ choice: 'a', n: 5, correct: true }, { choice: 'b', choiceText: 'Bee', n: 3, correct: false }, { choice: 'c', n: 2, correct: false }],
+      choices: [{ key: 'a', choice: 'a', n: 5, correct: true }, { key: 'b', choice: 'b', choiceText: 'Bee', n: 3, correct: false }, { key: 'c', choice: 'c', n: 2, correct: false }],
     };
     const segs = choiceSegments(q, 3);
     expect(segs.map((s) => [s.choice, s.x1, s.x2])).toEqual([['a', 0, 50], ['b', 50, 80], ['c', 80, 100]]);
