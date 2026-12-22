@@ -1,0 +1,11 @@
+/* Tutor > Insights and the session page's tutor card. Everything else is ui.module.css. */
+.controls { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; margin: 0 0 20px; font-size: 13px; }
+.progress { display: flex; align-items: center; gap: 10px; margin: 0 0 16px; font-size: 13px; color: var(--text-2); }
+.progress progress { width: 180px; height: 6px; accent-color: var(--seq-450); }
+
+/* A question and its answer read as one row. */
+.asked > td { border-bottom: 0 !important; }
+.answerRow > td { padding-top: 0 !important; }
+/* Stays readable while a narrow screen scrolls the columns sideways. */
+.answer { position: sticky; left: 10px; width: fit-content; max-width: min(80ch, calc(100vw - 120px)); margin: 0 0 4px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.quiet { margin: 0 0 4px; color: var(--text-2); font-size: 12px; }

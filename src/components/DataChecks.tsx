@@ -22,6 +22,7 @@ import { useDevTrials } from './devTrials.ts';
 import { Icon } from './Icon.tsx';
 import { PlotFigure } from './PlotFigure.tsx';
 import { StatusBadge } from './StatusBadge.tsx';
+import { TutorChecks } from '../tutor/TutorChecks.tsx';
 import ui from './ui.module.css';
 
 const MEANING: Record<string, string> = {
@@ -210,6 +211,7 @@ function ChecksBody() {
         <DataTable columns={oCols} rows={overridden} rowKey={(s) => s.runId} rowClassName={devRow} caption="Overridden statuses" download={{ id: 'overridden-statuses', title: 'Overridden statuses' }} empty="No status was set by hand." />
         <h3 className={ui.subTitle}>Orphan sessions (scene rows without a run row)</h3>
         <DataTable columns={sCols} rows={orphans} rowKey={(s) => s.runId} rowClassName={devRow} caption="Orphan sessions" download={{ id: 'orphans', title: 'Orphan sessions' }} empty="No orphan sessions in the data." />
+        <TutorChecks />
         <p className={ui.note}>Plan §6.3: consider the incremental cache when the data passes 5 MB.</p>
       </div>
   );

@@ -19,6 +19,7 @@ import { LabelHistory } from '../labels/LabelHistory.tsx';
 import { SessionLabels } from '../labels/SessionLabels.tsx';
 import { SurveyScoresBlock } from '../surveys/SurveyViews.tsx';
 import { endLabel, endReason, type EndInfo } from '../model/endReason.ts';
+import { TutorCard } from '../tutor/TutorCard.tsx';
 import { EventLog } from './EventLog.tsx';
 import { etClock, etDateTime } from '../model/sceneTimeline.ts';
 import { SceneTimelineTable } from './SceneTimelineTable.tsx';
@@ -144,6 +145,7 @@ export function SessionDetailPage() {
       <div className={ui.stack}>
         {s.sceneVisits.length ? <Timeline session={s} onPick={openVisit} /> : null}
         {s.sceneVisits.length ? <SceneTimelineTable session={s} onPick={openVisit} /> : null}
+        <TutorCard session={s} />
         <AnswerGrid session={s} cohort={a.all().questions} smallN={a.config.smallN} />
         <EventLog session={s} />
       </div>

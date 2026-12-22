@@ -5,6 +5,7 @@ import { useCallback, useState } from 'react';
 import { DataTable } from '../components/DataTable.tsx';
 import ui from '../components/ui.module.css';
 import { loadRunEvents } from '../data/events.ts';
+import { tutorEvents } from '../data/tutorEvents.ts';
 import { useOnDemand } from '../data/useOnDemand.ts';
 import { etDateTime } from '../model/sceneTimeline.ts';
 import { eventGaps, parseEvents, seqRanges, type EventRec } from '../model/events.ts';
@@ -14,7 +15,12 @@ const json = (v: unknown): string => JSON.stringify(v);
 
 export function EventLog({ session }: { session: Session }) {
   const [open, setOpen] = useState(false);
-  const load = useCallback((runId: string) => loadRunEvents(runId).then(parseEvents), []);
+  const load = useCallback((runId: string) => loadRunEvents(runId).then((raw) => {
+    const events = parseEvents(raw);
+    // Tutor events on a run without the assistant flag show up in the data checks.
+    tutorEvents.seen(runId, events);
+    return events;
+  }), []);
   const res = useOnDemand(session.runId, open, load);
   // Older runs (schemaVersion < 3) never wrote events.
   if (session.schemaVersion === undefined || session.schemaVersion < 3) return null;

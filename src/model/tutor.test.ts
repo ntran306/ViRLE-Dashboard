@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { requestIdOf, tutorFixture } from '../../scripts/make-tutor-fixture.ts';
 import { getAnalysis } from '../state/analysis.ts';
 import { DEFAULT_VIEW } from '../state/url.ts';
-import { defaultConfig, hasTutor, isTutorLive, normalize, parseEvents, parseTutor, summarizeTutor, summarizeTutorBy, tutorByVisit, tutorChecks, type Session } from './index.ts';
+import { defaultConfig, hasTutor, isTutorLive, normalize, parseEvents, parseTutor, summarizeTutor, summarizeTutorBy, tutorByVisit, tutorChecks, tutorPresence, tutorScope, type Session } from './index.ts';
 
 const NOW = Date.UTC(2026, 11, 22, 15, 0);
 const fixture = tutorFixture(NOW);
@@ -109,6 +109,19 @@ describe('tutorByVisit', () => {
 it('data checks: tutor events without the flag, unknown values, unmatched ratings', () => {
   const on = new Set(dataset.sessions.filter(hasTutor).map((s) => s.runId));
   expect(tutorChecks(dataset.sessions.map(read), (id) => on.has(id))).toEqual({ unflaggedRuns: [run('tu0e').runId], unknownValues: 1, unmatchedRatings: 2 });
+});
+
+it('tutorPresence: whether there are tutor sessions, and the dev trials among them', () => {
+  const study = (id: string) => analysis(false).study(id).included;
+  expect(tutorPresence(dataset.sessions, study)).toEqual({ exists: true, devTrials: 1 });
+  expect(tutorPresence([run('tu0e'), run('tu0f')], study)).toEqual({ exists: false, devTrials: 0 });
+});
+
+it('tutorScope: the last 30 days, today included, unless a date is set', () => {
+  const at = (days: number, over = {}) => ({ schemaVersion: 3, llmAssistant: true, startedMs: NOW - days * 86_400_000, ...over });
+  const all = [at(0), at(29), at(30), at(1, { llmAssistant: false })];
+  expect(tutorScope(all, false, NOW)).toEqual([all[0], all[1]]);
+  expect(tutorScope(all, true, NOW)).toEqual([all[0], all[1], all[2]]);
 });
 
 it('hasTutor needs schemaVersion 3 and the flag; isTutorLive a heartbeat under 5 minutes old and no end', () => {

@@ -3,12 +3,14 @@
 //   npm run mock:lab                      port 8769, ready
 //   npm run mock:lab -- --state starting  starting | gemini | ready | pairing | expiring | closed
 // then open the link it prints with `npm run dev:fixture` running. While it runs, type in its window:
-//   pair | wrong | open | close | expire | speech | gemini | days <n> | net | quit
+//   pair | wrong | open | close | expire | speech | gemini | days <n> | net | review | quit
+// It also has a made-up answer for every question in fixtures/synthetic-tutor.json (`npm run dev:tutor`).
 import { randomInt } from 'node:crypto';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
+import { readFileSync } from 'node:fs';
 import { createInterface } from 'node:readline';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 export const MOCK_KEY = '0123456789abcdef0123456789abcdef';
 export const MOCK_ORIGINS = ['https://ntran306.github.io', 'http://localhost:5173'];
@@ -35,6 +37,8 @@ export class MockLab {
   closedReason: 'timeout' | 'manual' | 'wrong_codes' | null = null;
   paired: { n: number; device6: string; utc: string }[] = [];
   answers: MockAnswer[] = [];
+  /** False = the laptop keeps no answers (its review database is off). */
+  reviewOn = true;
   /** Every request that reached the server, preflights included. */
   requests: string[] = [];
   key: string;
@@ -112,6 +116,7 @@ function handle(lab: MockLab, req: IncomingMessage, res: ServerResponse, port: n
   }
   const ids = url.searchParams.get('request_ids')?.split(',').filter(Boolean);
   if (ids && (ids.length > 2000 || !ids.every((i) => /^[a-f0-9]{32}$/.test(i)))) return reply(400, error('invalid_input', 'Use 32-hex request ids.'));
+  if (!lab.reviewOn) return reply(404, error('not_found', 'The tutor review database is off.'));
   const rows = lab.answers.filter((a) => !ids || ids.includes(a.request_id));
   if (url.pathname.endsWith('.csv')) return reply(200, `request_id,status\r\n${rows.map((r) => `${r.request_id},${r.status}\r\n`).join('')}`, true, 'text/csv; charset=utf-8');
   return reply(200, rows);
@@ -126,8 +131,19 @@ export async function startMockLab(lab: MockLab, port = 0): Promise<{ server: Se
   };
 }
 
+/** A made-up answer per request id in the tutor fixture; none when it hasn't been generated. */
+function fixtureAnswers(): MockAnswer[] {
+  let text = '';
+  try { text = readFileSync(fileURLToPath(new URL('../fixtures/synthetic-tutor.json', import.meta.url)), 'utf8'); } catch { return []; }
+  return [...text.matchAll(/"requestId": "([0-9a-f]{32})"/g)].map(([, id], i): MockAnswer => ({
+    request_id: id, session_code: 'a1b2c3d4e5f6', utc: new Date().toISOString(), module: 'M1', scene: 'Masonry', activity_id: 'mock', trigger: 'question',
+    status: 'ok', elapsed_ms: 2000, citation_count: 1, answer: `Made-up answer ${i + 1}: bend your knees, keep your back straight and hold the block close to your body.`, helpful: null, clear: null,
+  }));
+}
+
 async function main(): Promise<void> {
   const lab = new MockLab();
+  lab.answers = fixtureAnswers();
   const at = process.argv.indexOf('--state');
   const state = at > 0 ? process.argv[at + 1] : 'ready';
   if (state === 'starting') lab.speechReady = false;
@@ -147,9 +163,10 @@ async function main(): Promise<void> {
     else if (cmd === 'speech') lab.speechReady = !lab.speechReady;
     else if (cmd === 'gemini') lab.geminiOk = !lab.geminiOk;
     else if (cmd === 'net') lab.networkOk = !lab.networkOk;
+    else if (cmd === 'review') lab.reviewOn = !lab.reviewOn;
     else if (cmd === 'days') lab.expiresAtMs = Date.now() + Number(arg) * 86_400_000;
     else if (cmd === 'quit') process.exit(0);
-    else console.log('pair [hex6] | wrong | open | close | expire | speech | gemini | days <n> | net | quit');
+    else console.log('pair [hex6] | wrong | open | close | expire | speech | gemini | days <n> | net | review | quit');
   }
 }
 

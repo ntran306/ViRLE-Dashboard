@@ -1,21 +1,215 @@
-// `/tutor` (PLAN §16.1): how learners use the AI tutor. No build sends tutor events yet, so this says so and points to
-// pairing.
+// `/tutor` (PLAN §16.1): how learners use the AI tutor, from the tutor events of the runs in view (one read per run,
+// src/data/tutorEvents.ts). `?module=` and `?session=` narrow it; one session also lists its questions, with the
+// answer text on the lab laptop. No build sends tutor events yet: until one does the page says so.
+import { useMemo, useState } from 'react';
 import { Link } from 'react-router';
+import { DataTable } from '../components/DataTable.tsx';
+import { DevTrialMark } from '../components/DevTrialMark.tsx';
+import { useDevTrials } from '../components/devTrials.ts';
 import ui from '../components/ui.module.css';
-import { useLinkTo } from '../state/url.ts';
+import { fmtDateTime, fmtPct, fmtSecAsMin } from '../lib/format.ts';
+import { hasTutor, isLowRated, summarizeTutor, summarizeTutorBy, TUTOR_DAYS, tutorPresence, tutorScope, type Session, type TutorQuestion, type TutorSummary } from '../model/index.ts';
+import { STUDY_MODULES } from '../model/types.ts';
+import { useAnalysis } from '../state/AnalysisContext.ts';
+import { describeFilters, useGo, useLinkTo, useParam } from '../state/url.ts';
+import { AnswersCsv } from '../tutor/AnswersCsv.tsx';
+import { QuestionList } from '../tutor/QuestionList.tsx';
+import styles from '../tutor/Tutor.module.css';
+import { TutorChecks } from '../tutor/TutorChecks.tsx';
+import { TutorSummaryTable } from '../tutor/TutorSummaryTable.tsx';
 import { TutorTabs } from '../tutor/TutorTabs.tsx';
+import { failurePct, failureText, fmtSec, ratingText, statusText, TUTOR_DEFS } from '../tutor/tutorText.ts';
+import { useTutorRuns } from '../tutor/useTutorRuns.ts';
 
 export function TutorPage() {
-  const to = useLinkTo();
+  const a = useAnalysis();
+  // The one look past the filters, for the empty states' wording; every number comes from the filtered sessions.
+  const { exists, devTrials } = useMemo(() => tutorPresence(a.allSessions, (id) => a.study(id).included), [a]);
   return (
     <main className={ui.page}>
       <TutorTabs active="insights" />
-      <div className={ui.pageHead}><h1>AI tutor</h1></div>
-      <div className={ui.notice}>
-        <strong>No tutor sessions yet.</strong>
-        <p>Questions, ratings and response times will appear here once headsets run a build with the AI tutor switched on.</p>
-        <p style={{ marginBottom: 0 }}><Link className={ui.textLink} to={to('/tutor/pair')}>Pair headsets with the tutor</Link></p>
+      <div className={ui.pageHead}>
+        <h1>How do learners use the AI tutor?</h1>
+        {exists ? <span className={ui.meta}>{describeFilters(a.filters)}</span> : null}
       </div>
+      {exists ? <Insights hiddenDev={a.filters.dev ? 0 : devTrials} /> : <NoSessions />}
     </main>
   );
+}
+
+function NoSessions() {
+  const to = useLinkTo();
+  return (
+    <div className={ui.notice}>
+      <strong>No tutor sessions yet.</strong>
+      <p>Questions, ratings and response times will appear here once headsets run a build with the AI tutor switched on.</p>
+      <p style={{ marginBottom: 0 }}><Link className={ui.textLink} to={to('/tutor/pair')}>Pair headsets with the tutor</Link></p>
+    </div>
+  );
+}
+
+interface SessionRow { s: Session; summary: TutorSummary }
+
+function Insights({ hiddenDev }: { hiddenDev: number }) {
+  const a = useAnalysis();
+  const to = useLinkTo();
+  const go = useGo();
+  const dev = useDevTrials();
+  const [nowMs] = useState(() => Date.now());
+  const [module, setModule] = useParam('module');
+  const [picked, setPicked] = useParam('session');
+  const [dates, setDates] = useParam('dates');
+  const dated = Boolean(a.filters.from || a.filters.to) || dates === 'all';
+
+  const inView = useMemo(() => tutorScope(a.sessions, dated, nowMs), [a.sessions, dated, nowMs]);
+  const one = picked ? a.byRunId(picked) : undefined;
+  // A session asked for by name opens even when the filters or the study rule hide it, as its own page does.
+  const scope = useMemo(() => (picked ? (one && hasTutor(one) ? [one] : []) : inView), [picked, one, inView]);
+  const { runs, errors, retry } = useTutorRuns(scope);
+
+  const loaded = scope.filter((s) => runs.has(s.runId) || errors.has(s.runId)).length;
+  const failed = scope.filter((s) => errors.has(s.runId));
+  const { questions, hints, sessions } = useMemo(() => {
+    const mine = scope.flatMap((s) => { const r = runs.get(s.runId); return r ? [{ s, r }] : []; });
+    const here = <T extends { module?: string }>(xs: readonly T[]) => (module ? xs.filter((x) => x.module === module) : [...xs]);
+    return {
+      questions: mine.flatMap(({ r }) => here(r.questions)),
+      hints: mine.flatMap(({ r }) => here(r.hints)),
+      sessions: mine.map(({ s, r }): SessionRow => ({ s, summary: summarizeTutor({ key: s.runId }, here(r.questions), here(r.hints)) })),
+    };
+  }, [scope, runs, module]);
+  const all = useMemo(() => summarizeTutor({ key: 'all' }, questions, hints), [questions, hints]);
+  const byModule = useMemo(() => summarizeTutorBy('module', questions, hints), [questions, hints]);
+  const byScene = useMemo(() => summarizeTutorBy('scene', questions, hints), [questions, hints]);
+  const low = useMemo(() => questions.filter(isLowRated), [questions]);
+  const who = (runId: string) => a.byRunId(runId)?.participantId ?? runId;
+  // The picked session stays in the list even when the filters hide it.
+  const options = one && hasTutor(one) && !inView.includes(one) ? [one, ...inView] : inView;
+
+  return (
+    <>
+      <div className={styles.controls}>
+        <label className={ui.meta}>Module{' '}
+          <select className={ui.select} value={module ?? ''} onChange={(e) => setModule(e.target.value || null)}>
+            <option value="">All</option>
+            {STUDY_MODULES.map((m) => <option key={m} value={m}>{m}</option>)}
+          </select>
+        </label>
+        <label className={ui.meta}>Session{' '}
+          <select className={ui.select} value={picked ?? ''} onChange={(e) => setPicked(e.target.value || null)}>
+            <option value="">All {inView.length}</option>
+            {options.map((s) => <option key={s.runId} value={s.runId}>{s.participantId} · {fmtDateTime(s.startedMs)}</option>)}
+          </select>
+        </label>
+        {picked ? null : dated ? (
+          dates === 'all' && !a.filters.from && !a.filters.to
+            ? <span className={ui.meta}>All dates. <button type="button" className={ui.linkButton} onClick={() => setDates(null)}>Last {TUTOR_DAYS} days only</button></span> : null
+        ) : (
+          <span className={ui.meta}>Last {TUTOR_DAYS} days. <button type="button" className={ui.linkButton} onClick={() => setDates('all')}>Show all dates</button></span>
+        )}
+      </div>
+
+      {picked && !scope.length ? <p className={ui.notice} role="alert">Session <span className={ui.mono}>{picked}</span> has no AI tutor, or isn’t in the data.</p> : null}
+      {!picked && !scope.length ? (
+        <div className={ui.notice}>
+          <strong>No tutor sessions in view.</strong>
+          <p style={{ marginBottom: 0 }}>
+            Change the filters{dated ? '' : ' or show all dates'}.
+            {hiddenDev ? <> {hiddenDev} dev trial{hiddenDev === 1 ? ' is' : 's are'} hidden: turn on “Show dev trials” to see {hiddenDev === 1 ? 'it' : 'them'}.</> : null}
+          </p>
+        </div>
+      ) : null}
+
+      {scope.length ? (
+        <>
+          {loaded < scope.length ? (
+            <p className={styles.progress} role="status"><progress max={scope.length} value={loaded} aria-label="Sessions loaded" /> Loaded {loaded} of {scope.length} sessions</p>
+          ) : null}
+          {failed.length ? (
+            <p className={`${ui.notice} ${ui.error}`} role="alert">
+              Could not load {failed.length} of {scope.length} sessions ({errors.get(failed[0].runId)}). The numbers leave them out. <button type="button" className={ui.linkButton} onClick={retry}>Try again</button>
+            </p>
+          ) : null}
+
+          <div className={ui.stats}>
+            <Stat label="Questions" value={String(all.questions)} title={TUTOR_DEFS.questions} />
+            <Stat label="Answered" value={String(all.answered)} title={TUTOR_DEFS.answered} />
+            <Stat label="Declined" value={String(all.refused)} title={TUTOR_DEFS.refused} />
+            <Stat label="Abandoned" value={String(all.abandoned)} title={TUTOR_DEFS.abandoned} />
+            <Stat label="Failure rate" value={failureText(all)} title={TUTOR_DEFS.failed} />
+            <Stat label="Median response" value={fmtSec(all.latencyMedianMs)} title={`${TUTOR_DEFS.response} Average ${fmtSec(all.latencyAvgMs)}; 9 of 10 within ${fmtSec(all.latencyP90Ms)}.`} />
+            <Stat label="With sources" value={fmtPct(all.citedPct)} title={TUTOR_DEFS.cited} />
+            <Stat label="Helpful" value={ratingText(all.helpfulYes, all.helpfulNo, all.helpfulPct)} title={`${TUTOR_DEFS.helpful} ${all.helpfulUnrated} unrated.`} />
+            <Stat label="Clear" value={ratingText(all.clearYes, all.clearNo, all.clearPct)} title={`${TUTOR_DEFS.clear} ${all.clearUnrated} unrated.`} />
+            <Stat label="Hints 1 / 2 / 3" value={all.hintsByLevel.join(' / ')} title={TUTOR_DEFS.hints} />
+            <Stat label="Tutor time" value={fmtSecAsMin(all.tutorTimeMs / 1000)} title={TUTOR_DEFS.time} />
+          </div>
+
+          {/* A new selection starts fresh tables: a cell flash means new data, not another session. */}
+          <div className={ui.stack} key={`${picked}|${module}|${dates}`}>
+            {one ? (
+              <>
+                <p className={ui.note}>
+                  Session <Link className={`${ui.textLink} ${ui.mono}`} to={to(`/sessions/${one.runId}`)}>{one.runId}</Link> of {one.participantId}
+                  {a.study(one.runId).included ? '' : ' (dev trial)'} only. <button type="button" className={ui.linkButton} onClick={() => setPicked(null)}>All sessions</button>
+                </p>
+                {runs.has(one.runId) ? <QuestionList key={one.runId} runId={one.runId} questions={questions} /> : null}
+              </>
+            ) : null}
+            <TutorSummaryTable by="module" rows={byModule} />
+            <TutorSummaryTable by="scene" rows={byScene} />
+            <section className={ui.card} aria-labelledby="tutor-low-title">
+              <h2 id="tutor-low-title" className={ui.cardTitle}>Which replies were rated unhelpful or unclear?</h2>
+              <DataTable<TutorQuestion>
+                rows={low} rowKey={(q) => `${q.runId}-${q.seq}`} initialSort={{ key: 'time', dir: -1 }} caption="Low-rated replies" empty="No low ratings."
+                download={{ id: 'tutor-low-rated', title: 'AI tutor: low-rated replies' }} rowClassName={(q) => dev.rowClass(q.runId)}
+                columns={[
+                  { key: 'time', label: 'Time', value: (q) => q.tMs, render: (q) => <span className={ui.nowrap}>{fmtDateTime(q.tMs)}</span>, csv: (q) => (q.tMs === undefined ? null : new Date(q.tMs).toISOString()) },
+                  { key: 'session', label: 'Session', value: (q) => q.runId, render: (q) => <Link className={ui.textLink} to={to('/tutor', { session: q.runId })} title={q.runId}>{who(q.runId)}</Link> },
+                  { key: 'module', label: 'Module', value: (q) => q.module ?? 'unknown' },
+                  { key: 'scene', label: 'Scene', value: (q) => q.scene ?? 'unknown' },
+                  { key: 'topic', label: 'Topic', value: (q) => q.concept },
+                  { key: 'trigger', label: 'Trigger', value: (q) => q.trigger },
+                  { key: 'result', label: 'Result', value: statusText },
+                  { key: 'response', label: 'Response', value: (q) => q.latencyMs || null, render: (q) => fmtSec(q.latencyMs || undefined), num: true, title: TUTOR_DEFS.response },
+                  { key: 'helpful', label: 'Helpful', value: (q) => q.helpful ?? '' },
+                  { key: 'clear', label: 'Clear', value: (q) => q.clear ?? '' },
+                ]}
+              />
+            </section>
+            {one ? null : (
+              <section className={ui.card} aria-labelledby="tutor-sessions-title">
+                <div className={ui.cardHead}>
+                  <div>
+                    <h2 id="tutor-sessions-title" className={ui.cardTitle}>Who used it most?</h2>
+                    <p className={ui.cardSub}>Click a session to see its questions in order.</p>
+                  </div>
+                </div>
+                <DataTable<SessionRow>
+                  rows={sessions} rowKey={(r) => r.s.runId} initialSort={{ key: 'start', dir: -1 }} caption="Tutor use per session" empty="Loading…"
+                  onRowClick={(r) => go('/tutor', { session: r.s.runId, module: module ?? undefined })} rowClassName={(r) => dev.rowClass(r.s.runId)}
+                  download={{ id: 'tutor-sessions', title: 'AI tutor per session' }}
+                  columns={[
+                    { key: 'participant', label: 'Participant', value: (r) => r.s.participantId, render: (r) => <><DevTrialMark reason={dev.reason(r.s.runId)} /><Link className={ui.textLink} to={to('/tutor', { session: r.s.runId, module: module ?? undefined })}>{r.s.participantId}</Link></> },
+                    { key: 'run', label: 'Session', value: (r) => r.s.runId, render: (r) => <span className={ui.mono}>{r.s.runId}</span> },
+                    { key: 'start', label: 'Start', value: (r) => r.s.startedMs, render: (r) => <span className={ui.nowrap}>{fmtDateTime(r.s.startedMs)}</span>, csv: (r) => new Date(r.s.startedMs).toISOString() },
+                    { key: 'questions', label: 'Questions', value: (r) => r.summary.questions, num: true, title: TUTOR_DEFS.questions },
+                    { key: 'failure', label: 'Failure rate', value: (r) => failurePct(r.summary), render: (r) => failureText(r.summary), num: true, title: TUTOR_DEFS.failed },
+                    { key: 'helpful', label: 'Helpful', value: (r) => r.summary.helpfulPct, render: (r) => ratingText(r.summary.helpfulYes, r.summary.helpfulNo, r.summary.helpfulPct), num: true, title: TUTOR_DEFS.helpful },
+                    { key: 'time', label: 'Tutor time', value: (r) => r.summary.tutorTimeMs / 1000, render: (r) => fmtSecAsMin(r.summary.tutorTimeMs / 1000), num: true, title: TUTOR_DEFS.time },
+                  ]}
+                />
+              </section>
+            )}
+          </div>
+          <TutorChecks />
+          <AnswersCsv />
+        </>
+      ) : null}
+    </>
+  );
+}
+
+function Stat({ label, value, title }: { label: string; value: string; title: string }) {
+  return <div className={ui.stat} title={title}><div className={ui.statLabel}>{label}</div><div className={ui.statValue}>{value}</div></div>;
 }

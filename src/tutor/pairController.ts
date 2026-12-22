@@ -21,9 +21,10 @@ export interface PairSnapshot {
   problem: string | null;
 }
 
+export type PairApi = Pick<LabApi, 'status' | 'openWindow' | 'closeWindow'>;
 export interface PairDeps {
   keys: KeyStore;
-  api(key: string): LabApi;
+  api(key: string): PairApi;
   visible(): boolean;
   onVisibility(listener: () => void): () => void;
   /** Reads (never asks for) the browser's local-network permission. */
@@ -107,7 +108,7 @@ export function createPairController(deps: PairDeps) {
     schedule();
   }
 
-  async function act<T>(busy: 'opening' | 'closing', call: (api: LabApi, signal: AbortSignal) => Promise<LabResult<T>>, done: (value: T, s: LabStatus) => LabStatus): Promise<void> {
+  async function act<T>(busy: 'opening' | 'closing', call: (api: PairApi, signal: AbortSignal) => Promise<LabResult<T>>, done: (value: T, s: LabStatus) => LabStatus): Promise<void> {
     const { key } = deps.keys.get();
     if (key === null || snap.busy || !snap.status) return;
     const { mine, signal } = begin();

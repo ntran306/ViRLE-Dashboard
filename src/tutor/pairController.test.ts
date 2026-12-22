@@ -1,7 +1,7 @@
 // Every transition of the Pair headsets page (PLAN §16.5), with a scripted laptop and a fake clock.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createLabApi, type LabApi, type LabResult, type LabStatus } from '../data/labApi.ts';
-import { createPairController, type PairSnapshot } from './pairController.ts';
+import { createLabApi, type LabResult, type LabStatus } from '../data/labApi.ts';
+import { createPairController, type PairApi, type PairSnapshot } from './pairController.ts';
 import type { Permission } from './pairState.ts';
 import { createKeyStore } from './tutorKey.ts';
 
@@ -22,7 +22,7 @@ function setup({ key = KEY as string | null, permission = 'unknown' as Permissio
   });
   const world = { visible: true, permission, status: ok(ready) as LabResult<LabStatus>, calls: [] as string[], timeouts: [] as (number | undefined)[] };
   const vis = new Set<() => void>();
-  const api = (k: string): LabApi => ({
+  const api = (k: string): PairApi => ({
     status: (_, ms) => { world.calls.push(`status ${k.slice(0, 2)}`); world.timeouts.push(ms); return Promise.resolve(world.status); },
     openWindow: () => { world.calls.push('open'); world.status = ok(open); return Promise.resolve(ok({ code: '023-481772', expiresInS: 600 })); },
     closeWindow: () => { world.calls.push('close'); world.status = ok({ ...ready, closedReason: 'manual' }); return Promise.resolve(ok(true as const)); },

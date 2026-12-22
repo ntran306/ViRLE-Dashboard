@@ -5,7 +5,7 @@
 //                                                           trigger, status, citations, latencyMs?, requestId?}
 //   tutor_rating    {n, item helpful|clear, value yes|no}  tutor_hint {taskId, concept, level 1-3}
 //   tutor_link      {available}, on change only
-import { quantile } from './aggregate.ts';
+import { localDay, quantile } from './aggregate.ts';
 import type { EventRec } from './events.ts';
 import type { Session } from './types.ts';
 
@@ -205,6 +205,20 @@ export function tutorChecks(runs: Iterable<RunTutor>, assistantOn: (runId: strin
 
 /** Only these runs can hold tutor events. A missing `llmAssistant` (older builds) means no tutor. */
 export const hasTutor = (s: Pick<Session, 'schemaVersion' | 'llmAssistant'>): boolean => (s.schemaVersion ?? 0) >= 3 && s.llmAssistant === true;
+
+/** For the wording of an empty Insights page only: is there any tutor session at all, and how many are dev trials? */
+export function tutorPresence(every: readonly Pick<Session, 'runId' | 'schemaVersion' | 'llmAssistant'>[], isStudy: (runId: string) => boolean): { exists: boolean; devTrials: number } {
+  const tutor = every.filter(hasTutor);
+  return { exists: tutor.length > 0, devTrials: tutor.filter((s) => !isStudy(s.runId)).length };
+}
+
+/** Without a date filter the Insights page covers this many days (each run is a separate read of about 75 kB). */
+export const TUTOR_DAYS = 30;
+/** The runs the Insights page reads: tutor runs among `sessions` (already filtered), the last TUTOR_DAYS days unless a date is set. */
+export function tutorScope<T extends Pick<Session, 'schemaVersion' | 'llmAssistant' | 'startedMs'>>(sessions: readonly T[], dated: boolean, nowMs: number): T[] {
+  const from = localDay(nowMs - (TUTOR_DAYS - 1) * 86_400_000);
+  return sessions.filter((s) => hasTutor(s) && (dated || localDay(s.startedMs) >= from));
+}
 
 /** Still writing events: no end yet and a heartbeat in the last 5 minutes. */
 export const TUTOR_LIVE_MS = 5 * 60_000;

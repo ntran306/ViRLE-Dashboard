@@ -1,7 +1,7 @@
 // The laptop client against scripts/mock-lab-api.ts, whose guards mirror the real server's (virle/local_control.py).
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { MOCK_KEY, MockLab, startMockLab } from '../../scripts/mock-lab-api.ts';
-import { createLabApi, LAB_API, parseStatus } from './labApi.ts';
+import { ANSWER_IDS_PER_REQUEST, createLabApi, LAB_API, parseAnswers, parseStatus } from './labApi.ts';
 
 const ORIGIN = 'http://localhost:5173';
 /** Node's fetch sends no Origin; a browser always does. */
@@ -74,6 +74,41 @@ describe('labApi', () => {
     await spy.status(); await spy.openWindow(); await spy.closeWindow();
     expect(seen.map(([u]) => u)).toEqual(['status', 'pair-window', 'pair-window/close'].map((p) => `${LAB_API}/api/local/${p}`));
     for (const [, init] of seen) expect(init).toMatchObject({ headers: { 'X-ViRLE-Local-Key': MOCK_KEY }, credentials: 'omit', cache: 'no-store' });
+  });
+});
+
+describe('answers', () => {
+  const id = (i: number) => i.toString(16).padStart(32, '0');
+  const row = (i: number) => ({ request_id: id(i), session_code: 'a1b2c3d4e5f6', utc: '2026-12-22T15:00:00Z', module: 'M1', scene: 'Masonry', activity_id: 'x', trigger: 'question', status: 'ok', elapsed_ms: 1, citation_count: 1, answer: `text ${i}`, helpful: null, clear: null });
+
+  it('gets the text of the ids asked for, and only those', async () => {
+    lab.answers = [row(1), row(2)];
+    expect(await api().answers([id(1), id(9)])).toEqual({ kind: 'ok', value: new Map([[id(1), 'text 1']]) });
+  });
+  it('splits a long list, so the address stays short', async () => {
+    const many = Array.from({ length: ANSWER_IDS_PER_REQUEST + 1 }, (_, i) => id(i));
+    lab.answers = [row(0), row(ANSWER_IDS_PER_REQUEST)];
+    const r = await api().answers(many);
+    expect(r.kind === 'ok' && r.value.size).toBe(2);
+    expect(lab.requests).toEqual(['GET /api/local/answers', 'GET /api/local/answers']);
+  });
+  it('says when the laptop keeps none, refuses a bad id or a stale key', async () => {
+    expect(await api().answers(['nope'])).toEqual({ kind: 'refused', code: 'invalid_input' });
+    expect(await api('f'.repeat(32)).answers([id(1)])).toEqual({ kind: 'forbidden' });
+    lab.reviewOn = false;
+    expect(await api().answers([id(1)])).toEqual({ kind: 'refused', code: 'not_found' });
+    expect(await api().answersCsv()).toEqual({ kind: 'refused', code: 'not_found' });
+  });
+  it('gets the laptop CSV as a file, and nothing that is not a CSV', async () => {
+    lab.answers = [row(1)];
+    const r = await api().answersCsv();
+    expect(r.kind === 'ok' && await r.value.text()).toContain(id(1));
+    const other = createLabApi(MOCK_KEY, { fetchFn: () => Promise.resolve(new Response('<html>', { headers: { 'Content-Type': 'text/html' } })) });
+    expect(await other.answersCsv()).toEqual({ kind: 'unreachable' });
+  });
+  it('drops malformed rows', () => {
+    expect(parseAnswers([null, { request_id: 1, answer: 'x' }, { request_id: 'a', answer: 'x' }])).toEqual(new Map([['a', 'x']]));
+    expect(parseAnswers({ hello: 1 })).toBeNull();
   });
 });
 

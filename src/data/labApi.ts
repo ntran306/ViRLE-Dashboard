@@ -1,10 +1,13 @@
 // Client for the lab laptop's control API, http://127.0.0.1:8769 (PLAN §16.2, §16.5; the server is virle/local_control.py
 // in the tutor laptop repo). The only file in src/ that makes HTTP requests; readOnly.test.ts allows it nothing but this
 // address. It can't be built without the laptop's key, so without one there is nothing to send a request with.
-// Nothing here is stored or logged: the pairing code goes to the caller's memory only.
+// Nothing here is stored or logged: the pairing code and the answer text go to the caller's memory only.
 export const LAB_API = 'http://127.0.0.1:8769';
 export const STATUS_TIMEOUT_MS = 1000;
 export const ACTION_TIMEOUT_MS = 5000;
+export const CSV_TIMEOUT_MS = 30_000;
+/** Ids per request: 200 make an address of about 7 kB; servers refuse them from 16 kB. */
+export const ANSWER_IDS_PER_REQUEST = 200;
 
 export type ClosedReason = 'timeout' | 'manual' | 'wrong_codes';
 export interface PairedHeadset {
@@ -45,6 +48,10 @@ export interface LabApi {
   status(signal?: AbortSignal, timeoutMs?: number): Promise<LabResult<LabStatus>>;
   openWindow(signal?: AbortSignal): Promise<LabResult<OpenedWindow>>;
   closeWindow(signal?: AbortSignal): Promise<LabResult<true>>;
+  /** Answer text by request id, for the ids this laptop has. */
+  answers(requestIds: readonly string[], signal?: AbortSignal, timeoutMs?: number): Promise<LabResult<Map<string, string>>>;
+  /** Everything the laptop keeps, as its own CSV file. */
+  answersCsv(signal?: AbortSignal): Promise<LabResult<Blob>>;
 }
 
 const CODE = /^\d{3}-\d{6}$/;
@@ -79,10 +86,19 @@ export function parseStatus(raw: unknown): LabStatus | null {
   };
 }
 
+/** Reads an /answers body; null when it isn't one. */
+export function parseAnswers(raw: unknown): Map<string, string> | null {
+  if (!Array.isArray(raw)) return null;
+  return new Map(raw.flatMap((r: unknown): [string, string][] => {
+    const o = dict(r);
+    return o && typeof o.request_id === 'string' && typeof o.answer === 'string' ? [[o.request_id, o.answer]] : [];
+  }));
+}
+
 export function createLabApi(key: string, { base = LAB_API, fetchFn = fetch }: { base?: string; fetchFn?: typeof fetch } = {}): LabApi {
   if (!/^[0-9a-f]{32}$/.test(key)) throw new Error('labApi needs the laptop key');
 
-  async function call<T>(method: 'GET' | 'POST', path: string, parse: (body: unknown) => T | null, timeoutMs: number, signal?: AbortSignal): Promise<LabResult<T>> {
+  async function call<T>(method: 'GET' | 'POST', path: string, parse: (body: unknown) => T | null, timeoutMs: number, signal?: AbortSignal, read: (res: Response) => Promise<unknown> = (res) => res.json()): Promise<LabResult<T>> {
     const stop = new AbortController();
     const timer = setTimeout(() => stop.abort(), timeoutMs);
     const onAbort = () => stop.abort();
@@ -93,7 +109,7 @@ export function createLabApi(key: string, { base = LAB_API, fetchFn = fetch }: {
         method, headers: { 'X-ViRLE-Local-Key': key }, cache: 'no-store', credentials: 'omit', referrerPolicy: 'no-referrer', signal: stop.signal,
       });
       if (res.status === 403) return { kind: 'forbidden' };
-      const body: unknown = await res.json();
+      const body: unknown = res.ok ? await read(res) : await res.json();
       if (!res.ok) {
         const code = dict(dict(body)?.error)?.code;
         return { kind: 'refused', code: typeof code === 'string' ? code : `http_${res.status}` };
@@ -116,5 +132,15 @@ export function createLabApi(key: string, { base = LAB_API, fetchFn = fetch }: {
       return code ? { code, expiresInS: num(o?.expires_in_s) ?? 0 } : null;
     }, ACTION_TIMEOUT_MS, signal),
     closeWindow: (signal) => call('POST', 'pair-window/close', (b) => (dict(b)?.pairing_open === false ? true : null), ACTION_TIMEOUT_MS, signal),
+    async answers(requestIds, signal, timeoutMs = ACTION_TIMEOUT_MS) {
+      const all = new Map<string, string>();
+      for (let i = 0; i < requestIds.length; i += ANSWER_IDS_PER_REQUEST) {
+        const r = await call('GET', `answers?request_ids=${requestIds.slice(i, i + ANSWER_IDS_PER_REQUEST).join(',')}`, parseAnswers, timeoutMs, signal);
+        if (r.kind !== 'ok') return r;
+        for (const [id, text] of r.value) all.set(id, text);
+      }
+      return { kind: 'ok', value: all };
+    },
+    answersCsv: (signal) => call('GET', 'answers.csv', (b) => (b instanceof Blob && b.type.startsWith('text/csv') ? b : null), CSV_TIMEOUT_MS, signal, (res) => res.blob()),
   };
 }
