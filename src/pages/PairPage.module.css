@@ -2,8 +2,7 @@
    under prefers-reduced-motion by styles/motion.css. */
 .column { max-width: 720px; display: grid; gap: 12px; }
 
-.head { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 14px; margin: 4px 0 8px; }
-.head h1 { font-size: 26px; line-height: 1.2; margin: 0; font-weight: 650; letter-spacing: -0.01em; text-wrap: balance; }
+.head { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 14px; margin: 0 0 4px; }
 .pill {
   display: inline-flex; align-items: center; gap: 7px; padding: 3px 11px 3px 9px; border: 1px solid var(--border); border-radius: 999px;
   font-size: 13px; font-weight: 600; white-space: nowrap;

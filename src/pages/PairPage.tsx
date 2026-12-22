@@ -40,10 +40,12 @@ export function PairPage() {
 
   return (
     <main className={ui.page}>
-      <TutorTabs active="pair" />
+      <div className={ui.pageHead}>
+        <h1>Connect headsets to the AI tutor</h1>
+        <TutorTabs active="pair" />
+      </div>
       <div className={styles.column}>
         <header className={styles.head}>
-          <h1>Connect headsets to the AI tutor</h1>
           <span className={styles.pill} data-tone={pill.tone} role="status">{pill.text}</span>
           {expiry ? <p className={styles.expiry} data-tone={expiry.tone}>{expiry.text}</p> : null}
         </header>

@@ -1,31 +1,20 @@
 // When a chart draws itself (lib/chartDraw.ts):
-//   first appearance   once per chart per page visit, when ≥ 25 % of it (or a quarter of the window) is in view
+//   first appearance   once per view (page, module, filters), when ≥ 25 % of it (or a quarter of the window) is in view;
+//                      coming back to a view shows its charts finished (lib/pageEntrance.ts)
 //   another module / other filters   replays at 0.6 × the durations (DRAW.replay)
 //   live data, a resize, picking a question   no replay: the chart is redrawn at its final state
 //   never              under prefers-reduced-motion, in exports (snapshot.ts finishes running draws first)
 // Input is never blocked: tips and click-through work during a draw, and pointing at the chart finishes it at once.
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, type RefObject } from 'react';
+import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, type RefObject } from 'react';
 import { useLocation } from 'react-router';
 import { reducedMotion } from '../lib/motion.ts';
-import { DRAW, drawKey, routeSection } from '../lib/motionTiming.ts';
-
-/** The page visit charts draw in: a new one starts whenever the page section changes (Layout's route fade). */
-let visit = { section: '', key: '' };
-
-/**
- * Speed of a chart's first draw: full on the page as it was entered; a replay (0.6) when the chart only mounted
- * because of an in-page change (another module, other filters).
- */
-function firstDrawSpeed(pathname: string, key: string): number {
-  const section = routeSection(pathname);
-  if (visit.section !== section) visit = { section, key };
-  return visit.key === key ? 1 : DRAW.replay;
-}
+import { DRAW, drawKey } from '../lib/motionTiming.ts';
+import { EntranceContext } from '../state/EntranceContext.ts';
 
 export interface DrawControl {
   /** The draw key of the current page: changes with the page, its module and its filters, not with live data. */
   key: string;
-  /** Speed for a chart drawing for the first time on this page. */
+  /** Speed for a chart drawing for the first time on this page; 0 = already seen, show it finished. */
   firstSpeed(): number;
   /** Replaces any draw with the one `build` makes at `speed`; it plays when the chart is in view. */
   arm(build: (speed: number) => Animation[], speed: number): void;
@@ -36,6 +25,7 @@ export interface DrawControl {
 export function useDrawIn(host: RefObject<Element | null>): DrawControl {
   const { pathname, search } = useLocation();
   const key = useMemo(() => drawKey(pathname, search), [pathname, search]);
+  const entrance = useContext(EntranceContext);
   const anims = useRef<Animation[]>([]);
   const pending = useRef<number | null>(null);
   const inView = useRef(false);
@@ -67,7 +57,7 @@ export function useDrawIn(host: RefObject<Element | null>): DrawControl {
     for (const a of anims.current) a.cancel();
     anims.current = [];
     pending.current = null;
-    if (reducedMotion()) return;
+    if (speed === 0 || reducedMotion()) return;
     anims.current = build(speed);
     for (const a of anims.current) a.pause();
     pending.current = speed;
@@ -76,10 +66,10 @@ export function useDrawIn(host: RefObject<Element | null>): DrawControl {
 
   return useMemo(() => ({
     key,
-    firstSpeed: () => firstDrawSpeed(pathname, key),
+    firstSpeed: () => entrance,
     arm,
     pendingSpeed: () => pending.current,
-  }), [key, pathname, arm]);
+  }), [key, entrance, arm]);
 }
 
 /**

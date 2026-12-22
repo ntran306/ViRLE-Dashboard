@@ -27,9 +27,9 @@ export function TutorPage() {
   const { exists, devTrials } = useMemo(() => tutorPresence(a.allSessions, (id) => a.study(id).included), [a]);
   return (
     <main className={ui.page}>
-      <TutorTabs active="insights" />
       <div className={ui.pageHead}>
         <h1>How do learners use the AI tutor?</h1>
+        <TutorTabs active="insights" />
         {exists ? <span className={ui.meta}>{describeFilters(a.filters)}</span> : null}
       </div>
       {exists ? <Insights hiddenDev={a.filters.dev ? 0 : devTrials} /> : <NoSessions />}
