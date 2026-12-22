@@ -70,7 +70,7 @@ export function SurveysPage() {
 
       <section className={styles.section} aria-labelledby="sv-unmatched">
         <h2 id="sv-unmatched" className={ui.sectionTitle}>Unmatched IDs</h2>
-        <p className={styles.lead}>Until participants type their study ID in the headset (Unity A1), few survey IDs will match a session.</p>
+        <p className={styles.lead}>Participants now type their study ID in the headset, so a survey matches when it uses the same ID. Sessions recorded before study IDs (User1, User2…) won’t match.</p>
         <UnmatchedIds />
       </section>
     </main>

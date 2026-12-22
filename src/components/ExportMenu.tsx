@@ -84,7 +84,7 @@ export function ExportMenu() {
             <li className={styles.item}>
               <div>
                 <div className={styles.name}>{SURVEY_SCORES_CSV}</div>
-                <div className={ui.note}>one row per participant × survey score, datasets in use (D4)</div>
+                <div className={ui.note}>one row per participant × survey score, datasets in use</div>
               </div>
               <span className={`${ui.num} ${ui.meta}`}>{`${survey.rows.toLocaleString()} rows · ${fmtBytes(new Blob([survey.text]).size)}`}</span>
               <button type="button" className={styles.button} onClick={saveSurvey}>Download</button>
