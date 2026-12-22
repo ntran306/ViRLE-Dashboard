@@ -1,6 +1,8 @@
 // App frame: top bar (brand, tabs, live indicator, theme, account), the global filter row (§4.3), then the page.
 // Pages render only once data is ready; they read it through useAnalysis().
-import { ClipboardList, Monitor, Moon, Settings, Sun } from 'lucide-react';
+import {
+  CircleQuestionMark, ClipboardList, Layers, LayoutDashboard, Monitor, Moon, Radio, RectangleGoggles, Settings, Sun, type LucideIcon,
+} from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Link, Outlet, useLocation, useNavigationType } from 'react-router';
 import { useData } from '../data/useData.ts';
@@ -21,12 +23,12 @@ import { LiveIndicator } from './LiveIndicator.tsx';
 import styles from './Layout.module.css';
 import ui from './ui.module.css';
 
-const TABS: { to: string; label: string; match: (p: string) => boolean }[] = [
-  { to: '/', label: 'Overview', match: (p) => p === '/' },
-  { to: '/sessions', label: 'Sessions', match: (p) => p.startsWith('/sessions') },
-  { to: '/modules/M0', label: 'Modules', match: (p) => p.startsWith('/modules') },
-  { to: '/questions', label: 'Questions', match: (p) => p.startsWith('/questions') },
-  { to: '/live', label: 'Live', match: (p) => p.startsWith('/live') },
+const TABS: { to: string; label: string; icon: LucideIcon; match: (p: string) => boolean }[] = [
+  { to: '/', label: 'Overview', icon: LayoutDashboard, match: (p) => p === '/' },
+  { to: '/sessions', label: 'Sessions', icon: RectangleGoggles, match: (p) => p.startsWith('/sessions') },
+  { to: '/modules/M0', label: 'Modules', icon: Layers, match: (p) => p.startsWith('/modules') },
+  { to: '/questions', label: 'Questions', icon: CircleQuestionMark, match: (p) => p.startsWith('/questions') },
+  { to: '/live', label: 'Live', icon: Radio, match: (p) => p.startsWith('/live') },
 ];
 
 const THEME_LABEL = { system: 'Theme: system', light: 'Theme: light', dark: 'Theme: dark' } as const;
@@ -69,6 +71,7 @@ export function Layout() {
                 className={styles.tab}
                 aria-current={t.match(pathname) ? 'page' : undefined}
               >
+                <Icon icon={t.icon} />
                 {t.label}
               </Link>
             ))}

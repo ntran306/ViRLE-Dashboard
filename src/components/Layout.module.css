@@ -10,11 +10,13 @@
 
 .tabs { display: flex; gap: 2px; align-self: stretch; overflow-x: auto; }
 .tab {
-  display: inline-flex; align-items: center; padding: 0 12px; text-decoration: none; color: var(--text-2);
+  display: inline-flex; align-items: center; gap: 6px; padding: 0 12px; text-decoration: none; color: var(--text-2);
   border-bottom: 2px solid transparent; font-weight: 500; white-space: nowrap;
 }
 .tab:hover { color: var(--text); }
 .tab[aria-current='page'] { color: var(--text); border-bottom-color: var(--text); font-weight: 650; }
+/* Phones: words only, so more tabs fit before the row scrolls. */
+@media (max-width: 640px) { .tab svg { display: none; } }
 
 .right { margin-left: auto; display: flex; align-items: center; gap: 12px; min-width: 0; }
 .live { color: var(--text-2); font-size: 13px; white-space: nowrap; display: inline-flex; align-items: center; gap: 5px; }
