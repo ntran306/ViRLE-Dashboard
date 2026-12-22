@@ -17,6 +17,8 @@
     "dev:viewer": "vite --mode viewer",
     "predev:v3": "npm run fixture:v3",
     "dev:v3": "vite --mode v3",
+    "predev:tutor": "npm run fixture:tutor",
+    "dev:tutor": "vite --mode tutor",
     "build": "tsc -b && vite build",
     "build:pages": "tsc -b && vite build --mode pages && tsx scripts/check-pages-build.ts dist",
     "preview": "vite preview",
@@ -29,6 +31,7 @@
     "fixture": "tsx scripts/make-fixture.ts --sessions 200 --seed 1",
     "fixture:live": "tsx scripts/make-live-fixture.ts",
     "fixture:v3": "tsx scripts/make-v3-fixture.ts",
+    "fixture:tutor": "tsx scripts/make-tutor-fixture.ts",
     "fixture:builds": "tsx scripts/make-fixture.ts --sessions 200 --seed 1 --builds 1.0,1.1 --out fixtures/synthetic-builds.json"
   },
   "dependencies": {

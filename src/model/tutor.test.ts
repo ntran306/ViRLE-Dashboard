@@ -1,0 +1,120 @@
+// The numbers expected here were worked out by hand from the runs written out in scripts/make-tutor-fixture.ts.
+import { describe, expect, it } from 'vitest';
+import { requestIdOf, tutorFixture } from '../../scripts/make-tutor-fixture.ts';
+import { getAnalysis } from '../state/analysis.ts';
+import { DEFAULT_VIEW } from '../state/url.ts';
+import { defaultConfig, hasTutor, isTutorLive, normalize, parseEvents, parseTutor, summarizeTutor, summarizeTutorBy, tutorByVisit, tutorChecks, type Session } from './index.ts';
+
+const NOW = Date.UTC(2026, 11, 22, 15, 0);
+const fixture = tutorFixture(NOW);
+const dataset = normalize(fixture.virle, defaultConfig, NOW);
+const analysis = (dev: boolean) => getAnalysis(dataset, { ...DEFAULT_VIEW, dev });
+const read = (s: Session) => parseTutor(s.runId, parseEvents(fixture.virleEvents[s.runId]));
+const totals = (dev: boolean) => {
+  const runs = analysis(dev).sessions.filter(hasTutor).map(read);
+  return { runs, questions: runs.flatMap((r) => r.questions), hints: runs.flatMap((r) => r.hints) };
+};
+const run = (suffix: string) => dataset.sessions.find((s) => s.runId.endsWith(suffix))!;
+
+describe('tutor summaries', () => {
+  it('per module, study runs only', () => {
+    const { questions, hints } = totals(false);
+    const [m1, m2, ...more] = summarizeTutorBy('module', questions, hints);
+    expect(more).toEqual([]);
+    expect(m1).toEqual({
+      key: 'M1', module: 'M1', questions: 8, answered: 3, refused: 2, failed: 2, failureDenominator: 7, failureRate: 2 / 7, abandoned: 1, unknown: 0,
+      latencyAvgMs: 2100, latencyMedianMs: 2000, latencyP90Ms: expect.closeTo(3600, 6), citedPct: expect.closeTo(66.667, 2),
+      helpfulYes: 2, helpfulNo: 1, helpfulUnrated: 5, helpfulPct: expect.closeTo(66.667, 2), clearYes: 2, clearNo: 1, clearUnrated: 5, clearPct: expect.closeTo(66.667, 2),
+      hintsByLevel: [1, 1, 1], tutorTimeMs: 53_200,
+    });
+    expect(m2).toEqual({
+      key: 'M2', module: 'M2', questions: 4, answered: 2, refused: 0, failed: 1, failureDenominator: 3, failureRate: 1 / 3, abandoned: 1, unknown: 1,
+      latencyAvgMs: 2000, latencyMedianMs: 2000, latencyP90Ms: expect.closeTo(2400, 6), citedPct: 100,
+      helpfulYes: 1, helpfulNo: 0, helpfulUnrated: 3, helpfulPct: 100, clearYes: 1, clearNo: 0, clearUnrated: 3, clearPct: 100,
+      hintsByLevel: [0, 0, 0], tutorTimeMs: 14_000,
+    });
+  });
+
+  it('per scene', () => {
+    const { questions, hints } = totals(false);
+    expect(summarizeTutorBy('scene', questions, hints).map((s) => [s.key, s.questions, s.failed, s.failureDenominator, s.tutorTimeMs, s.hintsByLevel])).toEqual([
+      ['M1/M1 - ExoskeletonLearning', 3, 1, 2, 24_000, [0, 0, 1]],
+      ['M1/Masonry', 5, 1, 5, 29_200, [1, 1, 0]],
+      ['M2/M2 - Sensor Placing', 4, 1, 3, 14_000, [0, 0, 0]],
+    ]);
+  });
+
+  it('dev trials only with the toggle; runs without the assistant never', () => {
+    expect(totals(false).runs.map((r) => r.runId.slice(-4)).sort()).toEqual(['tu0a', 'tu0b', 'tu0c']);
+    expect(totals(false).questions).toHaveLength(12);
+    expect(totals(true).runs.map((r) => r.runId.slice(-4)).sort()).toEqual(['tu0a', 'tu0b', 'tu0c', 'tu0d']);
+    expect(totals(true).questions).toHaveLength(14);
+  });
+
+  it('no questions: counts are 0 and every rate is absent, not 0 %', () => {
+    const s = summarizeTutor({ key: 'all' }, [], []);
+    expect(s).toMatchObject({ questions: 0, failed: 0, tutorTimeMs: 0 });
+    for (const k of ['failureRate', 'latencyAvgMs', 'latencyMedianMs', 'latencyP90Ms', 'citedPct', 'helpfulPct', 'clearPct']) expect(s).not.toHaveProperty(k);
+  });
+
+  it('a busy exchange the learner walked away from is abandoned, not failed: the rate never passes 100 %', () => {
+    const [q] = read(run('tu0b')).questions;
+    const s = summarizeTutor({ key: 'x' }, [{ ...q, status: 'busy', endedBy: 'cancelled' }, { ...q, status: 'error', endedBy: 'error' }], []);
+    expect(s).toMatchObject({ failed: 1, failureDenominator: 1, failureRate: 1, abandoned: 1 });
+  });
+});
+
+describe('parseTutor', () => {
+  it('keeps the order, joins the first rating of each item, and drops a missing or malformed request id', () => {
+    const { questions } = read(run('tu0a'));
+    expect(questions.map((q) => q.n)).toEqual([1, 2, 3, 4, 5, 6]);
+    expect(questions[0]).toMatchObject({ helpful: 'yes', clear: 'yes', requestId: requestIdOf('tu0a', 1), module: 'M1', scene: 'Masonry' });
+    expect(questions[1]).toMatchObject({ helpful: 'no', clear: 'yes' });
+    expect(questions[2]).not.toHaveProperty('helpful');
+    expect(questions[3]).not.toHaveProperty('requestId');
+    for (const requestId of ['ABCDEF0123456789ABCDEF0123456789', 'abc', 7, null]) {
+      expect(parseTutor('r', parseEvents({ 1: { event: 'tutor_question', data: { n: 1, requestId } } })).questions[0]).not.toHaveProperty('requestId');
+    }
+  });
+
+  it('counts ratings from another scene row or of a missing question as unmatched', () => {
+    const b = read(run('tu0b'));
+    expect(b.unmatchedRatings).toBe(2);
+    expect(b.questions.find((q) => q.n === 4)).not.toHaveProperty('helpful');
+  });
+
+  it('reads unknown values as "other" and survives events with nothing usable in them', () => {
+    expect(read(run('tu0b')).questions[4]).toMatchObject({ mode: 'other', status: 'other', endedBy: 'finished' });
+    const odd = parseTutor('r', parseEvents([null, { event: 'tutor_question' }, { event: 'tutor_question', data: { n: 'x', heldMs: -5, citations: 'two', concept: 'a'.repeat(500) } }, { event: 'tutor_hint', data: { level: 9 } }, { event: 'tutor_rating' }, { event: 'tutor_new' }]));
+    expect(odd).toMatchObject({ questions: [{ status: 'other', endedBy: 'other', citations: 0 }, { citations: 0 }], hints: [], unmatchedRatings: 1, eventCount: 5 });
+    expect(odd.questions[1]).not.toHaveProperty('heldMs');
+    expect(odd.questions[1].concept).toHaveLength(64);
+  });
+});
+
+describe('tutorByVisit', () => {
+  it('puts tutor time beside each scene visit', () => {
+    const s = run('tu0a');
+    expect(tutorByVisit(s, read(s)).map((v) => [v.seq, v.scene, v.durationSec, v.summary.questions, v.summary.tutorTimeMs])).toEqual([
+      [1, 'Masonry', 540, 3, 24_200], [2, 'M1 - ExoskeletonLearning', 540, 3, 24_000],
+    ]);
+  });
+  it('still lists questions whose scene row is missing', () => {
+    const s = run('tu0a');
+    expect(tutorByVisit({ sceneVisits: s.sceneVisits.slice(1) }, read(s)).map((v) => [v.seq, v.scene, v.summary.questions]))
+      .toEqual([[2, 'M1 - ExoskeletonLearning', 3], [null, 'Masonry', 3]]);
+  });
+});
+
+it('data checks: tutor events without the flag, unknown values, unmatched ratings', () => {
+  const on = new Set(dataset.sessions.filter(hasTutor).map((s) => s.runId));
+  expect(tutorChecks(dataset.sessions.map(read), (id) => on.has(id))).toEqual({ unflaggedRuns: [run('tu0e').runId], unknownValues: 1, unmatchedRatings: 2 });
+});
+
+it('hasTutor needs schemaVersion 3 and the flag; isTutorLive a heartbeat under 5 minutes old and no end', () => {
+  expect(hasTutor({ schemaVersion: 3, llmAssistant: true })).toBe(true);
+  for (const s of [{ schemaVersion: 3 }, { schemaVersion: 3, llmAssistant: false }, { schemaVersion: 2, llmAssistant: true }, { llmAssistant: true }]) expect(hasTutor(s)).toBe(false);
+  expect(isTutorLive(run('tu0c'), NOW)).toBe(true);
+  expect(isTutorLive(run('tu0c'), NOW + 5 * 60_000)).toBe(false);
+  expect(isTutorLive(run('tu0a'), NOW)).toBe(false);
+});
