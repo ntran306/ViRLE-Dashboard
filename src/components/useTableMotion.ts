@@ -1,9 +1,10 @@
 // React side of src/lib/motion.ts: when rows animate in, and which cells flash on live updates.
-//   entry  on first render and when the global filters or the dev-trial toggle change (the filter key)
+//   entry  on first render (not on coming back to a view already seen, lib/pageEntrance.ts) and when the global filters or the dev-trial toggle change (the filter key)
 //   flash  only when data changes under the same filters (a live update); never re-runs the entry
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
+import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { useLocation } from 'react-router';
 import { cellsToFlash, fadeIn, flashCell, MOTION, rowsIn } from '../lib/motion.ts';
+import { EntranceContext } from '../state/EntranceContext.ts';
 import { filterSearch } from '../state/url.ts';
 
 /** Changes when a global filter or the dev-trial toggle changes, not when live data arrives. */
@@ -15,12 +16,14 @@ export function useFilterKey(): string {
 /** Rows matching `selector` inside `root` fade in on first render and on every filter change. */
 export function useRowsIn(root: RefObject<Element | null>, selector: string, filterKey: string, opts: { enabled?: boolean; bars?: boolean } = {}): void {
   const { enabled = true, bars = false } = opts;
-  const first = useRef(true);
+  const shown = useRef<string | null>(null);
+  const entrance = useContext(EntranceContext);
   useLayoutEffect(() => {
-    const isFirst = first.current;
-    first.current = false;
+    // Still the first show when React runs the effect twice for the same filters (StrictMode).
+    const isFirst = shown.current === null || shown.current === filterKey;
+    shown.current = filterKey;
     const el = root.current;
-    if (!enabled || !el) return;
+    if (!enabled || !el || (isFirst && entrance === 0)) return;
     // Bars grow on first show only; a filter change re-runs the rows, not the bars.
     rowsIn([...el.querySelectorAll(selector)], { bars: bars && isFirst });
   }, [filterKey]); // eslint-disable-line react-hooks/exhaustive-deps

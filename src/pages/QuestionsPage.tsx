@@ -46,19 +46,19 @@ export function QuestionsPage() {
 
   return (
     <main className={ui.page}>
-      {/* The same module switcher as the Modules page, with "All modules" first. */}
-      <Switcher
-        label="Module" active={module ?? ''} onPick={(k) => setQm(k || null)}
-        choices={[
-          { key: '', label: 'All modules' },
-          ...STUDY_MODULES.map((m) => ({
-            key: m,
-            label: <><span className={ui.modDot} style={{ background: `var(--mod-${m})`, margin: 0 }} />{m} {moduleDef(a.config, m)?.subtitle}</>,
-          })),
-        ]}
-      />
       <div className={ui.pageHead}>
         <h1>Which questions do people get wrong, and do they improve?</h1>
+        {/* The same module switcher as the Modules page, with "All modules" first. */}
+        <Switcher
+          label="Module" active={module ?? ''} onPick={(k) => setQm(k || null)}
+          choices={[
+            { key: '', label: 'All modules' },
+            ...STUDY_MODULES.map((m) => ({
+              key: m,
+              label: <><span className={ui.modDot} style={{ background: `var(--mod-${m})`, margin: 0 }} />{m} {moduleDef(a.config, m)?.subtitle}</>,
+            })),
+          ]}
+        />
         <label className={ui.meta}>Phase{' '}
           <select className={ui.select} value={phase ?? ''} onChange={(e) => setQp(e.target.value || null)}>
             <option value="">All</option>

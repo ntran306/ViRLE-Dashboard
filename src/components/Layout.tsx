@@ -9,10 +9,12 @@ import { useData } from '../data/useData.ts';
 import { useFlags } from '../flags/FlagsContext.ts';
 import { useLabels } from '../labels/LabelsContext.ts';
 import { pickerLabels } from '../model/labels.ts';
-import { routeSection } from '../lib/motionTiming.ts';
+import { drawKey, routeSection } from '../lib/motionTiming.ts';
+import { firstEntrance, nextEntrance } from '../lib/pageEntrance.ts';
 import { useStatusOverrides } from '../status/StatusContext.ts';
 import { getAnalysis } from '../state/analysis.ts';
 import { AnalysisContext } from '../state/AnalysisContext.ts';
+import { EntranceContext } from '../state/EntranceContext.ts';
 import { useTheme } from '../state/theme.ts';
 import { linkTo, useFilters } from '../state/url.ts';
 import { APP_VERSION } from '../version.ts';
@@ -20,6 +22,7 @@ import { AuthStatus } from './AuthStatus.tsx';
 import { FilterBar } from './FilterBar.tsx';
 import { Icon } from './Icon.tsx';
 import { LiveIndicator } from './LiveIndicator.tsx';
+import { NavTabs } from './NavTabs.tsx';
 import styles from './Layout.module.css';
 import ui from './ui.module.css';
 
@@ -46,8 +49,11 @@ export function Layout() {
   const navigated = useNavigationType() === 'PUSH';
   const section = routeSection(pathname);
   const standalone = withoutData(pathname);
-  const [entered, setEntered] = useState({ section, fade: false });
-  if (entered.section !== section) setEntered({ section, fade: navigated });
+  // A view already seen comes back at once, with a shorter fade and no row or chart entrance (lib/pageEntrance.ts).
+  const view = drawKey(pathname, search);
+  const [entered, setEntered] = useState(() => firstEntrance(section, view));
+  const entrance = nextEntrance(entered, section, view, navigated);
+  if (entrance !== entered) setEntered(entrance);
   const [filters] = useFilters();
   const [theme, cycleTheme] = useTheme();
   const { flags } = useFlags();
@@ -67,19 +73,7 @@ export function Layout() {
       <header className={styles.top}>
         <div className={styles.bar}>
           <Link to={linkTo(search, '/')} className={styles.brand}>ViRLE <span>Dashboard</span></Link>
-          <nav aria-label="Pages" className={styles.tabs}>
-            {TABS.map((t) => (
-              <Link
-                key={t.label}
-                to={linkTo(search, t.to)}
-                className={styles.tab}
-                aria-current={t.match(pathname) ? 'page' : undefined}
-              >
-                <Icon icon={t.icon} />
-                {t.label}
-              </Link>
-            ))}
-          </nav>
+          <NavTabs tabs={TABS.map((t) => ({ label: t.label, icon: t.icon, to: linkTo(search, t.to), active: t.match(pathname) }))} />
           <div className={styles.right}>
             <LiveIndicator />
             <Link to={linkTo(search, '/surveys')} className={`${styles.iconButton} ${styles.iconLink}`} title="Surveys" aria-label="Surveys" aria-current={pathname.startsWith('/surveys') ? 'page' : undefined}>
@@ -94,7 +88,10 @@ export function Layout() {
             <AuthStatus compact />
           </div>
         </div>
-        {standalone ? null : (
+        {standalone ? (
+          // Same height as the filter row, so the Tutor switcher stays put between its two pages.
+          <p className={`${styles.filters} ${styles.noFilters}`}>Filters don't apply to this page.</p>
+        ) : (
           <FilterBar
             counts={analysis ? { matched: analysis.sessions.length, pool: analysis.poolCount, study: analysis.studyCount, dev: analysis.devCount } : null}
             facets={analysis?.facetChoices()}
@@ -114,9 +111,11 @@ export function Layout() {
         </main>
       ) : (
         <AnalysisContext.Provider value={analysis}>
-          <div key={section} className={entered.fade ? 'route-enter' : undefined}>
-            <Outlet />
-          </div>
+          <EntranceContext.Provider value={entrance.speed}>
+            <div key={section} className={entrance.fade === 'none' ? undefined : `route-${entrance.fade}`}>
+              <Outlet />
+            </div>
+          </EntranceContext.Provider>
         </AnalysisContext.Provider>
       )}
       <footer className={styles.footer}>ViRLE Dashboard {APP_VERSION}</footer>

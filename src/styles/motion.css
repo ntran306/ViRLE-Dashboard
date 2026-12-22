@@ -1,13 +1,18 @@
 /* Motion: short, CSS only, and only where it answers an action or shows new content. Nothing here delays data or
    blocks input; all of it is off under prefers-reduced-motion. Counts in the top bar are never tweened.
      route change            150 ms  fade + 4 px rise, ease-out          (.route-enter: only when the page section changes)
+     back to a seen page     120 ms  fade only, no row or chart entrance (.route-return, lib/pageEntrance.ts)
+     tabs and switchers      hover fill 160 ms, active mark 220 ms, --ease-slide (useSlidingMarks.ts)
      hover / focus           120 ms  colour, background, border, opacity
      disclosures             180 ms  height + opacity (in-flow), opacity + 4 px drop (popover menus)
      charts draw in          ≤ 800 ms, Web Animations from lib/chartDraw.ts (axes fade, then marks draw); not CSS  */
 
 @keyframes route-in { from { opacity: 0; transform: translateY(4px); } }
 
+@keyframes route-back { from { opacity: 0; } }
+
 .route-enter { animation: route-in 150ms ease-out; }
+.route-return { animation: route-back 120ms ease-out; }
 
 a, button, summary, select, input, tr, [role='row'] {
   transition: background-color 120ms ease-out, color 120ms ease-out, border-color 120ms ease-out,

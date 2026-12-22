@@ -81,9 +81,9 @@ export function ModulePage() {
 
   return (
     <main className={ui.page}>
-      {tabs}
       <div className={ui.pageHead}>
         <h1>How are participants doing in {module}?</h1>
+        {tabs}
         <span className={ui.meta}>
           <span className={ui.modDot} style={{ background: `var(--mod-${module})` }} />{def?.subtitle ?? ''} · {describeFilters(a.filters)}
         </span>
