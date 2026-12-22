@@ -1,0 +1,80 @@
+// Every tutor question of one session, in order. On the lab laptop each one also shows the tutor's answer, asked from
+// the tutor on this computer (useAnswers.ts). The answer text is only ever rendered here: the CSV is made from the
+// questions, which have no text (answerText.test.ts keeps it that way).
+import { Fragment } from 'react';
+import { CsvButton } from '../components/CsvButton.tsx';
+import ui from '../components/ui.module.css';
+import { tableCsv } from '../export/tableCsv.ts';
+import { tutorTimeMs, type TutorQuestion } from '../model/index.ts';
+import { etClockSec } from '../model/sceneTimeline.ts';
+import type { AnswersSnapshot } from './answersPoller.ts';
+import { QUESTION_CSV } from './questionCsv.ts';
+import { endedText, fmtSec, statusText, TUTOR_DEFS } from './tutorText.ts';
+import styles from './Tutor.module.css';
+import { useAnswers } from './useAnswers.ts';
+
+const WHERE: Record<AnswersSnapshot['state'], string> = {
+  no_key: 'Answer text is on the lab laptop: open the dashboard there from the tutor launcher to read it here.',
+  loading: 'Asking the tutor on this computer for the answer text…',
+  ready: 'Answer text comes from the tutor on this computer. It is shown here only: it is not saved, uploaded or exported.',
+  unreachable: 'The tutor on this computer isn’t answering, so the answer text may be missing. Trying again every 5 seconds.',
+  off: 'The tutor on this computer isn’t keeping answers, so there is no text to show.',
+};
+
+function answerLine(q: TutorQuestion, answers: AnswersSnapshot): { text: string; quiet: boolean } | null {
+  if (answers.state === 'no_key') return null;
+  if (!q.requestId) return { text: 'no link id (older build)', quiet: true };
+  const text = answers.text.get(q.requestId);
+  if (text !== undefined) return { text: text || 'empty answer', quiet: !text };
+  return answers.state === 'ready' ? { text: 'not on this laptop', quiet: true } : null;
+}
+
+export function QuestionList({ runId, questions }: { runId: string; questions: TutorQuestion[] }) {
+  const answers = useAnswers(questions.flatMap((q) => (q.requestId ? [q.requestId] : [])));
+  return (
+    <section className={ui.card} aria-labelledby="tutor-questions-title">
+      <header className={ui.cardHead}>
+        <div>
+          <h2 id="tutor-questions-title" className={ui.cardTitle}>What did they ask about, in order?</h2>
+          <p className={ui.cardSub}>n = {questions.length} · times in America/New_York (ET) · headsets never send the question itself, only its topic</p>
+          {questions.length ? <p className={ui.cardSub} role="status">{WHERE[answers.state]}</p> : null}
+        </div>
+        <CsvButton id={`tutor-questions-${runId}`} title={`Tutor questions ${runId}`} rows={questions.length} csv={() => tableCsv(QUESTION_CSV, questions)} />
+      </header>
+      <div className={ui.tableWrap}>
+        <table className={ui.table}>
+          <thead>
+            <tr>
+              <th className={ui.num}>#</th><th>Ended (ET)</th><th>Scene</th><th>Asked by</th><th>Topic</th><th>Trigger</th><th>Result</th><th>Ended by</th>
+              <th className={ui.num}>Sources</th><th className={ui.num} title={TUTOR_DEFS.response}>Response</th><th className={ui.num} title={TUTOR_DEFS.time}>Tutor time</th><th>Helpful</th><th>Clear</th>
+            </tr>
+          </thead>
+          <tbody>
+            {questions.map((q) => {
+              const answer = answerLine(q, answers);
+              return (
+                <Fragment key={q.seq}>
+                  <tr data-row={q.seq} className={answer ? styles.asked : undefined}>
+                    <td className={ui.num}>{q.n ?? '–'}</td>
+                    <td className={ui.nowrap}>{q.tMs === undefined ? '–' : etClockSec(q.tMs)}</td>
+                    <td>{q.scene ?? 'unknown'}</td><td>{q.mode}</td><td>{q.concept || '–'}</td><td>{q.trigger || '–'}</td>
+                    <td>{statusText(q)}</td><td>{endedText(q.endedBy)}</td>
+                    <td className={ui.num}>{q.citations}</td><td className={ui.num}>{fmtSec(q.latencyMs || undefined)}</td><td className={ui.num}>{fmtSec(tutorTimeMs(q))}</td>
+                    <td>{q.helpful ?? '–'}</td><td>{q.clear ?? '–'}</td>
+                  </tr>
+                  {answer ? (
+                    <tr className={styles.answerRow}>
+                      <td />
+                      <td colSpan={12}><p className={answer.quiet ? styles.quiet : styles.answer}>{answer.text}</p></td>
+                    </tr>
+                  ) : null}
+                </Fragment>
+              );
+            })}
+            {questions.length ? null : <tr><td colSpan={13} className={ui.empty}>No tutor questions in this session.</td></tr>}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  );
+}

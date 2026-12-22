@@ -18,6 +18,8 @@ npm run dev:fixture      # http://localhost:5173/sessions, reads fixtures/synthe
 npm run dev:viewer       # what a viewer account sees (D5): the summary of the fixture, no sign-in
 npm run dev:labels       # fixtures + 10 demo custom labels on 60 sessions (kept in the tab), no sign-in
 npm run dev:v3           # schemaVersion 3 fixture (events, participant index), e.g. /participants/104521, no sign-in
+npm run dev:tutor        # AI tutor fixture (made-up tutor questions, dated from now), /tutor, no sign-in
+npm run mock:lab         # stand-in for the lab laptop's tutor API on 127.0.0.1:8769 (Tutor > Pair headsets)
 npm test                 # Vitest (generates fixtures/synthetic-200.json first if missing)
 npm run build            # type-check (tsc -b) + production build into dist/ (served from /)
 npm run build:pages      # the GitHub Pages build: base /ViRLE-Dashboard/, 404.html fallback, then checks dist/
@@ -80,6 +82,8 @@ upload), so `src/data/readOnly.test.ts` scans `src/` and fails on:
   `dashboard/sessionLabels/`, `dashboard/sessionLabelHistory/`, each file only its own;
 - a namespace or dynamic import of `firebase/database`, any other Firebase module (Firestore, Storage, compat, …),
   raw HTTP (`fetch`, XHR, `sendBeacon`, PUT/POST/PATCH/DELETE) or a database URL outside `src/firebaseConfig.ts`.
+  The one exception is `src/data/labApi.ts` ([AI tutor](#ai-tutor)), which may call `http://127.0.0.1:8769/api/local/`
+  and nothing else, and may not import Firebase, store or log anything.
 
 `src/data/flags.test.ts`, `statusOverrides.test.ts`, `notes.test.ts`, `frozen.test.ts`, `surveys.test.ts`, `summary.test.ts` and `labels.test.ts` check the
 same writes at runtime with a mocked SDK. The record shapes, limits and parsers of `dashboard/` are in
@@ -137,6 +141,50 @@ dropped, and uploads and Use choices are kept in this browser only (IndexedDB), 
 everything is in memory in the tab. To try it: `npm run dev:fixture`, open Surveys, upload
 `fixtures/surveys-synthetic.csv` (fake IDs User11–User30, SUS and NASA-TLX 0–100, plus `name`, `email` and free-text
 `comments` columns to show the locks), type `SUS`, Save, Use.
+
+## AI tutor
+
+The **Tutor** tab has two pages: `/tutor` (Insights) and `/tutor/pair` (**Pair headsets**). Nothing on them writes to
+Firebase.
+
+**Insights** shows how learners use the tutor, from the `tutor_*` events of the runs in view. No build sends them yet, so
+the live page says "No tutor sessions yet". The definitions are in `src/model/tutor.ts`:
+
+- **Runs**: `schemaVersion` 3 or later with `llmAssistant: true`, passing the filters; the last 30 days unless a date is
+  set or "Show all dates" is pressed. Dev trials follow the same toggle as every page.
+- **Failure rate** = busy, error or timeout ÷ exchanges that ran to their end (`endedBy` finished, timeout or error).
+  *Abandoned* (cancelled, or left the scene) and *declined* (too little evidence, private information) are counted
+  separately and are not failures.
+- **Ratings** join a question by run and `n`, and only within the same scene row. The first rating of an item stands.
+- **Loading** (`src/data/tutorEvents.ts`): one `virleEvents/<runId>` read per run, 6 at a time, kept in the tab's memory.
+  Live runs are read again every minute while a page is open. Never a listener, never in a frozen dataset.
+- **Data checks** (on the page, and in "Is the data clean?" on the Overview) cover the runs read in this tab: tutor
+  events on a run without the flag, unknown values, ratings that match no question.
+- `/tutor?session=<runId>` lists one session's questions in order. The session page has the same totals per scene visit.
+
+**Answer text** never leaves the lab laptop. With the laptop's key, the question list asks the tutor on that computer
+for it every 5 s and shows it; `src/tutor/answerText.test.ts` checks that it is stored nowhere and is in no dashboard
+download. "Save the laptop's answers" saves the laptop's own CSV, straight from the tutor.
+
+**Pair headsets** connects headsets to the AI tutor that runs on the lab laptop. `START_TUTOR_WIFI.cmd` on the laptop
+opens `…/ViRLE-Dashboard/tutor/pair#tutor-key=<32 hex>`; the page then talks to the tutor on the same computer
+(`http://127.0.0.1:8769`), shows a 9-digit code for 10 minutes and lists each headset as it pairs.
+
+- **Key**: new at every tutor start. `src/tutor/keyStore.ts` is the first import of `main.tsx`: on any route it moves the
+  key to sessionStorage `virle.tutorKey` and takes it out of the address bar before the router or the sign-in screen
+  runs. A 403 from the laptop forgets it.
+- **Without a key there is no request to 127.0.0.1** (browsers would ask every reader for local-network access). The
+  page shows how to start the tutor instead.
+- States, wording and polling are pure functions in `src/tutor/pairState.ts`; the requests are in
+  `src/tutor/pairController.ts`. An open window counts as *pairing* even while speech is still loading: the launcher
+  opens the first one at once.
+- The code is in the page's memory only: never stored, logged or exported.
+- The page has no filter row and doesn't wait for the study data.
+
+To try it without the laptop: `npm run dev:fixture` and, in a second terminal,
+`npm run mock:lab -- --state pairing` (or `starting`, `gemini`, `ready`, `expiring`, `closed`), then open the link it
+prints. With `npm run dev:tutor` instead, the mock also answers for that fixture's questions. Type `pair`, `wrong`, `expire`, `speech` … in its window to change the state. The laptop accepts only the
+published site and `http://localhost:5173` as origins, so the dev server must be on port 5173.
 
 ## Database rules
 

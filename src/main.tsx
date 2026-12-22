@@ -1,3 +1,5 @@
+// First: takes the lab laptop's key out of the URL before the router (created when App.tsx is imported) reads it.
+import './tutor/keyStore.ts';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import './styles/viz.css';

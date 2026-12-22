@@ -75,6 +75,11 @@ function quantileSorted(sorted: number[], q: number): number {
   return sorted[lo] + (sorted[hi] - sorted[lo]) * (pos - lo);
 }
 
+/** Linear-interpolated quantile (q 0–1), as in dist(); undefined for no values. */
+export function quantile(values: readonly number[], q: number): number | undefined {
+  return values.length ? quantileSorted([...values].sort((a, b) => a - b), q) : undefined;
+}
+
 /** Five-number summary + mean (linear-interpolated quantiles); null for no values. Non-finite values are ignored. */
 export function dist(values: readonly number[]): Dist | null {
   const v = values.filter((x) => Number.isFinite(x)).sort((a, b) => a - b);

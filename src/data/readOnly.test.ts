@@ -17,7 +17,8 @@
 //     or an update() whose paths don't come from that file's paths function (which only builds paths under its own
 //     nodes);
 //   - set / remove / runTransaction / onDisconnect / setWithPriority / setPriority anywhere;
-//   - any raw HTTP call.
+//   - any raw HTTP call, except in src/data/labApi.ts: that file talks to the tutor on the lab laptop, only at
+//     http://127.0.0.1:8769/api/local/, holds no Firebase import and no storage call (PLAN §16.4).
 // flags.test.ts, statusOverrides.test.ts, notes.test.ts, frozen.test.ts, surveys.test.ts and labels.test.ts check the same at
 // runtime with a mocked SDK; database.rules.json enforces it on the server.
 import { readdirSync, readFileSync, statSync } from 'node:fs';
@@ -93,6 +94,10 @@ function sourceFiles(dir: string): string[] {
   });
 }
 
+/** The one file allowed to make HTTP requests, and the only address it may contain. */
+const LAB_FILE = 'src/data/labApi.ts';
+const LAB_URL = 'http://127.0.0.1:8769';
+
 const stripComments = (src: string): string => src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'"`])\/\/.*$/gm, '$1');
 
 /** Returns one message per problem found in `src` (empty = read-only). The self-test below feeds it samples. */
@@ -132,6 +137,9 @@ function writeProblems(src: string, file = 'sample.ts'): string[] {
   for (const m of code.matchAll(/\.\s*(setWithPriority|setPriority|runTransaction|onDisconnect)\s*\(/g)) {
     problems.push(`${file}: calls .${m[1]}(…)`);
   }
+  if (file === LAB_FILE) return [...problems, ...labFileProblems(code)];
+  if (/\btypeof fetch\b|[=(,:?]\s*fetch\s*[,;)}\n]|\b(?:window|globalThis|self)\s*\.\s*fetch\b/.test(code)) problems.push(`${file}: refers to fetch`);
+  if (/127\.0\.0\.1|localhost/.test(code)) problems.push(`${file}: contains a local address (only ${LAB_FILE} may)`);
   // Raw HTTP: the REST API (PUT/POST/PATCH/DELETE …/virle/x.json) or anything else that could send data.
   for (const m of code.matchAll(/\b(fetch|XMLHttpRequest|sendBeacon|WebSocket|EventSource)\s*\(/g)) {
     problems.push(`${file}: uses ${m[1]} (the app talks to the database only through the read-only SDK calls)`);
@@ -142,6 +150,19 @@ function writeProblems(src: string, file = 'sample.ts'): string[] {
   }
   const writer = WRITERS.find((w) => w.file === file);
   if (writer) problems.push(...writerFileProblems(code, writer));
+  return problems;
+}
+
+/** The limits on the laptop client (see the header). `code` has comments stripped. */
+function labFileProblems(code: string): string[] {
+  const problems: string[] = [];
+  const urls = [...code.matchAll(/https?:\/\/[^'"`\s]*/g)].map((m) => m[0]);
+  if (urls.length !== 1 || urls[0] !== LAB_URL) problems.push(`${LAB_FILE}: URLs ${JSON.stringify(urls)} (exactly ${LAB_URL})`);
+  const sends = calls(code, 'fetchFn');
+  if (sends.length !== 1 || !sends[0][0].startsWith('`${base}/api/local/')) problems.push(`${LAB_FILE}: requests must be one fetchFn(\`\${base}/api/local/…\`)`);
+  if (/\bfetch\s*\(|XMLHttpRequest|sendBeacon|WebSocket|EventSource/.test(code)) problems.push(`${LAB_FILE}: another kind of request`);
+  if (/firebase|from\s*['"]/i.test(code)) problems.push(`${LAB_FILE}: imports something`);
+  if (/localStorage|sessionStorage|indexedDB|console\./.test(code)) problems.push(`${LAB_FILE}: stores or logs`);
   return problems;
 }
 
@@ -239,6 +260,22 @@ describe('read-only guarantee', () => {
   it('no file under src/ imports or calls a database write API or makes a raw HTTP request', () => {
     const problems = files.flatMap((f) => writeProblems(readFileSync(ROOT + f, 'utf8'), f));
     expect(problems).toEqual([]);
+  });
+
+  it('only the laptop client makes requests, and only to the laptop', () => {
+    const src = readFileSync(ROOT + LAB_FILE, 'utf8');
+    expect(writeProblems(src, LAB_FILE)).toEqual([]);
+    expect(writeProblems(src, 'src/other.ts').join()).toContain('refers to fetch');
+    for (const [from, to, expected] of [
+      [LAB_URL, 'https://example.com', 'URLs'],
+      ['await fetchFn(`${base}/api/local/', 'await fetchFn(`${base}/', 'requests must be'],
+      ['return {\n    status:', 'fetch(path);\n  return {\n    status:', 'another kind'],
+      ["type Dict =", "import { ref } from 'firebase/database';\ntype Dict =", 'imports something'],
+      ['stop.abort();', 'sessionStorage.setItem(path, method);', 'stores or logs'],
+    ]) {
+      const bad = src.replaceAll('\r\n', '\n').replaceAll(from, to);
+      expect(writeProblems(bad, LAB_FILE).join(), expected).toContain(expected);
+    }
   });
 
   const dbImports = (f: string) => {

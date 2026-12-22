@@ -1,7 +1,7 @@
 // App frame: top bar (brand, tabs, live indicator, theme, account), the global filter row (§4.3), then the page.
-// Pages render only once data is ready; they read it through useAnalysis().
+// Pages render only once data is ready; they read it through useAnalysis(). Pair headsets needs no data and never waits.
 import {
-  CircleQuestionMark, ClipboardList, Layers, LayoutDashboard, Monitor, Moon, Radio, RectangleGoggles, Settings, Sun, type LucideIcon,
+  CircleQuestionMark, ClipboardList, Layers, LayoutDashboard, Monitor, Moon, Radio, RectangleGoggles, Settings, Sparkles, Sun, type LucideIcon,
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Link, Outlet, useLocation, useNavigationType } from 'react-router';
@@ -29,7 +29,10 @@ const TABS: { to: string; label: string; icon: LucideIcon; match: (p: string) =>
   { to: '/modules/M0', label: 'Modules', icon: Layers, match: (p) => p.startsWith('/modules') },
   { to: '/questions', label: 'Questions', icon: CircleQuestionMark, match: (p) => p.startsWith('/questions') },
   { to: '/live', label: 'Live', icon: Radio, match: (p) => p.startsWith('/live') },
+  { to: '/tutor', label: 'Tutor', icon: Sparkles, match: (p) => p.startsWith('/tutor') },
 ];
+/** Pages that show no study data: no filter row, and they don't wait for the data to load. */
+const withoutData = (p: string): boolean => /^\/tutor\/pair\/?$/.test(p);
 
 const THEME_LABEL = { system: 'Theme: system', light: 'Theme: light', dark: 'Theme: dark' } as const;
 const THEME_ICON = { system: Monitor, light: Sun, dark: Moon } as const;
@@ -42,6 +45,7 @@ export function Layout() {
   // content, see useSwapIn). Keyed by section, so in-page controls (module switcher, Raw data) are never re-mounted.
   const navigated = useNavigationType() === 'PUSH';
   const section = routeSection(pathname);
+  const standalone = withoutData(pathname);
   const [entered, setEntered] = useState({ section, fade: false });
   if (entered.section !== section) setEntered({ section, fade: navigated });
   const [filters] = useFilters();
@@ -90,16 +94,18 @@ export function Layout() {
             <AuthStatus compact />
           </div>
         </div>
-        <FilterBar
-          counts={analysis ? { matched: analysis.sessions.length, pool: analysis.poolCount, study: analysis.studyCount, dev: analysis.devCount } : null}
-          facets={analysis?.facetChoices()}
-          labels={labelChoices}
-        />
+        {standalone ? null : (
+          <FilterBar
+            counts={analysis ? { matched: analysis.sessions.length, pool: analysis.poolCount, study: analysis.studyCount, dev: analysis.devCount } : null}
+            facets={analysis?.facetChoices()}
+            labels={labelChoices}
+          />
+        )}
       </header>
 
-      {data.phase === 'loading' ? (
+      {!standalone && data.phase === 'loading' ? (
         <main className={ui.page}><p className={ui.meta}>Loading{data.source ? ` ${data.source}` : ''}…</p></main>
-      ) : data.phase === 'error' ? (
+      ) : !standalone && data.phase === 'error' ? (
         <main className={ui.page}>
           <div className={`${ui.notice} ${ui.error}`} role="alert">
             <strong>Can't load data{data.source ? ` (${data.source})` : ''}.</strong>
