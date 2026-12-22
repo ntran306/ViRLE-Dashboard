@@ -1,6 +1,8 @@
 // App frame: top bar (brand, tabs, live indicator, theme, account), the global filter row (§4.3), then the page.
-// Pages render only once data is ready; they read it through useAnalysis().
-import { ClipboardList, Monitor, Moon, Settings, Sun } from 'lucide-react';
+// Pages render only once data is ready; they read it through useAnalysis(). Pair headsets needs no data and never waits.
+import {
+  CircleQuestionMark, ClipboardList, Layers, LayoutDashboard, Monitor, Moon, Radio, RectangleGoggles, Settings, Sparkles, Sun, type LucideIcon,
+} from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Link, Outlet, useLocation, useNavigationType } from 'react-router';
 import { useData } from '../data/useData.ts';
@@ -21,13 +23,16 @@ import { LiveIndicator } from './LiveIndicator.tsx';
 import styles from './Layout.module.css';
 import ui from './ui.module.css';
 
-const TABS: { to: string; label: string; match: (p: string) => boolean }[] = [
-  { to: '/', label: 'Overview', match: (p) => p === '/' },
-  { to: '/sessions', label: 'Sessions', match: (p) => p.startsWith('/sessions') },
-  { to: '/modules/M0', label: 'Modules', match: (p) => p.startsWith('/modules') },
-  { to: '/questions', label: 'Questions', match: (p) => p.startsWith('/questions') },
-  { to: '/live', label: 'Live', match: (p) => p.startsWith('/live') },
+const TABS: { to: string; label: string; icon: LucideIcon; match: (p: string) => boolean }[] = [
+  { to: '/', label: 'Overview', icon: LayoutDashboard, match: (p) => p === '/' },
+  { to: '/sessions', label: 'Sessions', icon: RectangleGoggles, match: (p) => p.startsWith('/sessions') },
+  { to: '/modules/M0', label: 'Modules', icon: Layers, match: (p) => p.startsWith('/modules') },
+  { to: '/questions', label: 'Questions', icon: CircleQuestionMark, match: (p) => p.startsWith('/questions') },
+  { to: '/live', label: 'Live', icon: Radio, match: (p) => p.startsWith('/live') },
+  { to: '/tutor', label: 'Tutor', icon: Sparkles, match: (p) => p.startsWith('/tutor') },
 ];
+/** Pages that show no study data: no filter row, and they don't wait for the data to load. */
+const withoutData = (p: string): boolean => /^\/tutor\/pair\/?$/.test(p);
 
 const THEME_LABEL = { system: 'Theme: system', light: 'Theme: light', dark: 'Theme: dark' } as const;
 const THEME_ICON = { system: Monitor, light: Sun, dark: Moon } as const;
@@ -40,6 +45,7 @@ export function Layout() {
   // content, see useSwapIn). Keyed by section, so in-page controls (module switcher, Raw data) are never re-mounted.
   const navigated = useNavigationType() === 'PUSH';
   const section = routeSection(pathname);
+  const standalone = withoutData(pathname);
   const [entered, setEntered] = useState({ section, fade: false });
   if (entered.section !== section) setEntered({ section, fade: navigated });
   const [filters] = useFilters();
@@ -69,34 +75,37 @@ export function Layout() {
                 className={styles.tab}
                 aria-current={t.match(pathname) ? 'page' : undefined}
               >
+                <Icon icon={t.icon} />
                 {t.label}
               </Link>
             ))}
           </nav>
           <div className={styles.right}>
             <LiveIndicator />
-            <Link to={linkTo(search, '/surveys')} className={styles.iconButton} title="Surveys" aria-label="Surveys" aria-current={pathname.startsWith('/surveys') ? 'page' : undefined}>
-              <Icon icon={ClipboardList} />
+            <Link to={linkTo(search, '/surveys')} className={`${styles.iconButton} ${styles.iconLink}`} title="Surveys" aria-label="Surveys" aria-current={pathname.startsWith('/surveys') ? 'page' : undefined}>
+              <Icon icon={ClipboardList} /><span>Surveys</span>
             </Link>
-            {lab.visible ? <Link to={linkTo(search, '/settings')} className={styles.iconButton} title="Settings" aria-label="Settings" aria-current={pathname.startsWith('/settings') ? 'page' : undefined}>
-              <Icon icon={Settings} />
+            {lab.visible ? <Link to={linkTo(search, '/settings')} className={`${styles.iconButton} ${styles.iconLink}`} title="Settings" aria-label="Settings" aria-current={pathname.startsWith('/settings') ? 'page' : undefined}>
+              <Icon icon={Settings} /><span>Settings</span>
             </Link> : null}
             <button type="button" className={styles.iconButton} onClick={cycleTheme} title={THEME_LABEL[theme]} aria-label={THEME_LABEL[theme]}>
               <Icon icon={THEME_ICON[theme]} />
             </button>
-            <AuthStatus />
+            <AuthStatus compact />
           </div>
         </div>
-        <FilterBar
-          counts={analysis ? { matched: analysis.sessions.length, pool: analysis.poolCount, study: analysis.studyCount, dev: analysis.devCount } : null}
-          facets={analysis?.facetChoices()}
-          labels={labelChoices}
-        />
+        {standalone ? null : (
+          <FilterBar
+            counts={analysis ? { matched: analysis.sessions.length, pool: analysis.poolCount, study: analysis.studyCount, dev: analysis.devCount } : null}
+            facets={analysis?.facetChoices()}
+            labels={labelChoices}
+          />
+        )}
       </header>
 
-      {data.phase === 'loading' ? (
+      {!standalone && data.phase === 'loading' ? (
         <main className={ui.page}><p className={ui.meta}>Loading{data.source ? ` ${data.source}` : ''}…</p></main>
-      ) : data.phase === 'error' ? (
+      ) : !standalone && data.phase === 'error' ? (
         <main className={ui.page}>
           <div className={`${ui.notice} ${ui.error}`} role="alert">
             <strong>Can't load data{data.source ? ` (${data.source})` : ''}.</strong>

@@ -6,6 +6,7 @@
 .matrix { font-size: 12px; }
 /* Module columns grow with the card, up to 64 px each. */
 .matrixHead, .matrixRow { display: grid; grid-template-columns: minmax(160px, 260px) repeat(5, minmax(44px, 64px)); gap: 2px; align-items: center; }
+@media (max-width: 640px) { .matrixHead, .matrixRow { grid-template-columns: minmax(90px, 1fr) repeat(5, minmax(40px, 64px)); } }
 .matrixHead { color: var(--text-2); font-weight: 600; padding-bottom: 4px; border-bottom: 1px solid var(--border); margin-bottom: 4px; }
 .matrixCol { text-align: center; }
 .matrixBody { max-height: calc(33 * 24px); overflow-y: auto; }

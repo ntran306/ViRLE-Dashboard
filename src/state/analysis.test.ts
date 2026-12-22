@@ -80,11 +80,15 @@ describe('D7 subgroup filters reach every chart', () => {
   });
 
   // A participant's page lists every run of that person (dev trials behind a toggle), whatever the filters say.
-  it('charts and pages read the filtered `a.sessions`: only the Live and participant pages read every session (by design)', () => {
+  it('charts and pages read the filtered `a.sessions`: only the Live and participant pages list every session (by design)', () => {
     const dirs = ['src/charts', 'src/pages'];
     const offenders = dirs.flatMap((d) => readdirSync(`${ROOT}${d}`).filter((f) => f.endsWith('.tsx') || f.endsWith('.ts'))
       .filter((f) => !f.includes('.test.')).map((f) => `${d}/${f}`))
       .filter((f) => /\ballSessions\b|dataset\.sessions/.test(readFileSync(`${ROOT}${f}`, 'utf8')));
-    expect(offenders).toEqual(['src/pages/LivePage.tsx', 'src/pages/ParticipantPage.tsx']);
+    expect(offenders).toEqual(['src/pages/LivePage.tsx', 'src/pages/ParticipantPage.tsx', 'src/pages/TutorPage.tsx']);
+    // The Tutor page looks past the filters once, to word its empty states ("none yet" or "none in view").
+    const tutor = readFileSync(`${ROOT}src/pages/TutorPage.tsx`, 'utf8');
+    expect(tutor.match(/\ballSessions\b|dataset\.sessions/g)).toHaveLength(1);
+    expect(tutor).toContain('tutorPresence(a.allSessions,');
   });
 });

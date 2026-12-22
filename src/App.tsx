@@ -32,6 +32,9 @@ const router = createBrowserRouter(
         { path: '/modules/:moduleId', element: <ModulePage /> },
         { path: '/questions', element: <QuestionsPage /> },
         { path: '/live', element: <LivePage /> },
+        // AI tutor (PLAN §16): Insights and Pair headsets, one tab. The lab laptop's launcher opens /tutor/pair.
+        { path: '/tutor', lazy: () => import('./pages/TutorPage.tsx').then((m) => ({ Component: m.TutorPage })) },
+        { path: '/tutor/pair', lazy: () => import('./pages/PairPage.tsx').then((m) => ({ Component: m.PairPage })) },
         // Surveys (D4): its own chunk, so the CSV parser loads only there. Linked from the top-bar icon, not a tab.
         { path: '/surveys', lazy: () => import('./pages/SurveysPage.tsx').then((m) => ({ Component: m.SurveysPage })) },
         // Settings (PLAN §14): custom labels for now; linked from the top-bar gear icon, not a tab. Its own chunk.
