@@ -106,7 +106,9 @@ describe('answersPoller', () => {
 
 describe('answer text stays on the screen', () => {
   const sources = readdirSync(`${ROOT}src`, { recursive: true, encoding: 'utf8' }).map((f) => `src/${f.replaceAll('\\', '/')}`).filter((f) => /\.tsx?$/.test(f) && !/\.test\.ts$/.test(f));
-  const code = (f: string) => readFileSync(ROOT + f, 'utf8');
+  // Each file is read once, here and not inside a test: on a busy computer three passes took longer than a test may.
+  const texts = new Map(sources.map((f) => [f, readFileSync(ROOT + f, 'utf8')]));
+  const code = (f: string) => texts.get(f) ?? readFileSync(ROOT + f, 'utf8');
 
   it('only the question list gets it, and only the laptop download gets the laptop CSV', () => {
     expect(sources.filter((f) => /useAnswers\(|answersPoller/.test(code(f))).sort()).toEqual(['src/tutor/QuestionList.tsx', 'src/tutor/useAnswers.ts']);
@@ -127,7 +129,7 @@ describe('answer text stays on the screen', () => {
     const raw = structuredClone(run[1]) as Record<string, { data: Record<string, unknown> }>;
     for (const e of Object.values(raw)) Object.assign(e.data, { answer: 'SECRET', question: 'SECRET', text: 'SECRET' });
     const csv = tableCsv(QUESTION_CSV, parseTutor(run[0], parseEvents(raw)).questions, 'v');
-    expect(csv.split('\r\n')[0]).toBe('runId,n,endedUtc,module,scene,mode,concept,trigger,status,endedBy,citations,latencyMs,heldMs,voiceWaitMs,spokenMs,helpful,clear,confidence,request_id,dashboard_version');
+    expect(csv.split('\r\n')[0]).toBe('runId,n,endedUtc,module,scene,mode,concept,trigger,reason,status,endedBy,citations,latencyMs,heldMs,voiceWaitMs,spokenMs,helpful,clear,confidence,model,model_calls,tokens_in,tokens_out,tokens_cached,cost_state,cost_usd_est,price_checked,request_id,dashboard_version');
     expect(csv).toContain('reba_trunk');
     expect(csv).not.toContain('SECRET');
   });

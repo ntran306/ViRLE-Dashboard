@@ -8,17 +8,20 @@ import { DevTrialMark } from '../components/DevTrialMark.tsx';
 import { useDevTrials } from '../components/devTrials.ts';
 import ui from '../components/ui.module.css';
 import { fmtDateTime, fmtPct, fmtSecAsMin } from '../lib/format.ts';
-import { CONFIDENCE_LOW, hasTutor, isLowRated, ratingKinds, summarizeTutor, summarizeTutorBy, TUTOR_DAYS, tutorPresence, tutorScope, type Session, type TutorQuestion, type TutorSummary } from '../model/index.ts';
+import { CONFIDENCE_LOW, costSummary, hasTutor, isLowRated, ratingKinds, summarizeTutor, summarizeTutorBy, TUTOR_DAYS, tutorPresence, tutorScope, type Session, type TutorQuestion, type TutorSummary } from '../model/index.ts';
 import { STUDY_MODULES } from '../model/types.ts';
 import { useAnalysis } from '../state/AnalysisContext.ts';
 import { describeFilters, useGo, useLinkTo, useParam } from '../state/url.ts';
+import { ConfidenceCounts, CostByDay, CostByModule, CostPerSession } from '../charts/tutor.tsx';
+import { Stat } from '../tutor/Stat.tsx';
+import { TutorCosts } from '../tutor/TutorCosts.tsx';
 import { AnswersCsv } from '../tutor/AnswersCsv.tsx';
 import { QuestionList } from '../tutor/QuestionList.tsx';
 import styles from '../tutor/Tutor.module.css';
 import { TutorChecks } from '../tutor/TutorChecks.tsx';
 import { TutorSummaryTable } from '../tutor/TutorSummaryTable.tsx';
 import { TutorTabs } from '../tutor/TutorTabs.tsx';
-import { confidenceMedianText, confidenceText, failurePct, failureText, fmtSec, ratingText, statusText, TUTOR_DEFS } from '../tutor/tutorText.ts';
+import { confidenceMedianText, confidenceText, costText, failurePct, failureText, fmtSec, ratingText, statusText, TUTOR_DEFS, usdCell } from '../tutor/tutorText.ts';
 import { useTutorRuns } from '../tutor/useTutorRuns.ts';
 
 export function TutorPage() {
@@ -82,6 +85,12 @@ function Insights({ hiddenDev }: { hiddenDev: number }) {
   const byModule = useMemo(() => summarizeTutorBy('module', questions, hints), [questions, hints]);
   const byScene = useMemo(() => summarizeTutorBy('scene', questions, hints), [questions, hints]);
   const kinds = useMemo(() => ratingKinds(questions), [questions]);
+  // One person can have several runs; an unnamed one counts by itself.
+  const perPerson = useMemo(() => {
+    const m = new Map<string, TutorQuestion[]>();
+    for (const q of questions) { const id = a.byRunId(q.runId)?.participantId ?? q.runId; m.set(id, [...(m.get(id) ?? []), q]); }
+    return [...m.values()].map((qs) => costSummary(qs));
+  }, [questions, a]);
   const low = useMemo(() => questions.filter(isLowRated), [questions]);
   const who = (runId: string) => a.byRunId(runId)?.participantId ?? runId;
   // The picked session stays in the list even when the filters hide it.
@@ -141,7 +150,7 @@ function Insights({ hiddenDev }: { hiddenDev: number }) {
             <Stat label="Median response" value={fmtSec(all.latencyMedianMs)} title={`${TUTOR_DEFS.response} Average ${fmtSec(all.latencyAvgMs)}; 9 of 10 within ${fmtSec(all.latencyP90Ms)}.`} />
             <Stat label="With sources" value={fmtPct(all.citedPct)} title={TUTOR_DEFS.cited} />
             {kinds.confidence ? (
-              <Stat label="Confidence" value={all.confidenceRated ? confidenceMedianText(all.confidenceMedian) : 'unrated'}
+              <Stat label="Confidence" value={all.confidenceRated ? confidenceMedianText(all.confidenceMedian) : all.confidenceUnrated ? 'unrated' : '–'}
                 title={`${TUTOR_DEFS.confidence} ${all.confidenceRated} rated, ${all.confidenceUnrated} answers unrated. Ratings 1 to 7: ${all.confidenceCounts.join(', ')}.`} />
             ) : null}
             {kinds.yesNo ? (
@@ -164,6 +173,15 @@ function Insights({ hiddenDev }: { hiddenDev: number }) {
                 </p>
                 {runs.has(one.runId) ? <QuestionList key={one.runId} runId={one.runId} questions={questions} /> : null}
               </>
+            ) : null}
+            <TutorCosts questions={questions} cost={all.cost} perSession={sessions.map((r) => r.summary.cost)} perPerson={perPerson} hiddenTests={picked ? 0 : hiddenDev} />
+            {all.cost.known || all.confidenceRated ? (
+              <div className={ui.grid}>
+                {all.cost.known && !one ? <CostByDay questions={questions} /> : null}
+                {all.cost.known && !one && !module ? <CostByModule questions={questions} /> : null}
+                {all.cost.known && !one ? <CostPerSession sessions={sessions} module={module} /> : null}
+                {all.confidenceRated ? <ConfidenceCounts all={all} /> : null}
+              </div>
             ) : null}
             <TutorSummaryTable by="module" rows={byModule} kinds={kinds} />
             <TutorSummaryTable by="scene" rows={byScene} kinds={kinds} />
@@ -211,6 +229,7 @@ function Insights({ hiddenDev }: { hiddenDev: number }) {
                     ...(kinds.confidence ? [{ key: 'confidence', label: 'Confidence', value: (r: SessionRow) => r.summary.confidenceMedian, render: (r: SessionRow) => confidenceText(r.summary), num: true, title: TUTOR_DEFS.confidence }] : []),
                     ...(kinds.yesNo ? [{ key: 'helpful', label: 'Helpful', value: (r: SessionRow) => r.summary.helpfulPct, render: (r: SessionRow) => ratingText(r.summary.helpfulYes, r.summary.helpfulNo, r.summary.helpfulPct), num: true, title: TUTOR_DEFS.helpful }] : []),
                     { key: 'time', label: 'Tutor time', value: (r) => r.summary.tutorTimeMs / 1000, render: (r) => fmtSecAsMin(r.summary.tutorTimeMs / 1000), num: true, title: TUTOR_DEFS.time },
+                    ...(all.cost.known ? [{ key: 'cost', label: 'Cost', value: (r: SessionRow) => (r.summary.cost.known ? r.summary.cost.usd : null), render: (r: SessionRow) => costText(r.summary.cost, r.summary.questions), csv: (r: SessionRow) => (r.summary.cost.known ? usdCell(r.summary.cost.usd) : null), num: true, title: TUTOR_DEFS.cost }] : []),
                   ]}
                 />
               </section>
@@ -222,8 +241,4 @@ function Insights({ hiddenDev }: { hiddenDev: number }) {
       ) : null}
     </>
   );
-}
-
-function Stat({ label, value, title }: { label: string; value: string; title: string }) {
-  return <div className={ui.stat} title={title}><div className={ui.statLabel}>{label}</div><div className={ui.statValue}>{value}</div></div>;
 }

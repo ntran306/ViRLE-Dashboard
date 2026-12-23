@@ -12,3 +12,4 @@ export * from './paths.ts';
 export * from './events.ts';
 export * from './participants.ts';
 export * from './tutor.ts';
+export * from './tutorCost.ts';
