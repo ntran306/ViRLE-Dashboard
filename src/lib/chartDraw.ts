@@ -78,11 +78,12 @@ export function planPlotDraw(svg: SVGSVGElement, kind: PlotDrawKind, speed: numb
     const bars = of(['bar', 'rect']).map((el) => ({ el, r: rect(el) }));
     // One stagger step per row (barsX) or per column (barsY): overlaid or stacked bars of a row grow together.
     const keys = [...new Set(bars.map(({ r }) => Math.round(horizontal ? r.cy : r.cx)))].sort((a, b) => a - b);
-    const base = Math.max(...bars.map(({ r }) => r.bottom));
+    const base = Math.max(...bars.map(({ r }) => r.bottom)), start = Math.min(...bars.map(({ r }) => r.left));
     for (const { el, r } of bars) {
       const delay = t0 + barDelay(keys.indexOf(Math.round(horizontal ? r.cy : r.cx)));
-      if (horizontal) p.scale(el, GROW_X, '0px 50%', DRAW.bar, delay);
-      // Every segment of a stack scales towards the common baseline, so the stack grows bottom-up as one unit.
+      // Every segment of a stack scales towards the common baseline, so a row grows from the left as one unit.
+      if (horizontal) p.scale(el, GROW_X, `${start - r.left}px 50%`, DRAW.bar, delay);
+      // Same for a vertical stack: it grows bottom-up as one unit.
       else p.scale(el, GROW_Y, `50% ${base - r.top}px`, DRAW.bar, delay);
     }
     const doneAt = (el: Element) => {
