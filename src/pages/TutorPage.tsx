@@ -8,7 +8,7 @@ import { DevTrialMark } from '../components/DevTrialMark.tsx';
 import { useDevTrials } from '../components/devTrials.ts';
 import ui from '../components/ui.module.css';
 import { fmtDateTime, fmtPct, fmtSecAsMin } from '../lib/format.ts';
-import { hasTutor, isLowRated, summarizeTutor, summarizeTutorBy, TUTOR_DAYS, tutorPresence, tutorScope, type Session, type TutorQuestion, type TutorSummary } from '../model/index.ts';
+import { CONFIDENCE_LOW, hasTutor, isLowRated, ratingKinds, summarizeTutor, summarizeTutorBy, TUTOR_DAYS, tutorPresence, tutorScope, type Session, type TutorQuestion, type TutorSummary } from '../model/index.ts';
 import { STUDY_MODULES } from '../model/types.ts';
 import { useAnalysis } from '../state/AnalysisContext.ts';
 import { describeFilters, useGo, useLinkTo, useParam } from '../state/url.ts';
@@ -18,7 +18,7 @@ import styles from '../tutor/Tutor.module.css';
 import { TutorChecks } from '../tutor/TutorChecks.tsx';
 import { TutorSummaryTable } from '../tutor/TutorSummaryTable.tsx';
 import { TutorTabs } from '../tutor/TutorTabs.tsx';
-import { failurePct, failureText, fmtSec, ratingText, statusText, TUTOR_DEFS } from '../tutor/tutorText.ts';
+import { confidenceMedianText, confidenceText, failurePct, failureText, fmtSec, ratingText, statusText, TUTOR_DEFS } from '../tutor/tutorText.ts';
 import { useTutorRuns } from '../tutor/useTutorRuns.ts';
 
 export function TutorPage() {
@@ -81,6 +81,7 @@ function Insights({ hiddenDev }: { hiddenDev: number }) {
   const all = useMemo(() => summarizeTutor({ key: 'all' }, questions, hints), [questions, hints]);
   const byModule = useMemo(() => summarizeTutorBy('module', questions, hints), [questions, hints]);
   const byScene = useMemo(() => summarizeTutorBy('scene', questions, hints), [questions, hints]);
+  const kinds = useMemo(() => ratingKinds(questions), [questions]);
   const low = useMemo(() => questions.filter(isLowRated), [questions]);
   const who = (runId: string) => a.byRunId(runId)?.participantId ?? runId;
   // The picked session stays in the list even when the filters hide it.
@@ -133,14 +134,22 @@ function Insights({ hiddenDev }: { hiddenDev: number }) {
 
           <div className={ui.stats}>
             <Stat label="Questions" value={String(all.questions)} title={TUTOR_DEFS.questions} />
-            <Stat label="Answered" value={String(all.answered)} title={TUTOR_DEFS.answered} />
+            <Stat label="Answered" value={String(all.answered)} title={`${TUTOR_DEFS.answered} Skipped part-way: ${all.skipped}.`} />
             <Stat label="Declined" value={String(all.refused)} title={TUTOR_DEFS.refused} />
             <Stat label="Abandoned" value={String(all.abandoned)} title={TUTOR_DEFS.abandoned} />
             <Stat label="Failure rate" value={failureText(all)} title={TUTOR_DEFS.failed} />
             <Stat label="Median response" value={fmtSec(all.latencyMedianMs)} title={`${TUTOR_DEFS.response} Average ${fmtSec(all.latencyAvgMs)}; 9 of 10 within ${fmtSec(all.latencyP90Ms)}.`} />
             <Stat label="With sources" value={fmtPct(all.citedPct)} title={TUTOR_DEFS.cited} />
-            <Stat label="Helpful" value={ratingText(all.helpfulYes, all.helpfulNo, all.helpfulPct)} title={`${TUTOR_DEFS.helpful} ${all.helpfulUnrated} unrated.`} />
-            <Stat label="Clear" value={ratingText(all.clearYes, all.clearNo, all.clearPct)} title={`${TUTOR_DEFS.clear} ${all.clearUnrated} unrated.`} />
+            {kinds.confidence ? (
+              <Stat label="Confidence" value={all.confidenceRated ? confidenceMedianText(all.confidenceMedian) : 'unrated'}
+                title={`${TUTOR_DEFS.confidence} ${all.confidenceRated} rated, ${all.confidenceUnrated} answers unrated. Ratings 1 to 7: ${all.confidenceCounts.join(', ')}.`} />
+            ) : null}
+            {kinds.yesNo ? (
+              <>
+                <Stat label="Helpful" value={ratingText(all.helpfulYes, all.helpfulNo, all.helpfulPct)} title={`${TUTOR_DEFS.helpful} ${all.helpfulUnrated} unrated.`} />
+                <Stat label="Clear" value={ratingText(all.clearYes, all.clearNo, all.clearPct)} title={`${TUTOR_DEFS.clear} ${all.clearUnrated} unrated.`} />
+              </>
+            ) : null}
             <Stat label="Hints 1 / 2 / 3" value={all.hintsByLevel.join(' / ')} title={TUTOR_DEFS.hints} />
             <Stat label="Tutor time" value={fmtSecAsMin(all.tutorTimeMs / 1000)} title={TUTOR_DEFS.time} />
           </div>
@@ -156,10 +165,11 @@ function Insights({ hiddenDev }: { hiddenDev: number }) {
                 {runs.has(one.runId) ? <QuestionList key={one.runId} runId={one.runId} questions={questions} /> : null}
               </>
             ) : null}
-            <TutorSummaryTable by="module" rows={byModule} />
-            <TutorSummaryTable by="scene" rows={byScene} />
+            <TutorSummaryTable by="module" rows={byModule} kinds={kinds} />
+            <TutorSummaryTable by="scene" rows={byScene} kinds={kinds} />
             <section className={ui.card} aria-labelledby="tutor-low-title">
-              <h2 id="tutor-low-title" className={ui.cardTitle}>Which replies were rated unhelpful or unclear?</h2>
+              <h2 id="tutor-low-title" className={ui.cardTitle}>{kinds.yesNo ? 'Which answers were rated low?' : 'Which answers did learners doubt?'}</h2>
+              <p className={ui.cardSub}>{[kinds.confidence ? `confidence ${CONFIDENCE_LOW} or less out of 7` : null, kinds.yesNo ? '“no” to helpful or clear' : null].filter(Boolean).join(', or ').replace(/^c/, 'C')}.</p>
               <DataTable<TutorQuestion>
                 rows={low} rowKey={(q) => `${q.runId}-${q.seq}`} initialSort={{ key: 'time', dir: -1 }} caption="Low-rated replies" empty="No low ratings."
                 download={{ id: 'tutor-low-rated', title: 'AI tutor: low-rated replies' }} rowClassName={(q) => dev.rowClass(q.runId)}
@@ -172,8 +182,11 @@ function Insights({ hiddenDev }: { hiddenDev: number }) {
                   { key: 'trigger', label: 'Trigger', value: (q) => q.trigger },
                   { key: 'result', label: 'Result', value: statusText },
                   { key: 'response', label: 'Response', value: (q) => q.latencyMs || null, render: (q) => fmtSec(q.latencyMs || undefined), num: true, title: TUTOR_DEFS.response },
-                  { key: 'helpful', label: 'Helpful', value: (q) => q.helpful ?? '' },
-                  { key: 'clear', label: 'Clear', value: (q) => q.clear ?? '' },
+                  ...(kinds.confidence ? [{ key: 'confidence', label: 'Confidence', value: (q: TutorQuestion) => q.confidence, num: true, title: TUTOR_DEFS.confidence }] : []),
+                  ...(kinds.yesNo ? [
+                    { key: 'helpful', label: 'Helpful', value: (q: TutorQuestion) => q.helpful ?? '' },
+                    { key: 'clear', label: 'Clear', value: (q: TutorQuestion) => q.clear ?? '' },
+                  ] : []),
                 ]}
               />
             </section>
@@ -195,7 +208,8 @@ function Insights({ hiddenDev }: { hiddenDev: number }) {
                     { key: 'start', label: 'Start', value: (r) => r.s.startedMs, render: (r) => <span className={ui.nowrap}>{fmtDateTime(r.s.startedMs)}</span>, csv: (r) => new Date(r.s.startedMs).toISOString() },
                     { key: 'questions', label: 'Questions', value: (r) => r.summary.questions, num: true, title: TUTOR_DEFS.questions },
                     { key: 'failure', label: 'Failure rate', value: (r) => failurePct(r.summary), render: (r) => failureText(r.summary), num: true, title: TUTOR_DEFS.failed },
-                    { key: 'helpful', label: 'Helpful', value: (r) => r.summary.helpfulPct, render: (r) => ratingText(r.summary.helpfulYes, r.summary.helpfulNo, r.summary.helpfulPct), num: true, title: TUTOR_DEFS.helpful },
+                    ...(kinds.confidence ? [{ key: 'confidence', label: 'Confidence', value: (r: SessionRow) => r.summary.confidenceMedian, render: (r: SessionRow) => confidenceText(r.summary), num: true, title: TUTOR_DEFS.confidence }] : []),
+                    ...(kinds.yesNo ? [{ key: 'helpful', label: 'Helpful', value: (r: SessionRow) => r.summary.helpfulPct, render: (r: SessionRow) => ratingText(r.summary.helpfulYes, r.summary.helpfulNo, r.summary.helpfulPct), num: true, title: TUTOR_DEFS.helpful }] : []),
                     { key: 'time', label: 'Tutor time', value: (r) => r.summary.tutorTimeMs / 1000, render: (r) => fmtSecAsMin(r.summary.tutorTimeMs / 1000), num: true, title: TUTOR_DEFS.time },
                   ]}
                 />

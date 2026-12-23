@@ -5,7 +5,7 @@ import { Fragment } from 'react';
 import { CsvButton } from '../components/CsvButton.tsx';
 import ui from '../components/ui.module.css';
 import { tableCsv } from '../export/tableCsv.ts';
-import { tutorTimeMs, type TutorQuestion } from '../model/index.ts';
+import { ratingKinds, tutorTimeMs, type TutorQuestion } from '../model/index.ts';
 import { etClockSec } from '../model/sceneTimeline.ts';
 import type { AnswersSnapshot } from './answersPoller.ts';
 import { QUESTION_CSV } from './questionCsv.ts';
@@ -31,6 +31,8 @@ function answerLine(q: TutorQuestion, answers: AnswersSnapshot): { text: string;
 
 export function QuestionList({ runId, questions }: { runId: string; questions: TutorQuestion[] }) {
   const answers = useAnswers(questions.flatMap((q) => (q.requestId ? [q.requestId] : [])));
+  const kinds = ratingKinds(questions);
+  const columns = 11 + (kinds.confidence ? 1 : 0) + (kinds.yesNo ? 2 : 0);
   return (
     <section className={ui.card} aria-labelledby="tutor-questions-title">
       <header className={ui.cardHead}>
@@ -46,7 +48,9 @@ export function QuestionList({ runId, questions }: { runId: string; questions: T
           <thead>
             <tr>
               <th className={ui.num}>#</th><th>Ended (ET)</th><th>Scene</th><th>Asked by</th><th>Topic</th><th>Trigger</th><th>Result</th><th>Ended by</th>
-              <th className={ui.num}>Sources</th><th className={ui.num} title={TUTOR_DEFS.response}>Response</th><th className={ui.num} title={TUTOR_DEFS.time}>Tutor time</th><th>Helpful</th><th>Clear</th>
+              <th className={ui.num}>Sources</th><th className={ui.num} title={TUTOR_DEFS.response}>Response</th><th className={ui.num} title={TUTOR_DEFS.time}>Tutor time</th>
+              {kinds.confidence ? <th className={ui.num} title={TUTOR_DEFS.confidence}>Confidence</th> : null}
+              {kinds.yesNo ? <><th>Helpful</th><th>Clear</th></> : null}
             </tr>
           </thead>
           <tbody>
@@ -60,18 +64,19 @@ export function QuestionList({ runId, questions }: { runId: string; questions: T
                     <td>{q.scene ?? 'unknown'}</td><td>{q.mode}</td><td>{q.concept || '–'}</td><td>{q.trigger || '–'}</td>
                     <td>{statusText(q)}</td><td>{endedText(q.endedBy)}</td>
                     <td className={ui.num}>{q.citations}</td><td className={ui.num}>{fmtSec(q.latencyMs || undefined)}</td><td className={ui.num}>{fmtSec(tutorTimeMs(q))}</td>
-                    <td>{q.helpful ?? '–'}</td><td>{q.clear ?? '–'}</td>
+                    {kinds.confidence ? <td className={ui.num}>{q.confidence ?? (q.status === 'ok' ? 'unrated' : '–')}</td> : null}
+                    {kinds.yesNo ? <><td>{q.helpful ?? '–'}</td><td>{q.clear ?? '–'}</td></> : null}
                   </tr>
                   {answer ? (
                     <tr className={styles.answerRow}>
                       <td />
-                      <td colSpan={12}><p className={answer.quiet ? styles.quiet : styles.answer}>{answer.text}</p></td>
+                      <td colSpan={columns - 1}><p className={answer.quiet ? styles.quiet : styles.answer}>{answer.text}</p></td>
                     </tr>
                   ) : null}
                 </Fragment>
               );
             })}
-            {questions.length ? null : <tr><td colSpan={13} className={ui.empty}>No tutor questions in this session.</td></tr>}
+            {questions.length ? null : <tr><td colSpan={columns} className={ui.empty}>No tutor questions in this session.</td></tr>}
           </tbody>
         </table>
       </div>

@@ -1,7 +1,7 @@
 // Writes fixtures/synthetic-tutor.json: runs with AI tutor events (PLAN §16.1), dated from now so the live run is live
 // and the "last 30 days" default finds them. `npm run dev:tutor` makes it and starts the dev server on it.
 //   --runs <n>   n more made-up runs (loading test)
-// Synthetic only (git-ignored like every fixtures/synthetic-*.json). The six runs below are written out by hand:
+// Synthetic only (git-ignored like every fixtures/synthetic-*.json). The seven runs below are written out by hand:
 // src/model/tutor.test.ts checks the summaries against values worked out from them on paper.
 import { createHash } from 'node:crypto';
 import { writeFileSync } from 'node:fs';
@@ -22,7 +22,7 @@ interface Ask {
   /** No requestId, as builds before 55417aa. */
   noId?: true;
   /** [item, value, scene row it is logged in (default: the question's)], in order. */
-  ratings?: [string, string, number?][];
+  ratings?: [string, string | number, number?][];
 }
 interface TutorRunSpec {
   suffix: string; startMs: number; participantId: string; v3: Obj;
@@ -91,6 +91,21 @@ function specs(nowMs: number): TutorRunSpec[] {
       scenes: [['M1', 'Masonry']],
       asks: [{ scene: 1, n: 1, mode: 'voice', concept: 'reba_trunk', trigger: 'question', status: 'ok', endedBy: 'finished', citations: 1 }],
     },
+    // A new build: one 1-7 confidence rating per answer instead of helpful / clear, and answers can be skipped.
+    {
+      suffix: 'tu0g', startMs: nowMs - 6 * DAY, participantId: studyId('10321'), v3: typed,
+      scenes: [['M3', 'M3 - Masonry']],
+      asks: [
+        // Skipped part-way, then rated twice: the first stands.
+        { scene: 1, n: 1, mode: 'voice', concept: 'robot_zone', trigger: 'question', status: 'ok', endedBy: 'skipped', citations: 2, heldMs: 2000, spokenMs: 1000, latencyMs: 2000, ratings: [['confidence', 6], ['confidence', 1]] },
+        { scene: 1, n: 2, mode: 'voice', concept: 'robot_zone', trigger: 'question', status: 'ok', endedBy: 'finished', citations: 1, heldMs: 2000, spokenMs: 5000, latencyMs: 3000, ratings: [['confidence', 3]] },
+        // Not rated.
+        { scene: 1, n: 3, mode: 'typed', concept: 'robot_speed', trigger: 'question', status: 'ok', endedBy: 'finished', citations: 1, spokenMs: 4000, latencyMs: 1000 },
+        { scene: 1, n: 4, mode: 'voice', concept: 'robot_speed', trigger: 'question', status: 'insufficient_evidence', endedBy: 'error', heldMs: 1000, latencyMs: 2000 },
+        // Outside 1 to 7: not counted.
+        { scene: 1, n: 5, mode: 'voice', concept: 'robot_speed', trigger: 'question', status: 'ok', endedBy: 'finished', citations: 1, heldMs: 1000, spokenMs: 3000, latencyMs: 4000, ratings: [['confidence', 0]] },
+      ],
+    },
     // An ordinary run without the tutor.
     { suffix: 'tu0f', startMs: nowMs - 5 * DAY, participantId: studyId('10999'), v3: { ...typed, llmAssistant: false }, scenes: [['M1', 'Masonry']], asks: [] },
   ];
@@ -108,7 +123,7 @@ function bulk(count: number, nowMs: number): TutorRunSpec[] {
         scene: rng.int(1, scenes.length), n: k + 1, mode: rng.pick(['voice', 'voice', 'typed', 'help']), concept: rng.pick(['reba_trunk', 'imu_placement', 'exo_fit', 'data_privacy']),
         trigger: rng.pick(['question', 'mistake', 'help']), status: failed ? 'timeout' : rng.chance(0.1) ? 'insufficient_evidence' : 'ok', endedBy: failed ? 'timeout' : 'finished',
         citations: rng.int(0, 3), heldMs: rng.int(800, 6000), voiceWaitMs: rng.int(500, 4000), spokenMs: rng.int(2000, 15_000), latencyMs: rng.int(700, 6000),
-        ...(rng.chance(0.5) ? { ratings: [['helpful', rng.chance(0.8) ? 'yes' : 'no'], ['clear', rng.chance(0.85) ? 'yes' : 'no']] as [string, string][] } : {}),
+        ...(rng.chance(0.5) ? { ratings: [['confidence', rng.int(1, 7)]] as [string, number][] } : {}),
       };
     }),
   }));

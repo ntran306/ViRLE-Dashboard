@@ -20,5 +20,6 @@ export const QUESTION_CSV: CsvColumn<TutorQuestion>[] = [
   { key: 'spokenMs', label: 'spokenMs', value: (q) => q.spokenMs, num: true },
   { key: 'helpful', label: 'helpful', value: (q) => q.helpful },
   { key: 'clear', label: 'clear', value: (q) => q.clear },
+  { key: 'confidence', label: 'confidence', value: (q) => q.confidence, num: true },
   { key: 'request_id', label: 'request_id', value: (q) => q.requestId },
 ];
