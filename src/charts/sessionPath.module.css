@@ -1,0 +1,65 @@
+/* Path chart (charts/sessionPath.tsx). State is border + icon + word, never colour alone. */
+.path { display: grid; gap: 10px; }
+.module { display: grid; grid-template-columns: 148px minmax(0, 1fr); gap: 12px; align-items: center; border-left: 3px solid; padding-left: 12px; }
+.moduleName { font-size: 12px; line-height: 1.35; color: var(--text-2); }
+.moduleName strong { display: block; font-size: 14px; color: var(--text); }
+.steps { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); align-items: center; }
+.step { display: grid; grid-template-columns: 22px minmax(0, 1fr); align-items: center; }
+.arrow { justify-self: center; color: var(--text-2); }
+
+.box {
+  display: grid; gap: 2px; width: 100%; min-width: 0; padding: 6px 9px; text-align: left; font: inherit; font-size: 12px; line-height: 1.35;
+  color: var(--text); background: transparent; border: 1px solid var(--axis); border-radius: 6px;
+}
+button.box { cursor: pointer; transition: background-color 120ms ease-out; }
+button.box:hover { background: var(--hover-fill); }
+.box[aria-expanded='true'] { background: var(--surface-2); outline: 2px solid var(--text-2); outline-offset: 1px; }
+.name { display: flex; flex-wrap: wrap; align-items: center; gap: 0 5px; font-weight: 600; min-width: 0; }
+.name > span { overflow-wrap: break-word; }
+.times { flex: none; font-variant-numeric: tabular-nums; }
+.jump { color: var(--text-2); }
+.facts { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 8px; color: var(--text-2); font-variant-numeric: tabular-nums; }
+.marks { display: flex; flex-wrap: wrap; gap: 4px; }
+
+.done { border-color: var(--state-done-fill); }
+.done .stateIcon, .markFirst { color: var(--success-text); }
+.left { border-color: var(--serious); }
+.left .stateIcon { color: var(--serious); }
+.running { border-color: var(--focus); }
+.running .stateIcon { color: var(--focus); }
+.quiet .stateIcon { color: var(--text-2); }
+.notVisited { border-style: dashed; border-color: var(--axis); color: var(--text-2); }
+.notRecorded { border-color: transparent; background: var(--surface-2); color: var(--text-2); }
+.notVisited .name, .notRecorded .name { font-weight: 400; }
+.markLater { color: var(--text); }
+.markWrong { color: var(--critical); }
+
+/* A choice: every option, one line each; the ones taken are filled in. */
+.choice { display: grid; gap: 3px; min-width: 0; }
+.choiceName { font-size: 12px; color: var(--text-2); }
+.compact { padding: 2px 8px; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 8px; }
+.compact.notVisited { border-color: transparent; }
+.compact:is(.done, .left, .running, .quiet) { background: var(--surface-2); }
+
+.panel { margin: 12px 0 0; padding: 12px 16px 14px; background: var(--surface-2); border-radius: 8px; }
+.panel > header { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 8px; }
+.tries { width: fit-content; max-width: 100%; }
+.panel table { width: auto; }
+.panel tbody th { position: static; background: none; font-weight: 400; }
+.details { display: inline-flex; align-items: center; gap: 5px; padding: 0; border: 0; background: none; font: inherit; color: var(--text); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; white-space: nowrap; }
+.changedTitle { margin: 12px 0 4px; font-size: 13px; }
+.changed { margin: 0; padding: 0; list-style: none; display: grid; gap: 6px; font-size: 13px; }
+.changed span { display: block; color: var(--text-2); }
+
+@media (max-width: 900px) {
+  .module { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+  .moduleName { display: flex; gap: 6px; align-items: baseline; }
+  .step { grid-template-columns: 16px minmax(0, 1fr); }
+  .box { padding-inline: 6px; }
+}
+/* Phones: the steps of a module stack downward. */
+@media (max-width: 640px) {
+  .steps { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+  .step { grid-template-columns: minmax(0, 1fr); }
+  .arrow { display: none; }
+}

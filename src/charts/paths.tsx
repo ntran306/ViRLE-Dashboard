@@ -82,7 +82,8 @@ function linkTip(l: PathLink, p: PathLinks, label: (id: string) => string): stri
 /** The SVG: bands (with ≥ 24 px hit targets), nodes, labels with the ↻ / ↩ counts. */
 function SankeySvg({ p, onLink, onNode }: { p: PathLinks; onLink: (l: PathLink) => void; onNode: (n: PathNode) => void }) {
   const { nodes, links, height, colGap } = useMemo(() => layout(p), [p]);
-  const { bind, node: tip } = useHoverTip();
+  const { bind } = useHoverTip();
+  /** The band under the pointer, or the node: then every band in and out of it. */
   const [hot, setHot] = useState<string | null>(null);
   const path = sankeyLinkHorizontal<{ id: string; node: PathNode }, { link: PathLink }>();
   const label = (id: string) => p.nodes.find((x) => x.id === id)?.label ?? id;
@@ -101,7 +102,7 @@ function SankeySvg({ p, onLink, onNode }: { p: PathLinks; onLink: (l: PathLink) 
             return (
               <path
                 key={keyOf(l.link)} d={path(l) ?? undefined} className={styles.band}
-                data-hot={hot === keyOf(l.link) || undefined}
+                data-hot={hot === keyOf(l.link) || hot === src.node.id || hot === l.link.target || undefined}
                 stroke={colorOf(src.node)} strokeWidth={Math.max(1, l.width ?? 1)}
               />
             );
@@ -130,12 +131,14 @@ function SankeySvg({ p, onLink, onNode }: { p: PathLinks; onLink: (l: PathLink) 
           const sink = nd.kind === 'end' || nd.kind === 'next';
           const marks = [nd.repeats ? `↻ ${nd.repeats}` : '', nd.back ? `↩ ${nd.back}` : ''].filter(Boolean).join('  ');
           const clickable = !sink;
+          const nodeH = bind(nodeTip(nd, p));
           const y = (y0 + y1) / 2;
           return (
             <g
               key={nd.id} className={clickable ? styles.node : undefined}
               {...(clickable ? { role: 'link', tabIndex: 0, onClick: () => onNode(nd), onKeyDown: activate(() => onNode(nd)), 'aria-label': nodeTip(nd, p).replace(/\n/g, '. ') } : { 'aria-label': nodeTip(nd, p).replace(/\n/g, '. ') })}
-              {...bind(nodeTip(nd, p))}
+              onPointerMove={(e) => { setHot(nd.id); nodeH.onPointerMove(e); }} onPointerLeave={() => { setHot(null); nodeH.onPointerLeave(); }}
+              onFocus={(e) => { setHot(nd.id); nodeH.onFocus(e); }} onBlur={() => { setHot(null); nodeH.onBlur(); }}
             >
               <rect x={x0} y={y0} width={x1 - x0} height={Math.max(2, y1 - y0)} rx={2} fill={colorOf(nd)} />
               <rect x={x0 - 6} y={Math.min(y0, y - 12)} width={x1 - x0 + 12} height={Math.max(24, y1 - y0)} fill="transparent" />
@@ -149,7 +152,6 @@ function SankeySvg({ p, onLink, onNode }: { p: PathLinks; onLink: (l: PathLink) 
           );
         })}
       </svg>
-      {tip}
     </>
   );
 }

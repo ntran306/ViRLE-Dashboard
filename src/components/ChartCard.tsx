@@ -6,6 +6,7 @@ import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { useChartExport } from '../export/chartExport.ts';
 import { tableCsv } from '../export/tableCsv.ts';
 import { fadeIn } from '../lib/motion.ts';
+import { focusColor } from '../lib/plotFocus.ts';
 import { describeFilters, useFilters } from '../state/url.ts';
 import { DataTable, type Column } from './DataTable.tsx';
 import { DownloadMenu } from './DownloadMenu.tsx';
@@ -77,7 +78,15 @@ export function ChartCard<T>({ id, title, subtitle, n, nUnit, table, legend, con
         </div>
       </header>
       <div className={away ? styles.chartAway : undefined} aria-hidden={away || undefined} inert={away}>
-        {legend ? <div ref={legendRef} className={styles.legend}>{legend}</div> : null}
+        {legend ? (
+          <div
+            ref={legendRef} className={styles.legend}
+            onPointerOver={(e) => focusColor(body.current, (e.target as Element).closest<HTMLElement>('[data-swatch]')?.dataset.swatch ?? null)}
+            onPointerLeave={() => focusColor(body.current, null)}
+          >
+            {legend}
+          </div>
+        ) : null}
         <div ref={body}>
           {empty ? <p className={styles.emptyChart}><Icon icon={Inbox} />No data for the current filters.</p> : children}
         </div>
@@ -91,12 +100,13 @@ export function ChartCard<T>({ id, title, subtitle, n, nUnit, table, legend, con
   );
 }
 
-/** Legend swatch + label (identity never by colour alone: the label is always there). */
+/** Legend swatch + label (identity never by colour alone: the label is always there). Pointing at it keeps the marks of
+ *  that colour lit in the card's charts. */
 /** `icon`: a Lucide icon when the legend explains HTML marks drawn with that icon; a text glyph (✓ ⏏ ⏱) when it
  *  explains Plot text marks, which keep their glyphs. */
 export function Swatch({ color, label, icon, line }: { color: string; label: string; icon?: string | LucideIcon; line?: boolean }) {
   return (
-    <span className={styles.swatchItem}>
+    <span className={styles.swatchItem} data-swatch={color}>
       <span className={line ? styles.swatchLine : styles.swatch} style={{ background: color }} aria-hidden="true" />
       {typeof icon === 'string' ? <span aria-hidden="true">{icon}</span> : icon ? <Icon icon={icon} size={14} /> : null}
       {label}

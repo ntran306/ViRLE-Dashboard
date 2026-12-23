@@ -151,13 +151,26 @@ export interface ModuleDef {
   optionalMin: number;
   /** An older scene layout of the same module still in the data (M4 before the split). */
   legacy?: LegacyLayout;
+  /** The steps of the path chart, in order (sessionPath.ts). Absent = one step per scene. */
+  steps?: StepDef[];
+}
+/** scene = one scene; choice = the participant takes one of `scenes`; questions = one question per scene, shown as one step. */
+export type StepKind = 'scene' | 'choice' | 'questions';
+export interface StepDef {
+  id: string; label: string; kind: StepKind; scenes: string[];
+  /** choice: a name per scene, in the same order. */
+  optionLabels?: string[];
+  /** choice: scenes the app doesn't offer yet; shown only when someone visited them. */
+  notOffered?: string[];
+  /** choice: where the pick itself is recorded: an answer id, and a `results` key as the fallback. */
+  pickAnswer?: string; pickResult?: string;
 }
 /**
  * modules.json `legacy`: a session is in the old layout when it has no visit in any `detectAbsent` scene (a run-row
  * `<module>Version`, e.g. `m4Version`, wins). Old layout complete = ≥ `optionalMin` of `optional` completed AND
  * ≥ 1 answer with phase `requirePhase` in the module.
  */
-export interface LegacyLayout { detectAbsent: string[]; optional: string[]; optionalMin: number; requirePhase: Phase | null }
+export interface LegacyLayout { detectAbsent: string[]; optional: string[]; optionalMin: number; requirePhase: Phase | null; steps?: StepDef[] }
 /** An explicit pre/post pair (wins over pairing by number); `topic` names what both questions ask, for labels. */
 export interface QuestionPairConfig { module: ModuleId; pre: string; post: string; topic?: string }
 export interface ModulesConfig {

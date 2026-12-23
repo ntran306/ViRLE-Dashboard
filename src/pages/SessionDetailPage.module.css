@@ -41,3 +41,6 @@
 /* B7: "Ended: app closed · last activity 14:32 ET", one quiet line under the header. */
 .ended { margin: -8px 0 10px; color: var(--text-2); font-size: 13px; }
 .ended strong { color: var(--text); font-weight: 600; }
+.pathSwitches { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-bottom: 12px; }
+/* min-width 0: the hidden timeline must not hold the page at its old width when the window narrows. */
+.pathSection { min-width: 0; }

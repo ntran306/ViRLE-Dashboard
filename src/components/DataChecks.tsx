@@ -123,7 +123,7 @@ function ChecksBody() {
       Plot.barX(counts, { y: 'code', x: 'n', fill: 'var(--warning)', rx2: 4 }),
       Plot.ruleX([0], { stroke: 'var(--axis)' }),
       Plot.text(counts, { y: 'code', x: 'n', text: (d: CodeRow) => `⏱ ${d.n}`, dx: 6, textAnchor: 'start', fill: 'var(--text)' }),
-      Plot.tip(counts, Plot.pointerY({ y: 'code', x: 'n', ...TIP, title: (d: CodeRow) => `${d.code}\n${MEANING[d.code] ?? ''}\nn = ${d.n}` })),
+      Plot.tip(counts, Plot.pointerY({ y: 'code', x: 'n', ...TIP, title: (d: CodeRow) => `${d.code}\n${MEANING[d.code] ?? ''}\nwarnings: ${d.n}` })),
     ],
   }), [counts]);
 

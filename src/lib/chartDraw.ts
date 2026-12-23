@@ -45,7 +45,7 @@ const has = (g: Element, cls: string): boolean => g.classList.contains(cls);
 const ROLE_CLASSES = ['draw-pre', 'draw-post', 'draw-connector', 'draw-box', 'draw-median', 'draw-whisker'];
 
 /** Axes, gridlines, tick labels, baseline and reference rules (and marks tagged `draw-axis`): fade, never draw. */
-function isAxis(g: Element): boolean {
+export function isAxis(g: Element): boolean {
   const l = label(g);
   if (/axis|grid/.test(l) || has(g, 'draw-axis')) return true;
   return l === 'rule' && !ROLE_CLASSES.some((c) => has(g, c));

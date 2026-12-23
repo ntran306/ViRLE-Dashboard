@@ -79,8 +79,9 @@ const SVG_PROPS = [
   'paint-order', 'letter-spacing',
 ] as const;
 
-/** Plot's tooltip and pointer marks: never part of an export. */
-const isTransient = (el: Element): boolean => el.getAttribute('aria-label') === 'tip' || el.getAttribute('role') === 'tooltip';
+/** Plot's tooltip and the hover band: never part of an export. */
+const isTransient = (el: Element): boolean => el.getAttribute('aria-label') === 'tip' || el.getAttribute('role') === 'tooltip'
+  || el.classList.contains('hover-band');
 
 function inlineSvg(src: SVGSVGElement, x: number, y: number, w: number, h: number): string {
   const clone = src.cloneNode(true) as SVGSVGElement;

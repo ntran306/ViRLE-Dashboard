@@ -61,7 +61,8 @@
 .legend { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 12px; color: var(--text-2); margin: 0 0 8px; }
 /* Legend items that share one definition (hover the group for it). */
 .legendGroup { display: inline-flex; flex-wrap: wrap; gap: 6px 16px; cursor: help; }
-.swatchItem { display: inline-flex; align-items: center; gap: 6px; }
+.swatchItem { display: inline-flex; align-items: center; gap: 6px; transition: color 120ms ease-out; }
+.swatchItem:hover { color: var(--text); }
 .swatch { width: 12px; height: 12px; border-radius: 3px; display: inline-block; }
 .swatchLine { width: 14px; height: 2px; border-radius: 1px; display: inline-block; }
 .emptyChart { color: var(--text-2); margin: 24px 0; display: flex; align-items: center; gap: 8px; }

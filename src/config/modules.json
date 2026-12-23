@@ -12,24 +12,56 @@
   "studyFilter": { "environments": ["device"], "startedOnOrAfter": "2026-11-30", "minParticipantNumber": 11, "excludeRunIds": [], "includeRunIds": [] },
   "modules": [
     { "id": "M0", "title": "Introduction", "subtitle": "Welcome to the Job Site",
-      "scenes": ["Introduction"], "optional": [], "untracked": [] },
+      "scenes": ["Introduction"], "optional": [], "untracked": [],
+      "steps": [{ "id": "intro", "label": "Introduction", "kind": "scene", "scenes": ["Introduction"] }] },
     { "id": "M1", "title": "Module 1", "subtitle": "Construction Activity Library",
       "scenes": ["Masonry Pre-Test", "M1 - Start", "Masonry", "Electrician", "Drywall", "Carpentry", "Laborers",
                  "M1 - ExoskeletonLearning", "Drywall Post Test"],
-      "optional": ["Masonry", "Electrician", "Drywall", "Carpentry", "Laborers"], "optionalMin": 0, "untracked": [] },
+      "optional": ["Masonry", "Electrician", "Drywall", "Carpentry", "Laborers"], "optionalMin": 0, "untracked": [],
+      "steps": [
+        { "id": "pre", "label": "Pre-test", "kind": "scene", "scenes": ["Masonry Pre-Test"] },
+        { "id": "start", "label": "Start", "kind": "scene", "scenes": ["M1 - Start"] },
+        { "id": "trade", "label": "Trade", "kind": "choice", "scenes": ["Masonry", "Electrician", "Drywall", "Carpentry", "Laborers"],
+          "optionLabels": ["Masonry", "Electrician", "Drywall", "Carpentry", "Laborers"], "pickAnswer": "m1_reba_activity", "pickResult": "activity" },
+        { "id": "exo", "label": "Exoskeleton lab", "kind": "scene", "scenes": ["M1 - ExoskeletonLearning"] },
+        { "id": "post", "label": "Post-test", "kind": "scene", "scenes": ["Drywall Post Test"] }
+      ] },
     { "id": "M2", "title": "Module 2", "subtitle": "Sensors and Wearable Robots",
       "scenes": ["M2 - PreQuestion1", "M2 - PreQuestion2", "M2 - PreQuestion3", "M2 - SensorLab",
                  "M2 - Sensor Placing", "M2 - PostQuestion1", "M2 - PostQuestion2", "M2 - PostQuestion3"],
-      "optional": [], "recordOnly": ["M2 - SensorLab", "M2 - Sensor Placing"], "untracked": [] },
+      "optional": [], "recordOnly": ["M2 - SensorLab", "M2 - Sensor Placing"], "untracked": [],
+      "steps": [
+        { "id": "pre", "label": "Pre-test", "kind": "questions", "scenes": ["M2 - PreQuestion1", "M2 - PreQuestion2", "M2 - PreQuestion3"] },
+        { "id": "lab", "label": "Sensor lab", "kind": "scene", "scenes": ["M2 - SensorLab"] },
+        { "id": "placing", "label": "Sensor placing", "kind": "scene", "scenes": ["M2 - Sensor Placing"] },
+        { "id": "post", "label": "Post-test", "kind": "questions", "scenes": ["M2 - PostQuestion1", "M2 - PostQuestion2", "M2 - PostQuestion3"] }
+      ] },
     { "id": "M3", "title": "Module 3", "subtitle": "Wearable Robots on Site",
       "scenes": ["M3 - PreQuestion1", "M3 - PreQuestion2", "M3 - PreQuestion3", "M3 - Activity Selection",
                  "M3 - Masonry", "M3 - Carpentry", "M3 - Painters",
                  "M3 - PostQuestion1", "M3 - PostQuestion2", "M3 - PostQuestion3"],
-      "optional": [], "recordOnly": ["M3 - Activity Selection", "M3 - Masonry", "M3 - Carpentry", "M3 - Painters"], "untracked": [] },
+      "optional": [], "recordOnly": ["M3 - Activity Selection", "M3 - Masonry", "M3 - Carpentry", "M3 - Painters"], "untracked": [],
+      "steps": [
+        { "id": "pre", "label": "Pre-test", "kind": "questions", "scenes": ["M3 - PreQuestion1", "M3 - PreQuestion2", "M3 - PreQuestion3"] },
+        { "id": "select", "label": "Pick a task", "kind": "scene", "scenes": ["M3 - Activity Selection"] },
+        { "id": "task", "label": "Robot task", "kind": "choice", "scenes": ["M3 - Masonry", "M3 - Carpentry", "M3 - Painters"],
+          "optionLabels": ["Masonry", "Carpentry", "Painters"], "notOffered": ["M3 - Carpentry", "M3 - Painters"], "pickResult": "activity" },
+        { "id": "post", "label": "Post-test", "kind": "questions", "scenes": ["M3 - PostQuestion1", "M3 - PostQuestion2", "M3 - PostQuestion3"] }
+      ] },
     { "id": "M4", "title": "Module 4", "subtitle": "Social and Ethical Issues",
       "scenes": ["M4 - PreQuestions", "SocialIssues", "EthicalIssues", "M4 - PostQuestions"],
       "optional": ["SocialIssues", "EthicalIssues"], "untracked": [],
       "legacy": { "detectAbsent": ["M4 - PreQuestions", "M4 - PostQuestions"],
-                  "optional": ["SocialIssues", "EthicalIssues"], "requirePhase": "post" } }
+                  "optional": ["SocialIssues", "EthicalIssues"], "requirePhase": "post",
+                  "steps": [
+                    { "id": "social", "label": "Social", "kind": "scene", "scenes": ["SocialIssues"] },
+                    { "id": "ethical", "label": "Ethical", "kind": "scene", "scenes": ["EthicalIssues"] }
+                  ] },
+      "steps": [
+        { "id": "pre", "label": "Pre-questions", "kind": "scene", "scenes": ["M4 - PreQuestions"] },
+        { "id": "scenario", "label": "Scenario", "kind": "choice", "scenes": ["SocialIssues", "EthicalIssues"],
+          "optionLabels": ["Social", "Ethical"], "pickAnswer": "m4_branch", "pickResult": "m4Branch" },
+        { "id": "post", "label": "Post-questions", "kind": "scene", "scenes": ["M4 - PostQuestions"] }
+      ] }
   ]
 }

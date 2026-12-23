@@ -85,7 +85,11 @@ describe('D7 subgroup filters reach every chart', () => {
     const offenders = dirs.flatMap((d) => readdirSync(`${ROOT}${d}`).filter((f) => f.endsWith('.tsx') || f.endsWith('.ts'))
       .filter((f) => !f.includes('.test.')).map((f) => `${d}/${f}`))
       .filter((f) => /\ballSessions\b|dataset\.sessions/.test(readFileSync(`${ROOT}${f}`, 'utf8')));
-    expect(offenders).toEqual(['src/pages/LivePage.tsx', 'src/pages/ParticipantPage.tsx', 'src/pages/TutorPage.tsx']);
+    expect(offenders).toEqual(['src/pages/LivePage.tsx', 'src/pages/ParticipantPage.tsx', 'src/pages/SessionPathSection.tsx', 'src/pages/TutorPage.tsx']);
+    // The session page looks past the filters once, for the switch between one person's runs; no number uses them.
+    const path = readFileSync(`${ROOT}src/pages/SessionPathSection.tsx`, 'utf8');
+    expect(path.match(/\ballSessions\b|dataset\.sessions/g)).toHaveLength(1);
+    expect(path).toContain('personRuns(a.dataset.sessions,');
     // The Tutor page looks past the filters once, to word its empty states ("none yet" or "none in view").
     const tutor = readFileSync(`${ROOT}src/pages/TutorPage.tsx`, 'utf8');
     expect(tutor.match(/\ballSessions\b|dataset\.sessions/g)).toHaveLength(1);

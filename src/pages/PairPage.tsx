@@ -216,8 +216,8 @@ function HeadsetSteps({ code }: { code: LabStatus['code'] }) {
         <span>Put it on. On the login keypad, type <strong>000000</strong>.</span>
       </li>
       <li>
-        <span className={styles.sketch} aria-hidden="true"><i /><span className={styles.menuItem}>Virtual instructor</span><i /></span>
-        <span>Open <strong>Virtual instructor</strong>.</span>
+        <span className={styles.sketch} aria-hidden="true"><i /><span className={styles.menuItem}>Tutor pairing code</span><i /></span>
+        <span>Under <strong>Virtual instructor</strong>, select <strong>Tutor pairing code</strong>.</span>
       </li>
       <li>
         <span className={styles.sketch} aria-hidden="true"><span className={styles.field}>{code ?? '•••-••••••'}</span><span className={styles.press}>Pair tutor</span></span>
