@@ -189,8 +189,10 @@ published site and `http://localhost:5173` as origins, so the dev server must be
 ## Database rules
 
 `database.rules.json` is the full rules file to paste in the Firebase console (Realtime Database → Rules). **It is
-the rules published on 2026-12-20** (`rules/published-2026-12-20.rules.json`, the current baseline):
-`rules/rules-file.test.ts` fails unless the two are byte-identical. That publish was the 2026-12-12 rules
+the rules published on 2026-12-22** (`rules/published-2026-12-22.rules.json`, the current baseline):
+`rules/rules-file.test.ts` fails unless the two are byte-identical. That publish was the 2026-12-20 rules
+(`rules/published-2026-12-20.rules.json`, kept as history) plus one new top-level node, `virleTutor` (49 lines): the text
+of a tutor question and its answer. The 2026-12-20 publish was the 2026-12-12 rules
 (`rules/published-2026-12-12.rules.json`, kept as history) plus the custom-label block (55 lines under `dashboard/`,
 `rules/base-2026-12-17-labels.rules.json`) plus the schemaVersion 3 blocks (127 lines): `dashboard/idBatches`,
 `dashboard/m4QuestionsHistory`, `dashboardAdmins`, `publicConfig/m4Questions`, `virleEvents` and `virleParticipants`.
@@ -260,11 +262,16 @@ ID batches B1–B3, history H1, unchanged nodes U1–U2), with headset writes re
 unauthenticated REST PATCH / PUT. Nothing here publishes rules: that is done by hand in the console. `firebase.json`
 has no `database` target, so `firebase deploy` can't publish them either.
 
+- Tutor text (published 2026-12-22): `virleTutor/<runId>/<rowKey>/<nnn>`, one record per tutor question. Write-once at
+  the record, closed keys, read by dashboard readers only (never viewers). Text is capped (question 600, answer 1,600,
+  follow-up 240 characters); an answer needs status `ok`; the server stamps the time. An answer the learner skipped is
+  saved with `endedBy: "other"` here and `"skipped"` in the `tutor_question` event.
+
 ### Publishing (by hand, once, after review)
 
 1. `npm test` and `npm run test:rules` pass on the commit to publish.
 2. In the console (Realtime Database → Rules), check the live text equals the newest `rules/published-*.rules.json`
-   (now `published-2026-12-20`, which is also `database.rules.json` until the next rules change).
+   (now `published-2026-12-22`, which is also `database.rules.json` until the next rules change).
    If it doesn't, stop: someone changed the rules since.
 3. Paste the whole `database.rules.json`, **Publish**.
 4. Rules Playground spot checks (authenticated, provider Google, with `email` and `email_verified: true` in the
@@ -274,7 +281,7 @@ has no `database` target, so `firebase deploy` can't publish them either.
    `dashboard/labelDefs` → denied. As a reader: write `null` to `dashboard/labelDefs/<an existing id>` → denied.
 5. Play one scene in the editor and one on a headset, and confirm both rows arrive (headset writes unchanged).
 6. Copy the published text to `rules/published-<date>.rules.json`, point `rules/rules-file.test.ts` at it as the new
-   baseline (as `published-2026-12-20` replaced `published-2026-12-12`), and commit. Roll back, if needed, from the console's rules history.
+   baseline (as `published-2026-12-22` replaced `published-2026-12-20`), and commit. Roll back, if needed, from the console's rules history.
 
 ## Viewer accounts (D5)
 
