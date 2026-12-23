@@ -62,7 +62,7 @@ function nodeTip(nd: PathNode, p: PathLinks): string {
   if (nd.kind === 'end' || nd.kind === 'next') {
     lines.push(`${plural(nd.sessions, 'session')} (${fmtPct((100 * nd.sessions) / (p.n || 1))} of ${p.n} ${scopeText(p.scope)})`);
   } else {
-    lines.push(`${plural(nd.sessions, 'session')} (${fmtPct((100 * nd.sessions) / (p.n || 1))}) · ${plural(nd.visits, p.scope === 'modules' ? 'stint' : 'visit')}`);
+    lines.push(`${plural(nd.sessions, 'session')} (${fmtPct((100 * nd.sessions) / (p.n || 1))}) · ${plural(nd.visits, 'visit')}`);
     if (nd.repeats) lines.push(`↻ repeated right away ${plural(nd.repeats, 'time')} by ${plural(nd.repeatSessions, 'session')}`);
     if (nd.back) lines.push(`↩ went back to an earlier ${p.scope === 'modules' ? 'module' : 'scene'} ${plural(nd.back, 'time')} (${plural(nd.backSessions, 'session')})`);
     lines.push(nd.kind === 'module' ? 'Click to open this module' : 'Click to list the sessions that visited it');

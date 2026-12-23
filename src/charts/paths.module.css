@@ -1,6 +1,7 @@
 /* V27 path view: bands in the source module's colour, sinks neutral, labels with a surface halo. */
 .wrap { overflow-x: auto; }
-.svg { display: block; width: 100%; max-width: 100%; height: auto; font-family: inherit; }
+/* Narrower than this the labels get too small to read: the chart scrolls sideways instead. */
+.svg { display: block; width: 100%; min-width: 840px; height: auto; font-family: inherit; }
 .band { fill: none; stroke-opacity: 0.32; transition: stroke-opacity 120ms ease; pointer-events: none; }
 .bands:has([data-hot]) .band { stroke-opacity: 0.12; }
 .bands .band[data-hot] { stroke-opacity: 0.62; }

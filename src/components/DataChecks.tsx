@@ -6,10 +6,12 @@
 import { ShieldCheck, TriangleAlert } from 'lucide-react';
 import { useCallback, useMemo } from 'react';
 import { Link } from 'react-router';
-import { bandPadding, Plot, plot, TIP } from '../charts/plot.ts';
+import { Plot, plot, TIP } from '../charts/plot.ts';
+import { rowAxis } from '../charts/rows.ts';
 import { countAxis, maxOf } from '../charts/ticks.ts';
 import { useData } from '../data/useData.ts';
 import { fmtBytes, fmtDateTime, fmtSecAsMin } from '../lib/format.ts';
+import { TERMS } from '../lib/terms.ts';
 import type { DataWarning, Session } from '../model/index.ts';
 import { STUDY_MODULES } from '../model/types.ts';
 import { overriddenSessions, statusWord } from '../model/statusOverride.ts';
@@ -58,7 +60,7 @@ export function DataChecks() {
   const clean = warnings.length + stale + orphans === 0;
   const overridden = overriddenSessions(sessions).length;
   const summary = [
-    plural(warnings.length, 'warning'), plural(stale, 'stale session'), plural(orphans, 'orphan'), plural(a.devCount, 'dev trial'),
+    plural(warnings.length, 'warning'), plural(stale, 'stale session'), `${orphans.toLocaleString()} without a run row`, plural(a.devCount, 'dev trial'),
     ...(overridden ? [`Overridden statuses: ${overridden.toLocaleString()}`] : []),
   ].join(' · ');
   return (
@@ -114,18 +116,22 @@ function ChecksBody() {
     return [...m].sort((x, y) => y[1].length - x[1].length || x[0].localeCompare(y[0]));
   }, [sessions, a]);
 
-  const render = useCallback((width: number) => plot({
-    width, height: counts.length * 32 + 34, marginLeft: 190, marginRight: 60,
-    x: { label: 'warnings', grid: true, ...countAxis(maxOf(counts, (c) => c.n)) },
-    y: { domain: counts.map((c) => c.code), label: null, padding: bandPadding(32) },
-    marks: [
-      // Warning counts are absolute, not estimates: no small-n greying here.
-      Plot.barX(counts, { y: 'code', x: 'n', fill: 'var(--warning)', rx2: 4 }),
-      Plot.ruleX([0], { stroke: 'var(--axis)' }),
-      Plot.text(counts, { y: 'code', x: 'n', text: (d: CodeRow) => `⏱ ${d.n}`, dx: 6, textAnchor: 'start', fill: 'var(--text)' }),
-      Plot.tip(counts, Plot.pointerY({ y: 'code', x: 'n', ...TIP, title: (d: CodeRow) => `${d.code}\n${MEANING[d.code] ?? ''}\nwarnings: ${d.n}` })),
-    ],
-  }), [counts]);
+  const render = useCallback((width: number) => {
+    const axis = rowAxis(width, { domain: counts.map((c) => c.code), step: 32, left: 190 });
+    return plot({
+      width, height: axis.height + 46, marginLeft: axis.marginLeft, marginRight: 60, marginBottom: axis.marginBottom,
+      x: { label: 'warnings', grid: true, ...countAxis(maxOf(counts, (c) => c.n)) },
+      y: axis.y,
+      marks: [
+        // Warning counts are absolute, not estimates: no small-n greying here.
+        Plot.barX(counts, { y: 'code', x: 'n', fill: 'var(--warning)', rx2: 4 }),
+        Plot.ruleX([0], { stroke: 'var(--axis)' }),
+        Plot.text(counts, { y: 'code', x: 'n', text: (d: CodeRow) => `⏱ ${d.n}`, dx: 6, textAnchor: 'start', fill: 'var(--text)' }),
+        Plot.tip(counts, Plot.pointerY({ y: 'code', x: 'n', ...TIP, title: (d: CodeRow) => `${d.code}\n${MEANING[d.code] ?? ''}\nwarnings: ${d.n}` })),
+        ...axis.names,
+      ],
+    });
+  }, [counts]);
 
   const wCols: Column<DataWarning>[] = [
     { key: 'code', label: 'Code', value: (w) => w.code, render: (w) => <span className={ui.mono}>{w.code}</span> },
@@ -210,8 +216,9 @@ function ChecksBody() {
         <h3 className={ui.subTitle}>Overridden statuses: {overridden.length}</h3>
         <p className={ui.note}>Sessions whose overall status was set by hand (Set status on the session page). Every count and export uses the status set by hand; the CSVs keep the recorded one too. Module data is never set by hand.</p>
         <DataTable columns={oCols} rows={overridden} rowKey={(s) => s.runId} rowClassName={devRow} caption="Overridden statuses" download={{ id: 'overridden-statuses', title: 'Overridden statuses' }} empty="No status was set by hand." />
-        <h3 className={ui.subTitle}>Orphan sessions (scene rows without a run row)</h3>
-        <DataTable columns={sCols} rows={orphans} rowKey={(s) => s.runId} rowClassName={devRow} caption="Orphan sessions" download={{ id: 'orphans', title: 'Orphan sessions' }} empty="No orphan sessions in the data." />
+        <h3 className={ui.subTitle}>Sessions without a run row: {orphans.length}</h3>
+        <p className={ui.note}>{TERMS.noRunRow.def}</p>
+        <DataTable columns={sCols} rows={orphans} rowKey={(s) => s.runId} rowClassName={devRow} caption="Sessions without a run row" download={{ id: 'orphans', title: 'Sessions without a run row' }} empty="Every session has its run row." />
         <TutorChecks />
         <p className={ui.note}>Consider the incremental cache when the data passes 5 MB.</p>
       </div>

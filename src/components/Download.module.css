@@ -19,7 +19,7 @@
 .item[aria-disabled='true'] { color: var(--text-2); cursor: not-allowed; }
 .withIcon { display: inline-flex; align-items: baseline; gap: 8px; }
 .withIcon > svg { align-self: center; flex: none; }
-.hint { color: var(--text-2); font-size: 11px; }
+.hint { color: var(--text-2); font-size: 12px; }
 .error { color: var(--serious); font-size: 12px; margin: 4px 8px; max-width: 240px; }
 
 .tableTools { display: flex; justify-content: flex-end; margin: 0 0 4px; }

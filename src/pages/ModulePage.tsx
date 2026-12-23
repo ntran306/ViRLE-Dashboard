@@ -18,7 +18,7 @@ import { moduleDef, STUDY_MODULES, type ModuleId, type QuestionSummary, type Sce
 import type { PathScope } from '../model/paths.ts';
 import { questionLabel } from '../model/visuals.ts';
 import { useAnalysis } from '../state/AnalysisContext.ts';
-import { TERMS } from '../lib/terms.ts';
+import { FEW, TERMS } from '../lib/terms.ts';
 import { describeFilters, useLinkTo } from '../state/url.ts';
 import styles from './ModulePage.module.css';
 
@@ -60,7 +60,7 @@ export function ModulePage() {
   const smallN = a.config.smallN;
   const sub = `${module} · ${describeFilters(a.filters)}`;
   const stat = (label: string, value: string, n?: number, def?: string, foot?: string) => (
-    <div className={ui.stat} title={[def, n !== undefined && n < smallN ? `small n (${n})` : null].filter(Boolean).join('\n') || undefined}>
+    <div className={ui.stat} title={[def, n !== undefined && n < smallN ? FEW : null].filter(Boolean).join('\n') || undefined}>
       <div className={ui.statLabel}>{label}{n !== undefined ? ` · n ${n}` : ''}</div>
       <div className={`${ui.statValue} ${n !== undefined && n < smallN ? ui.smallN : ''}`}>{value}</div>
       {foot ? <div className={ui.kpiFoot}>{foot}</div> : null}

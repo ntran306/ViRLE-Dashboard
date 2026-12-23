@@ -104,9 +104,14 @@ export function ChartCard<T>({ id, title, subtitle, n, nUnit, table, legend, con
  *  that colour lit in the card's charts. */
 /** `icon`: a Lucide icon when the legend explains HTML marks drawn with that icon; a text glyph (✓ ⏏ ⏱) when it
  *  explains Plot text marks, which keep their glyphs. */
-export function Swatch({ color, label, icon, line }: { color: string; label: string; icon?: string | LucideIcon; line?: boolean }) {
+/** What the grey marks mean, shown only when the chart has some: `counts` are the numbers behind its marks. */
+export function FewSwatch({ counts, smallN, unit }: { counts: readonly number[]; smallN: number; unit: string }) {
+  return counts.some((n) => n > 0 && n < smallN) ? <Swatch color="var(--small-n-fill)" label={`fewer than ${smallN} ${unit}`} /> : null;
+}
+
+export function Swatch({ color, label, icon, line, title }: { color: string; label: string; icon?: string | LucideIcon; line?: boolean; title?: string }) {
   return (
-    <span className={styles.swatchItem} data-swatch={color}>
+    <span className={styles.swatchItem} data-swatch={color} title={title}>
       <span className={line ? styles.swatchLine : styles.swatch} style={{ background: color }} aria-hidden="true" />
       {typeof icon === 'string' ? <span aria-hidden="true">{icon}</span> : icon ? <Icon icon={icon} size={14} /> : null}
       {label}

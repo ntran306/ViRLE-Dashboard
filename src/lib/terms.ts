@@ -1,7 +1,18 @@
 // Plain-language names of the learning measures, used for every header, tile and axis, each with its exact
 // definition for the `title` tooltip. One source, so a table and a chart never name the same number differently.
 
+/** Beside a number from fewer people, sessions or answers than `smallN`: the greyed ones. */
+export const FEW = 'only a few, read with care';
+
 export const TERMS = {
+  stale: {
+    label: 'stale',
+    def: 'Stale: the headset last said “in progress”, but nothing has come in since, so the session probably stopped without saying so.',
+  },
+  noRunRow: {
+    label: 'no run row',
+    def: 'Scenes arrived, but not the session’s own main row, so its start, status and headset are unknown.',
+  },
   improvement: {
     label: 'Avg. improvement (pre → post)',
     short: 'Avg. improvement',

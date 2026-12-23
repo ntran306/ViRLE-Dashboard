@@ -13,6 +13,7 @@
 // Every animation is created paused with `fill: backwards`, so a chart below the fold waits in its start state until
 // it scrolls into view; nothing is written to the DOM's attributes, so exports and live updates see the final chart.
 import { barDelay, cellDelay, DRAW, sweepDelay, type DrawKind } from './motionTiming.ts';
+import { ROW_NAMES } from './rowLayout.ts';
 
 export type PlotDrawKind = Exclude<DrawKind, 'sweep' | 'matrix'>;
 
@@ -44,10 +45,10 @@ const label = (g: Element): string => g.getAttribute('aria-label') ?? '';
 const has = (g: Element, cls: string): boolean => g.classList.contains(cls);
 const ROLE_CLASSES = ['draw-pre', 'draw-post', 'draw-connector', 'draw-box', 'draw-median', 'draw-whisker'];
 
-/** Axes, gridlines, tick labels, baseline and reference rules (and marks tagged `draw-axis`): fade, never draw. */
+/** Axes, gridlines, tick labels, baseline and reference rules (and marks tagged `draw-axis`, and row names above their bars): fade, never draw. */
 export function isAxis(g: Element): boolean {
   const l = label(g);
-  if (/axis|grid/.test(l) || has(g, 'draw-axis')) return true;
+  if (/axis|grid/.test(l) || has(g, 'draw-axis') || has(g, ROW_NAMES)) return true;
   return l === 'rule' && !ROLE_CLASSES.some((c) => has(g, c));
 }
 

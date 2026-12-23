@@ -71,7 +71,7 @@
 .mini li { display: grid; gap: 8px; align-content: start; font-size: 13px; }
 .sketch {
   height: 88px; border-radius: 8px; background: var(--surface-2); display: grid; place-content: center; justify-items: center; gap: 7px;
-  color: var(--text-2); font-size: 11px; overflow: hidden;
+  color: var(--text-2); font-size: 12px; overflow: hidden;
 }
 .sketch > svg { width: 24px; height: 24px; }
 .sketch > i { width: 84px; height: 10px; border-radius: 4px; background: var(--neutral-fill); }

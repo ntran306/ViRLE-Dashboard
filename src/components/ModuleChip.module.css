@@ -14,10 +14,9 @@
    as a double frame); not started keeps a faint dashed box so the cell isn't blank. */
 .chip.iconOnly { min-width: 26px; justify-content: center; padding: 1px 4px; border-color: transparent; background: none !important; }
 .iconOnly.not_started { min-width: 0; width: 16px; height: 16px; padding: 0; border-color: var(--border); }
-.iconOnly.in_progress { color: var(--text-2); }
-.completed { border-color: var(--good); color: var(--good); }
-.in_progress { background: var(--neutral-fill); color: var(--text); }
-.left { border-color: var(--serious); color: var(--serious); }
+.completed { border-color: var(--state-done-fill); color: var(--state-done-ink); }
+.in_progress { border-color: var(--state-progress-fill); color: var(--state-progress-ink); }
+.left { border-color: var(--state-left-fill); color: var(--state-left-ink); }
 /* Moved on (B5): not a stop, so no status colour; the module was left unfinished for a later one. */
 .moved_on { border-color: var(--neutral-ink); color: var(--text-2); }
 .iconOnly.moved_on { color: var(--text-2); }

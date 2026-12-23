@@ -7,6 +7,7 @@ import { Inbox } from 'lucide-react';
 import { useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { tableCsv } from '../export/tableCsv.ts';
 import { flipRows, MOTION, pressThen, reducedMotion, rowTops } from '../lib/motion.ts';
+import { FEW } from '../lib/terms.ts';
 import { CsvButton } from './CsvButton.tsx';
 import { Icon } from './Icon.tsx';
 import styles from './ui.module.css';
@@ -140,7 +141,7 @@ export function DataTable<T>({ columns, rows, rowKey, onRowClick, initialSort, m
                     key={c.key}
                     data-cell={c.value ? `${keys[i]}${CELL}${c.key}` : undefined}
                     className={[c.num ? styles.num : '', small ? styles.smallN : ''].join(' ').trim() || undefined}
-                    title={small ? 'small n' : undefined}
+                    title={small ? FEW : undefined}
                   >
                     {bar === null || bar === undefined ? content : (
                       <span className={styles.barCell}>

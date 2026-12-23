@@ -22,11 +22,12 @@ button.box:hover { background: var(--hover-fill); }
 .marks { display: flex; flex-wrap: wrap; gap: 4px; }
 
 .done { border-color: var(--state-done-fill); }
-.done .stateIcon, .markFirst { color: var(--success-text); }
-.left { border-color: var(--serious); }
-.left .stateIcon { color: var(--serious); }
-.running { border-color: var(--focus); }
-.running .stateIcon { color: var(--focus); }
+.done .stateIcon { color: var(--state-done-ink); }
+.markFirst { color: var(--success-text); }
+.left { border-color: var(--state-left-fill); }
+.left .stateIcon { color: var(--state-left-ink); }
+.running { border-color: var(--state-progress-fill); }
+.running .stateIcon { color: var(--state-progress-ink); }
 .quiet .stateIcon { color: var(--text-2); }
 .notVisited { border-style: dashed; border-color: var(--axis); color: var(--text-2); }
 .notRecorded { border-color: transparent; background: var(--surface-2); color: var(--text-2); }

@@ -20,7 +20,7 @@ import { tableCsv } from '../export/tableCsv.ts';
 import { useExportMeta } from '../export/useExportMeta.ts';
 import ui from '../components/ui.module.css';
 import { clip, dayToDate, fmtDate, fmtDateTime, fmtGain, fmtMin, fmtPct, fmtPts } from '../lib/format.ts';
-import { TERMS } from '../lib/terms.ts';
+import { FEW, TERMS } from '../lib/terms.ts';
 import { localDay, moduleLabel, STUDY_MODULES, type ModuleId, type ModulesConfig, type ModuleState, type OverviewStats, type Session, type SessionStatus } from '../model/index.ts';
 import {
   DAY_STATUS_ORDER, kpis as kpisOf, pairedModuleMeans, sessionMatrix, sessionsPerDayByStatus, weeklyKpis, type DayStatusRow, type Kpis,
@@ -28,7 +28,8 @@ import {
 } from '../model/visuals.ts';
 import { statusWord } from '../model/statusOverride.ts';
 import { useFilters, useGo, useLinkTo } from '../state/url.ts';
-import { bandPadding, fifty, PCT_DOMAIN, pctFormat, pctTicks, Plot, plot, SMALL_N, TIP, tipKey } from './plot.ts';
+import { fifty, PCT_DOMAIN, pctFormat, pctTicks, Plot, plot, SMALL_N, TIP, tipKey } from './plot.ts';
+import { rowAxis } from './rows.ts';
 import { countAxis, maxOf } from './ticks.ts';
 import styles from './charts.module.css';
 
@@ -78,10 +79,10 @@ export function KpiStrip({ sessions, smallN }: { sessions: readonly Session[]; s
         const n = t.n(total);
         const small = n < smallN;
         return (
-          <Link key={t.id} to={to(t.to, t.extra)} className={ui.kpi} title={[t.def, small ? `small n (${n})` : null].filter(Boolean).join('\n') || undefined}>
+          <Link key={t.id} to={to(t.to, t.extra)} className={ui.kpi} title={[t.def, small ? FEW : null].filter(Boolean).join('\n') || undefined}>
             <div className={ui.kpiLabel}>{t.label}</div>
             <div className={`${ui.kpiValue} ${small ? ui.smallN : ''}`}>{t.fmt(t.value(total))}</div>
-            <div className={ui.kpiFoot}>n = {n.toLocaleString()} {t.unit}{small ? ' · small n' : ''}</div>
+            <div className={ui.kpiFoot}>n = {n.toLocaleString()} {t.unit}{small ? ' (few)' : ''}</div>
             <Sparkline tile={t} weeks={weeks} smallN={smallN} />
           </Link>
         );
@@ -106,7 +107,7 @@ function Sparkline({ tile, weeks, smallN }: { tile: Tile; weeks: { week: string;
         Plot.dot(pts, { x: 'week', y: 'v', r: 2, fill: (d: { n: number }) => (d.n < smallN ? SMALL_N : 'var(--seq-450)') }),
         Plot.tip(rows, Plot.pointerX({
           x: 'week', y: (d: { v: number | null }) => d.v ?? 0, ...TIP,
-          title: (d: { week: string; v: number | null; n: number }) => `${d.week}\n${tile.label}: ${tile.fmt(d.v)}\nn: ${d.n}${d.n < smallN ? ' (small n)' : ''}`,
+          title: (d: { week: string; v: number | null; n: number }) => `${d.week}\n${tile.label}: ${tile.fmt(d.v)}\nn: ${d.n}${d.n < smallN ? ' (few)' : ''}`,
         })),
       ],
     });
@@ -125,21 +126,25 @@ export function ModuleFunnel({ funnel, config, subtitle, smallN }: { funnel: Ove
     const pct = f.started ? (100 * f.completed) / f.started : null;
     return { ...f, name: moduleName(config, f.module), pct, label: `${f.completed} / ${f.started} · ${fmtPct(pct)}` };
   }), [funnel, config]);
-  const render = useCallback((width: number) => plot({
-    width, height: rows.length * 40 + 30, marginLeft: 190, marginRight: 120,
-    x: { label: 'sessions', grid: true, ...countAxis(maxOf(rows, (r) => r.started)) },
-    y: { domain: rows.map((r) => r.name), label: null, padding: bandPadding(40) },
-    marks: [
-      Plot.barX(rows, { y: 'name', x: 'started', fill: 'var(--seq-250)', rx2: 4 }),
-      Plot.barX(rows, { y: 'name', x: 'completed', fill: (d: FunnelRow) => (d.started < smallN ? SMALL_N : 'var(--seq-600)'), rx2: 4 }),
-      Plot.ruleX([0], { stroke: 'var(--axis)' }),
-      Plot.text(rows, { y: 'name', x: 'started', text: 'label', dx: 8, textAnchor: 'start', fill: 'var(--text)' }),
-      Plot.tip(rows, Plot.pointerY({
-        y: 'name', x: 'started', ...TIP,
-        title: (d: FunnelRow) => `${d.name}\n${tipKey('var(--seq-250)')}started: ${d.started}\n${tipKey('var(--seq-600)')}completed: ${d.completed} (${fmtPct(d.pct)})${d.started < smallN ? '\nsmall n' : ''}\nclick: module page`,
-      })),
-    ],
-  }), [rows, smallN]);
+  const render = useCallback((width: number) => {
+    const axis = rowAxis(width, { domain: rows.map((r) => r.name), step: 40, left: 190 });
+    return plot({
+      width, height: axis.height + 42, marginLeft: axis.marginLeft, marginRight: 120, marginBottom: axis.marginBottom,
+      x: { label: 'sessions', grid: true, ...countAxis(maxOf(rows, (r) => r.started)) },
+      y: axis.y,
+      marks: [
+        Plot.barX(rows, { y: 'name', x: 'started', fill: 'var(--seq-250)', rx2: 4 }),
+        Plot.barX(rows, { y: 'name', x: 'completed', fill: (d: FunnelRow) => (d.started < smallN ? SMALL_N : 'var(--seq-600)'), rx2: 4 }),
+        Plot.ruleX([0], { stroke: 'var(--axis)' }),
+        Plot.text(rows, { y: 'name', x: 'started', text: 'label', dx: 8, textAnchor: 'start', fill: 'var(--text)' }),
+        Plot.tip(rows, Plot.pointerY({
+          y: 'name', x: 'started', ...TIP,
+          title: (d: FunnelRow) => `${d.name}\n${tipKey('var(--seq-250)')}started: ${d.started}\n${tipKey('var(--seq-600)')}completed: ${d.completed} (${fmtPct(d.pct)})${d.started < smallN ? `\n${FEW}` : ''}\nclick: module page`,
+        })),
+        ...axis.names,
+      ],
+    });
+  }, [rows, smallN]);
   const columns: Column<FunnelRow>[] = [
     { key: 'module', label: 'Module', value: (r) => r.name },
     { key: 'started', label: 'Started', value: (r) => r.started, num: true },
@@ -161,7 +166,7 @@ export function ModuleFunnel({ funnel, config, subtitle, smallN }: { funnel: Ove
 
 const STATUS_STYLE: Record<SessionStatus, { color: string; icon: LucideIcon; label: string }> = {
   completed: { color: 'var(--state-done-fill)', icon: STATUS_ICON.completed, label: 'completed' },
-  stale: { color: 'var(--warning)', icon: STATUS_ICON.stale, label: 'stale' },
+  stale: { color: 'var(--state-stale-fill)', icon: STATUS_ICON.stale, label: 'stale' },
   in_progress: { color: 'var(--state-progress-fill)', icon: STATUS_ICON.in_progress, label: 'in progress' },
   quit_early: { color: 'var(--state-left-fill)', icon: STATUS_ICON.quit_early, label: 'quit early' },
   unknown: { color: 'var(--neutral-fill)', icon: STATUS_ICON.unknown, label: 'unknown (no run row)' },
@@ -223,7 +228,7 @@ export function SessionsPerDay({ sessions, subtitle }: { sessions: readonly Sess
     <ChartCard
       id="V3" wide title="When did data come in, and how did those sessions end?" subtitle={subtitle} n={sessions.length} nUnit="session"
       table={{ columns, rows, rowKey: (r) => `${r.day}|${r.status}` }}
-      legend={present.map((s) => <Swatch key={s} color={STATUS_STYLE[s].color} icon={STATUS_STYLE[s].icon} label={STATUS_STYLE[s].label} />)}
+      legend={present.map((s) => <Swatch key={s} title={s === 'stale' ? TERMS.stale.def : undefined} color={STATUS_STYLE[s].color} icon={STATUS_STYLE[s].icon} label={STATUS_STYLE[s].label} />)}
       controls={filters.from || filters.to ? <button type="button" className={styles.smallButton} onClick={() => setFilters({ from: undefined, to: undefined })}>Clear dates</button> : null}
     >
       <PlotFigure<DayStatusRow> draw="barsY" render={render} label="Sessions per day, stacked by final status" onPick={pickDay} />
@@ -234,8 +239,8 @@ export function SessionsPerDay({ sessions, subtitle }: { sessions: readonly Sess
 
 // ---- V4 ------------------------------------------------------------------------------------------------------------
 
-/** "g 0.42 · n 5": the module's learning gain and how many sessions it averages (pre = 100 % left out: tooltip, table). */
-const gainLabel = (d: { meanGain: number | null; gainN: number }): string => `g ${fmtGain(d.meanGain)} · n ${d.gainN}`;
+/** "gain 0.42 · n 5": the module's learning gain and how many sessions it averages (pre = 100 % left out: tooltip, table). */
+const gainLabel = (d: { meanGain: number | null; gainN: number }): string => `gain ${fmtGain(d.meanGain)} · n ${d.gainN}`;
 
 type DumbbellRow = PairedModuleRow & { name: string };
 
@@ -245,11 +250,12 @@ export function PrePostByModule({ sessions, config, subtitle, smallN }: { sessio
   const render = useCallback((width: number) => {
     const col = (phase: 'pre' | 'post') => (d: DumbbellRow) => (d.pairedN < smallN ? SMALL_N : `var(--phase-${phase})`);
     const ci = rows.flatMap((r) => (['pre', 'post'] as const).flatMap((p) => (r[p].lo !== null && r[p].hi !== null ? [{ name: r.name, p, lo: r[p].lo, hi: r[p].hi }] : [])));
+    const axis = rowAxis(width, { domain: rows.map((r) => r.name), step: 44, left: 190 });
     return plot({
-      width, height: rows.length * 44 + 56, marginLeft: 190, marginRight: 100, marginBottom: 44,
+      width, height: axis.height + 56, marginLeft: axis.marginLeft, marginRight: 110, marginBottom: 44,
       // Axis title centred below the ticks, clear of the 100 % label.
       x: { domain: PCT_DOMAIN, ticks: pctTicks, tickFormat: pctFormat, grid: true, label: 'mean % correct (people with pre + post)', labelAnchor: 'center', labelArrow: 'none', labelOffset: 36 },
-      y: { domain: rows.map((r) => r.name), label: null },
+      y: axis.y,
       marks: [
         fifty('x'),
         Plot.ruleY(rows, { y: 'name', x1: (d: DumbbellRow) => d.pre.mean, x2: (d: DumbbellRow) => d.post.mean, stroke: 'var(--axis)', strokeWidth: 2, className: 'draw-connector' }),
@@ -262,11 +268,12 @@ export function PrePostByModule({ sessions, config, subtitle, smallN }: { sessio
         Plot.text(rows, { y: 'name', x: 100, dx: 10, dy: 8, textAnchor: 'start', text: (d: DumbbellRow) => gainLabel(d), fill: 'var(--text-2)' }),
         Plot.tip(rows, Plot.pointerY({
           y: 'name', x: (d: DumbbellRow) => d.post.mean, ...TIP,
-          title: (d: DumbbellRow) => `${d.name}\npeople with pre + post: ${d.pairedN}${d.pairedN < smallN ? ' (small n)' : ''}\n`
-            + `${tipKey('var(--phase-pre)')}pre: ${fmtPct(d.pre.mean)}${d.pre.lo !== null ? ` (95 % CI ${fmtPct(d.pre.lo)}–${fmtPct(d.pre.hi)})` : ''}\n`
-            + `${tipKey('var(--phase-post)')}post: ${fmtPct(d.post.mean)}${d.post.lo !== null ? ` (95 % CI ${fmtPct(d.post.lo)}–${fmtPct(d.post.hi)})` : ''}\n`
+          title: (d: DumbbellRow) => `${d.name}\npeople with pre + post: ${d.pairedN}${d.pairedN < smallN ? ' (few)' : ''}\n`
+            + `${tipKey('var(--phase-pre)')}pre: ${fmtPct(d.pre.mean)}${d.pre.lo !== null ? ` (likely range ${fmtPct(d.pre.lo)}–${fmtPct(d.pre.hi)})` : ''}\n`
+            + `${tipKey('var(--phase-post)')}post: ${fmtPct(d.post.mean)}${d.post.lo !== null ? ` (likely range ${fmtPct(d.post.lo)}–${fmtPct(d.post.hi)})` : ''}\n`
             + `avg. improvement: ${fmtPts(d.deltaPts)}\nlearning gain: ${fmtGain(d.meanGain)} (n ${d.gainN})${d.gainLeftOut ? `\n${d.gainLeftOut} left out of the gain (100 % pre)` : ''}\nclick: per-session view`,
         })),
+        ...axis.names,
       ],
     });
   }, [rows, smallN]);
@@ -341,7 +348,7 @@ export function SessionMatrix({ sessions, subtitle }: { sessions: readonly Sessi
       id="V6" wide title="Who got where?" subtitle={`${subtitle} · newest first`} n={rows.length} nUnit="session"
       table={{ columns, rows, rowKey: (r) => r.runId, rowClassName: (r) => dev.rowClass(r.runId) }}
       legend={<>
-        <Swatch color="var(--state-done-fill)" icon="✓" label="completed" /><Swatch color="var(--neutral-fill)" icon="●" label="in progress" />
+        <Swatch color="var(--state-done-fill)" icon="✓" label="completed" /><Swatch color="var(--state-progress-fill)" icon="●" label="in progress" />
         <Swatch color="var(--neutral-fill)" icon="→" label="moved on (unfinished, went on)" />
         <Swatch color="var(--state-left-fill)" icon="⏏" label="quit here" /><span>empty = not started</span>
       </>}

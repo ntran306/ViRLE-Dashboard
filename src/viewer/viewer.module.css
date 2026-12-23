@@ -1,2 +1,2 @@
 .badge { font-size: 12px; color: var(--text-2); border: 1px solid var(--border); border-radius: 999px; padding: 2px 10px; white-space: nowrap; }
-.suppressed { color: var(--small-n); }
+.suppressed { color: var(--small-n); font-style: italic; }

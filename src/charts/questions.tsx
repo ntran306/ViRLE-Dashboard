@@ -3,32 +3,35 @@ import { useCallback, useMemo } from 'react';
 import { Link } from 'react-router';
 import { Icon } from '../components/Icon.tsx';
 import { RESULT_ICON } from '../components/stateIcons.ts';
-import { ChartCard, Swatch } from '../components/ChartCard.tsx';
+import { ChartCard, FewSwatch, Swatch } from '../components/ChartCard.tsx';
 import type { Column } from '../components/DataTable.tsx';
 import { PlotFigure } from '../components/PlotFigure.tsx';
 import { Switcher } from '../components/Switcher.tsx';
 import ui from '../components/ui.module.css';
 import { clip, fmtPct, fmtPts, phaseTag } from '../lib/format.ts';
+import { FEW } from '../lib/terms.ts';
 import { autoPairTopic, STUDY_MODULES, type ModuleId, type QuestionPairSummary, type QuestionSummary } from '../model/index.ts';
 import { accuracyRows, choiceSegments, deltaClass, questionLabel, type AccuracyRow, type ChoiceSegment } from '../model/visuals.ts';
 import { useAnalysis } from '../state/AnalysisContext.ts';
 import { useGo, useLinkTo } from '../state/url.ts';
-import { bandPadding, fifty, PCT_DOMAIN, pctFormat, pctTicks, Plot, plot, SMALL_N, TIP } from './plot.ts';
+import { fifty, PCT_DOMAIN, pctFormat, pctTicks, Plot, plot, SMALL_N, TIP } from './plot.ts';
+import { NARROW, rowAxis } from './rows.ts';
 import styles from './charts.module.css';
 
 // ---- V8 ------------------------------------------------------------------------------------------------------------
 
 const ROW = 30;
-/** Bar colour by phase: the validated pre/post pair (as on "Did people learn"), in-module between them; grey = small n. */
+/** Bar colour by phase: the validated pre/post pair (as on "Did people learn"), in-module between them; grey = few answers. */
 const PHASE_FILL: Record<string, string> = { pre: 'var(--phase-pre)', in_module: 'var(--seq-400)', post: 'var(--phase-post)' };
 
 function AccuracyPlot({ rows, selected, onSelect, smallN }: { rows: AccuracyRow[]; selected: string | null; onSelect: (id: string) => void; smallN: number }) {
   const render = useCallback((width: number) => {
-    const tick = new Map(rows.map((r) => [r.questionId, `${phaseTag(r.phase)} · ${clip(r.label, Math.max(24, Math.floor(width / 22)))}`]));
+    const tick = new Map(rows.map((r) => [r.questionId, `${phaseTag(r.phase)} · ${width < NARROW ? r.label : clip(r.label, Math.max(24, Math.floor(width / 22)))}`]));
+    const axis = rowAxis(width, { domain: rows.map((r) => r.questionId), step: ROW, left: Math.min(360, Math.max(200, width * 0.36)), name: (id) => tick.get(id) ?? id });
     return plot({
-      width, height: rows.length * ROW + 34, marginLeft: Math.min(360, Math.max(200, width * 0.36)), marginRight: 110,
+      width, height: axis.height + 46, marginLeft: axis.marginLeft, marginRight: 110, marginBottom: axis.marginBottom,
       x: { domain: PCT_DOMAIN, ticks: pctTicks, tickFormat: pctFormat, grid: true, label: '% correct (first answer per session)' },
-      y: { domain: rows.map((r) => r.questionId), tickFormat: (id: string) => tick.get(id) ?? id, label: null, padding: bandPadding(ROW) },
+      y: axis.y,
       marks: [
         fifty('x'),
         Plot.barX(rows, {
@@ -44,8 +47,9 @@ function AccuracyPlot({ rows, selected, onSelect, smallN }: { rows: AccuracyRow[
         }),
         Plot.tip(rows, Plot.pointerY({
           y: 'questionId', x: 'correctPct', ...TIP,
-          title: (d: AccuracyRow) => `${d.label}\n${d.module} · ${phaseTag(d.phase)} · ${d.questionId}\ncorrect: ${fmtPct(d.correctPct)}\nanswers: ${d.n}${d.n < smallN ? ' (small n)' : ''}\nclick: choice breakdown`,
+          title: (d: AccuracyRow) => `${d.label}\n${d.module} · ${phaseTag(d.phase)} · ${d.questionId}\ncorrect: ${fmtPct(d.correctPct)}\nanswers: ${d.n}${d.n < smallN ? ' (few)' : ''}\nclick: choice breakdown`,
         })),
+        ...axis.names,
       ],
     });
   }, [rows, selected, smallN]);
@@ -78,7 +82,7 @@ export function QuestionAccuracy({ questions, smallN, subtitle, order, onOrder, 
         <Swatch color="var(--phase-pre)" label="pre-test" />
         {rows.some((r) => r.phase === 'in_module' && !r.smallN) ? <Swatch color="var(--seq-400)" label="in-module" /> : null}
         <Swatch color="var(--phase-post)" label="post-test" />
-        {rows.some((r) => r.smallN) ? <Swatch color={SMALL_N} label={`small n (< ${smallN})`} /> : null}
+        <FewSwatch counts={rows.map((r) => r.n)} smallN={smallN} unit="answers" />
       </>}
       controls={(
         <Switcher
@@ -93,7 +97,7 @@ export function QuestionAccuracy({ questions, smallN, subtitle, order, onOrder, 
           <AccuracyPlot rows={g.rows} selected={selected} onSelect={onSelect} smallN={smallN} />
         </div>
       ))}
-      <p className={ui.note}>Graded questions only; grey bars have n &lt; {smallN} and are listed last.<span data-export-skip> Click a bar for its choice breakdown.</span></p>
+      <p className={ui.note}>Graded questions only; grey bars have fewer than {smallN} answers and are listed last.<span data-export-skip> Click a bar for its choice breakdown.</span></p>
     </ChartCard>
   );
 }
@@ -131,7 +135,7 @@ export function ChoiceBreakdown({ question, smallN, subtitle, compact }: { quest
         }),
         Plot.tip(hover, Plot.pointerX({
           y: () => question.questionId, x: 'at', ...TIP,
-          title: (d: ChoiceSegment) => `${d.correct === true ? '✓ correct' : d.correct === false ? '✗ wrong' : d.mixed ? MIXED : 'ungraded'}${d.topDistractor ? ' · top distractor' : ''}\n${d.label}${d.label !== d.choice ? ` (${d.choice})` : ''}\npicked by: ${d.n} of ${question.n} (${fmtPct(d.pct)})${d.smallN ? '\nsmall n' : ''}\nclick: sessions that picked it`,
+          title: (d: ChoiceSegment) => `${d.correct === true ? '✓ correct' : d.correct === false ? '✗ wrong' : d.mixed ? MIXED : 'ungraded'}${d.topDistractor ? ' · most-picked wrong answer' : ''}\n${d.label}${d.label !== d.choice ? ` (${d.choice})` : ''}\npicked by: ${d.n} of ${question.n} (${fmtPct(d.pct)})${d.smallN ? `\n${FEW}` : ''}\nclick: sessions that picked it`,
         })),
       ],
     });
@@ -183,6 +187,7 @@ interface SlopePoint { pairKey: string; side: 'Pre' | 'Post'; pct: number; pair:
 const qNum = (id: string, side: 'pre' | 'post'): string => new RegExp(`${side}(\\d+)`).exec(id)?.[1] ?? '?';
 /** "M4 · Pre 1 → Post 2": module and both question numbers (M1–M3 pair by number; M4's pairs are explicit). */
 const pairName = (p: QuestionPairSummary): string => `${p.module} · Pre ${qNum(p.preId, 'pre')} → Post ${qNum(p.postId, 'post')}`;
+const shortPair = (p: QuestionPairSummary): string => `${p.module} ${qNum(p.preId, 'pre')}→${qNum(p.postId, 'post')}`;
 const idTopic = (id: string): string => (autoPairTopic(id) ?? id).replace(/_/g, ' ');
 /** "M4 · Pre 1 → Post 2 (worker data privacy)": the shared topic from modules.json questionPairs, else the topics in
  *  the two ids (one when they match). */
@@ -220,9 +225,12 @@ export function PairSlope({ pairs, questions, unpaired, smallN, subtitle }: {
       }
       return kept;
     };
-    const label = (d: SlopePoint) => `${fmtPct(d.pct)} · ${pairName(d.pair)}`;
+    // A narrow card has no room for the full pair name at both ends: "63 % · M4 1→2".
+    const narrow = width < NARROW;
+    const margin = narrow ? 92 : 175;
+    const label = (d: SlopePoint) => `${fmtPct(d.pct)} · ${narrow ? shortPair(d.pair) : pairName(d.pair)}`;
     return plot({
-      width, height, marginLeft: 175, marginRight: 175, marginTop, marginBottom,
+      width, height, marginLeft: margin, marginRight: margin, marginTop, marginBottom,
       x: { type: 'point', domain: ['Pre', 'Post'], label: null, padding: 0.05 },
       // The end labels fill both margins, so the scale is read from the gridlines, labelled mid-chart.
       y: { domain: PCT_DOMAIN, axis: null },
@@ -236,9 +244,9 @@ export function PairSlope({ pairs, questions, unpaired, smallN, subtitle }: {
         Plot.text(spaced('Post'), { x: 'side', y: 'pct', text: label, dx: 10, textAnchor: 'start', fill: 'var(--text)' }),
         Plot.tip(points, Plot.pointer({
           x: 'side', y: 'pct', ...TIP, maxRadius: 120,
-          title: (d: SlopePoint) => `${pairTitle(d.pair, topics)} · Δ ${fmtPts(d.pair.deltaPts)}\n`
+          title: (d: SlopePoint) => `${pairTitle(d.pair, topics)} \nchange: ${fmtPts(d.pair.deltaPts)}\n`
             + `pre-test: ${fmtPct(d.pair.prePct)} (n ${d.pair.nPre})\n${clip(text.get(d.pair.preId) ?? d.pair.preId, 70)}\n`
-            + `post-test: ${fmtPct(d.pair.postPct)} (n ${d.pair.nPost})\n${clip(text.get(d.pair.postId) ?? d.pair.postId, 70)}${d.small ? '\nsmall n' : ''}`,
+            + `post-test: ${fmtPct(d.pair.postPct)} (n ${d.pair.nPost})\n${clip(text.get(d.pair.postId) ?? d.pair.postId, 70)}${d.small ? `\n${FEW}` : ''}`,
         })),
       ],
     });
@@ -249,7 +257,7 @@ export function PairSlope({ pairs, questions, unpaired, smallN, subtitle }: {
     { key: 'ids', label: 'Questions', value: (r) => `${r.preId} → ${r.postId}` },
     { key: 'pre', label: 'Pre %', value: (r) => r.prePct, render: (r) => fmtPct(r.prePct), num: true, small: (r) => r.nPre < smallN },
     { key: 'post', label: 'Post %', value: (r) => r.postPct, render: (r) => fmtPct(r.postPct), num: true, small: (r) => r.nPost < smallN },
-    { key: 'delta', label: 'Δ', value: (r) => r.deltaPts, render: (r) => fmtPts(r.deltaPts), num: true },
+    { key: 'delta', label: 'Change', value: (r) => r.deltaPts, render: (r) => fmtPts(r.deltaPts), num: true },
     { key: 'npre', label: 'n pre', value: (r) => r.nPre, num: true },
     { key: 'npost', label: 'n post', value: (r) => r.nPost, num: true },
   ];

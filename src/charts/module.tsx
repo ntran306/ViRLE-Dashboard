@@ -1,7 +1,7 @@
 // Module page charts: V14 paired pre → post + gain histogram, V15 scene funnel, V16 time per scene,
 // V18 tasks, V19 metrics, V20 drop-off.
 import { useCallback, useMemo } from 'react';
-import { ChartCard, Swatch } from '../components/ChartCard.tsx';
+import { ChartCard, FewSwatch, Swatch } from '../components/ChartCard.tsx';
 import type { Column } from '../components/DataTable.tsx';
 import { DevTrialMark } from '../components/DevTrialMark.tsx';
 import { useDevTrials } from '../components/devTrials.ts';
@@ -13,9 +13,10 @@ import {
   gainBins, histogram, metricNumbers, optionalLabel, pairedSessions, sceneFunnel, sceneTimes, taskRows, type Bin, type PairedSessionRow,
   type SceneFunnelRow, type SceneTimeRow, type TaskRow,
 } from '../model/visuals.ts';
-import { TERMS } from '../lib/terms.ts';
+import { FEW, TERMS } from '../lib/terms.ts';
 import { useGo } from '../state/url.ts';
 import { bandPadding, fifty, modColor, PCT_DOMAIN, pctFormat, pctTicks, Plot, plot, SMALL_N, TIP } from './plot.ts';
+import { NARROW, rowAxis } from './rows.ts';
 import { countAxis, maxOf } from './ticks.ts';
 import styles from './charts.module.css';
 
@@ -104,27 +105,32 @@ export function PairedPrePost({ sessions, module, subtitle, smallN }: { sessions
 export function SceneFunnel({ sessions, module, config, subtitle, smallN }: { sessions: readonly Session[]; module: ModuleId; config: ModulesConfig; subtitle: string; smallN: number }) {
   const go = useGo();
   const rows = useMemo(() => sceneFunnel(sessions, module, config), [sessions, module, config]);
-  const render = useCallback((width: number) => plot({
-    width, height: rows.length * 34 + 34, marginLeft: 200, marginRight: 90,
-    x: { label: 'sessions with a completed visit', grid: true, ...countAxis(rows[0]?.started ?? 0) },
-    y: { domain: rows.map((r) => r.label), label: null, padding: bandPadding(34) },
-    marks: [
-      Plot.barX(rows, { y: 'label', x: 'completedSessions', fill: (d: SceneFunnelRow) => (d.started < smallN ? SMALL_N : modColor(module)), rx2: 4 }),
-      Plot.ruleX([0], { stroke: 'var(--axis)' }),
-      Plot.text(rows, { y: 'label', x: 'completedSessions', dx: 6, textAnchor: 'start', fill: 'var(--text)', text: (d: SceneFunnelRow) => `${d.completedSessions} / ${d.started}` }),
-      Plot.tip(rows, Plot.pointerY({
-        y: 'label', x: 'completedSessions', ...TIP,
-        title: (d: SceneFunnelRow) => `${d.label}${d.scenes.length > 1 ? ` (${d.scenes.join(', ')})` : ''}\nsessions that completed it: ${d.completedSessions} of ${d.started} (${fmtPct(d.started ? (100 * d.completedSessions) / d.started : null)})${d.started < smallN ? '\nsmall n' : ''}\nclick: those sessions`,
-      })),
-    ],
-  }), [rows, module, smallN]);
+  const render = useCallback((width: number) => {
+    const axis = rowAxis(width, { domain: rows.map((r) => r.label), step: 34, left: 200 });
+    return plot({
+      width, height: axis.height + 46, marginLeft: axis.marginLeft, marginRight: 90, marginBottom: axis.marginBottom,
+      x: { label: 'sessions with a completed visit', grid: true, ...countAxis(rows[0]?.started ?? 0) },
+      y: axis.y,
+      marks: [
+        Plot.barX(rows, { y: 'label', x: 'completedSessions', fill: (d: SceneFunnelRow) => (d.started < smallN ? SMALL_N : modColor(module)), rx2: 4 }),
+        Plot.ruleX([0], { stroke: 'var(--axis)' }),
+        Plot.text(rows, { y: 'label', x: 'completedSessions', dx: 6, textAnchor: 'start', fill: 'var(--text)', text: (d: SceneFunnelRow) => `${d.completedSessions} / ${d.started}` }),
+        Plot.tip(rows, Plot.pointerY({
+          y: 'label', x: 'completedSessions', ...TIP,
+          title: (d: SceneFunnelRow) => `${d.label}${d.scenes.length > 1 ? ` (${d.scenes.join(', ')})` : ''}\nsessions that completed it: ${d.completedSessions} of ${d.started} (${fmtPct(d.started ? (100 * d.completedSessions) / d.started : null)})${d.started < smallN ? `\n${FEW}` : ''}\nclick: those sessions`,
+        })),
+        ...axis.names,
+      ],
+    });
+  }, [rows, module, smallN]);
   const columns: Column<SceneFunnelRow>[] = [
     { key: 'scene', label: 'Scene', value: (r) => r.label },
     { key: 'done', label: 'Completed', value: (r) => r.completedSessions, num: true },
     { key: 'started', label: 'Started module', value: (r) => r.started, num: true, small: (r) => r.started < smallN },
   ];
   return (
-    <ChartCard id="V15" title="Where inside the module do people stop?" subtitle={subtitle} n={rows[0]?.started ?? 0} nUnit="session" table={{ columns, rows, rowKey: (r) => r.label }}>
+    <ChartCard id="V15" title="Where inside the module do people stop?" subtitle={subtitle} n={rows[0]?.started ?? 0} nUnit="session" table={{ columns, rows, rowKey: (r) => r.label }}
+      legend={<FewSwatch counts={rows.map((r) => r.started)} smallN={smallN} unit="sessions" />}>
       <PlotFigure<SceneFunnelRow> draw="barsX" render={render} label="Sessions completing each required scene"
         onPick={(d) => go('/sessions', d.scenes.length === 1 ? { module, scene: d.scenes[0] } : { module })} />
       {rows.some((r) => r.scenes.length > 1) ? <p className={ui.note}>“{optionalLabel(module)}” = at least one of {rows.find((r) => r.scenes.length > 1)?.scenes.join(' / ')} completed.{module === 'M4' ? ' Runs from before the M4 split have no question scenes.' : ''}</p> : null}
@@ -146,10 +152,11 @@ export function SceneTimes({ sessions, module, config, subtitle, smallN }: { ses
   const render = useCallback((width: number) => {
     const boxes = rows.filter((r) => r.box);
     const color = (d: SceneTimeRow) => ((d.box?.n ?? 0) < smallN ? SMALL_N : modColor(module));
+    const axis = rowAxis(width, { domain: rows.map((r) => r.scene), step: 40, left: 200, padding: 0.3 });
     return plot({
-      width, height: rows.length * 40 + 40, marginLeft: 200, marginRight: 20,
+      width, height: axis.height + 52, marginLeft: axis.marginLeft, marginRight: 20, marginBottom: axis.marginBottom,
       x: { label: 'minutes (completed visits)', grid: true, nice: true, zero: true },
-      y: { domain: rows.map((r) => r.scene), label: null, padding: 0.3 },
+      y: axis.y,
       marks: [
         Plot.ruleY(boxes, { y: 'scene', x1: (d: SceneTimeRow) => d.box?.whiskerLo, x2: (d: SceneTimeRow) => d.box?.whiskerHi, stroke: 'var(--text-2)', className: 'draw-whisker' }),
         Plot.barX(boxes, { y: 'scene', x1: (d: SceneTimeRow) => d.box?.p25, x2: (d: SceneTimeRow) => d.box?.p75, fill: color, fillOpacity: 0.35, r: 3, className: 'draw-box' }),
@@ -157,27 +164,28 @@ export function SceneTimes({ sessions, module, config, subtitle, smallN }: { ses
         Plot.dot(dots, { y: 'scene', x: 'min', r: 3, fill: 'var(--text-2)', fillOpacity: 0.45, stroke: 'var(--surface)', strokeWidth: 1 }),
         Plot.tip(dots, Plot.pointer({
           y: 'scene', x: 'min', ...TIP,
-          title: (d: Dot) => `${d.participantId} · ${d.scene}\ntime: ${fmtMin(d.min)}${d.outlier ? ' (outlier)' : ''}\nclick: open session`,
+          title: (d: Dot) => `${d.participantId} · ${d.scene}\ntime: ${fmtMin(d.min)}${d.outlier ? ' (unusual)' : ''}\nclick: open session`,
         })),
         Plot.tip(boxes, Plot.pointerY({
           y: 'scene', x: (d: SceneTimeRow) => d.box?.p75, anchor: 'bottom', ...TIP, filter: () => dots.length === 0,
           title: (d: SceneTimeRow) => `${d.scene}\nvisits: ${d.box?.n}\nmedian: ${fmtMin(d.box?.median)}\nmiddle half: ${fmtMin(d.box?.p25)} to ${fmtMin(d.box?.p75)}`,
         })),
+        ...axis.names,
       ],
     });
   }, [rows, dots, module, smallN]);
   const columns: Column<SceneTimeRow>[] = [
     { key: 'scene', label: 'Scene', value: (r) => r.scene },
     { key: 'n', label: 'n', value: (r) => r.box?.n ?? 0, num: true, small: (r) => (r.box?.n ?? 0) < smallN },
-    { key: 'p25', label: 'p25', value: (r) => r.box?.p25, render: (r) => fmtMin(r.box?.p25), num: true },
+    { key: 'p25', label: 'Middle half from', value: (r) => r.box?.p25, render: (r) => fmtMin(r.box?.p25), num: true },
     { key: 'median', label: 'Median', value: (r) => r.box?.median, render: (r) => fmtMin(r.box?.median), num: true },
-    { key: 'p75', label: 'p75', value: (r) => r.box?.p75, render: (r) => fmtMin(r.box?.p75), num: true },
+    { key: 'p75', label: 'Middle half to', value: (r) => r.box?.p75, render: (r) => fmtMin(r.box?.p75), num: true },
     { key: 'max', label: 'Max', value: (r) => r.box?.max, render: (r) => fmtMin(r.box?.max), num: true },
   ];
   return (
     <ChartCard id="V16" title="Which scenes take longest, or vary most?" subtitle={subtitle} n={rows.reduce((s, r) => s + (r.box?.n ?? 0), 0)} nUnit="scene visit"
       table={{ columns, rows, rowKey: (r) => r.scene }}
-      legend={<span title="Box: the middle half of visits (25th to 75th percentile). Thick tick: the median. Lines: out to 1.5 × the box's width. Dots: single visits (only the unusual ones when there are more than 50).">box = middle half of visits · tick = median</span>}>
+      legend={<><FewSwatch counts={rows.map((r) => r.box?.n ?? 0)} smallN={smallN} unit="visits" /><span title="Box: the middle half of visits (25th to 75th percentile). Thick tick: the median. Lines: out to 1.5 × the box's width. Dots: single visits (only the unusual ones when there are more than 50).">box = middle half of visits · tick = median</span></>}>
       <PlotFigure<Dot> draw="box" render={render} label="Minutes per scene visit" onPick={(d) => { if ('runId' in d) go(`/sessions/${d.runId}`); }} />
     </ChartCard>
   );
@@ -191,10 +199,11 @@ export function Tasks({ sessions, module, subtitle, smallN }: { sessions: readon
   const render = useCallback((width: number) => {
     const ok = rows.filter((r) => r.minutes);
     const col = (d: TaskRow) => (d.n < smallN ? SMALL_N : modColor(module));
+    const axis = rowAxis(width, { domain: ok.map((r) => r.taskId), step: 36, left: 160, padding: 0.4 });
     return plot({
-      width, height: ok.length * 36 + 40, marginLeft: 160, marginRight: 110,
-      x: { label: 'minutes (dot = median, bar = p25–p75)', grid: true, nice: true, zero: true },
-      y: { domain: ok.map((r) => r.taskId), label: null, padding: 0.4 },
+      width, height: axis.height + 52, marginLeft: axis.marginLeft, marginRight: 110, marginBottom: axis.marginBottom,
+      x: { label: 'minutes (dot = median, bar = middle half)', grid: true, nice: true, zero: true },
+      y: axis.y,
       marks: [
         Plot.barX(ok, { y: 'taskId', x1: (d: TaskRow) => d.minutes?.p25, x2: (d: TaskRow) => d.minutes?.p75, fill: col, fillOpacity: 0.35, r: 3 }),
         Plot.dot(ok, { y: 'taskId', x: (d: TaskRow) => d.minutes?.median, r: 5, fill: col, stroke: 'var(--surface)', strokeWidth: 2 }),
@@ -204,8 +213,9 @@ export function Tasks({ sessions, module, subtitle, smallN }: { sessions: readon
         }),
         Plot.tip(ok, Plot.pointerY({
           y: 'taskId', x: (d: TaskRow) => d.minutes?.median, ...TIP,
-          title: (d: TaskRow) => `${d.taskId}\nattempts: ${d.n}${d.n < smallN ? ' (small n)' : ''}\nmedian: ${fmtMin(d.minutes?.median)}\nmiddle half: ${fmtMin(d.minutes?.p25)} to ${fmtMin(d.minutes?.p75)}\nsuccess: ${d.successN} of ${d.knownN} with a result${d.successPct !== null ? ` (${fmtPct(d.successPct)})` : ''}\nclick: sessions with this task`,
+          title: (d: TaskRow) => `${d.taskId}\nattempts: ${d.n}${d.n < smallN ? ' (few)' : ''}\nmedian: ${fmtMin(d.minutes?.median)}\nmiddle half: ${fmtMin(d.minutes?.p25)} to ${fmtMin(d.minutes?.p75)}\nsuccess: ${d.successN} of ${d.knownN} with a result${d.successPct !== null ? ` (${fmtPct(d.successPct)})` : ''}\nclick: sessions with this task`,
         })),
+        ...axis.names,
       ],
     });
   }, [rows, module, smallN]);
@@ -213,11 +223,12 @@ export function Tasks({ sessions, module, subtitle, smallN }: { sessions: readon
     { key: 'task', label: 'Task', value: (r) => r.taskId },
     { key: 'n', label: 'n', value: (r) => r.n, num: true, small: (r) => r.n < smallN },
     { key: 'median', label: 'Median', value: (r) => r.minutes?.median, render: (r) => fmtMin(r.minutes?.median), num: true },
-    { key: 'iqr', label: 'p25–p75', csv: (r) => (r.minutes ? `${r.minutes.p25.toFixed(1)}–${r.minutes.p75.toFixed(1)}` : null), render: (r) => `${fmtMin(r.minutes?.p25)}–${fmtMin(r.minutes?.p75)}`, num: true },
+    { key: 'iqr', label: 'Middle half', csv: (r) => (r.minutes ? `${r.minutes.p25.toFixed(1)}–${r.minutes.p75.toFixed(1)}` : null), render: (r) => `${fmtMin(r.minutes?.p25)}–${fmtMin(r.minutes?.p75)}`, num: true },
     { key: 'succ', label: 'Success', value: (r) => r.successPct, render: (r) => (r.successPct === null ? '–' : `${fmtPct(r.successPct)} (${r.successN}/${r.knownN})`), num: true },
   ];
   return (
-    <ChartCard id="V18" title="How long do hands-on tasks take, and how often do they succeed?" subtitle={subtitle} n={rows.reduce((s, r) => s + r.n, 0)} nUnit="task attempt" table={{ columns, rows, rowKey: (r) => r.taskId }}>
+    <ChartCard id="V18" title="How long do hands-on tasks take, and how often do they succeed?" subtitle={subtitle} n={rows.reduce((s, r) => s + r.n, 0)} nUnit="task attempt" table={{ columns, rows, rowKey: (r) => r.taskId }}
+      legend={<FewSwatch counts={rows.map((r) => r.n)} smallN={smallN} unit="attempts" />}>
       <PlotFigure<TaskRow> draw="barsX" render={render} label="Task duration and success" onPick={(d) => go('/sessions', { module, task: d.taskId })} />
     </ChartCard>
   );
@@ -241,19 +252,21 @@ function MetricChart({ metric, sessions, module, smallN, subtitle }: { metric: M
             ? Plot.barY(bins, { x: 'label', y: 'n', fill: modColor(module), ry2: 3 })
             : Plot.rectY(bins, { x1: 'x0', x2: 'x1', y: 'n', fill: (d: Bin) => (d.n < smallN ? SMALL_N : modColor(module)), insetLeft: 1, insetRight: 1, ry2: 3 }),
           Plot.ruleY([0], { stroke: 'var(--axis)' }),
-          Plot.tip(bins, Plot.pointerX({ x: (d: Bin) => (bins.length === 1 ? d.label : (d.x0 + d.x1) / 2), y: 'n', ...TIP, title: (d: Bin) => `${metric.key} ${d.label}\nn: ${d.n}${d.n < smallN ? ' (small n)' : ''}` } as Plot.TipOptions)),
+          Plot.tip(bins, Plot.pointerX({ x: (d: Bin) => (bins.length === 1 ? d.label : (d.x0 + d.x1) / 2), y: 'n', ...TIP, title: (d: Bin) => `${metric.key} ${d.label}\nn: ${d.n}${d.n < smallN ? ' (few)' : ''}` } as Plot.TipOptions)),
         ],
       });
     }
+    const axis = rowAxis(width, { domain: cats.slice(0, 12).map((c) => c.value), step: 30, left: 160, name: (v) => clip(v, width < NARROW ? 60 : 24) });
     return plot({
-      width, height: Math.min(12, cats.length) * 30 + 34, marginLeft: 160, marginRight: 60,
+      width, height: axis.height + 46, marginLeft: axis.marginLeft, marginRight: 60, marginBottom: axis.marginBottom,
       x: { label: 'count', grid: true, ...countAxis(maxOf(cats, (c) => c.n)) },
-      y: { domain: cats.slice(0, 12).map((c) => c.value), label: null, tickFormat: (v: string) => clip(v, 24), padding: bandPadding(30) },
+      y: axis.y,
       marks: [
         Plot.barX(cats.slice(0, 12), { y: 'value', x: 'n', fill: (d: CatRow) => (d.n < smallN ? SMALL_N : modColor(module)), rx2: 4 }),
         Plot.ruleX([0], { stroke: 'var(--axis)' }),
         Plot.text(cats.slice(0, 12), { y: 'value', x: 'n', text: (d: CatRow) => String(d.n), dx: 6, textAnchor: 'start', fill: 'var(--text)' }),
-        Plot.tip(cats.slice(0, 12), Plot.pointerY({ y: 'value', x: 'n', ...TIP, title: (d: CatRow) => `${d.value}\nn: ${d.n} (${fmtPct((100 * d.n) / metric.n)})${d.n < smallN ? '\nsmall n' : ''}` })),
+        Plot.tip(cats.slice(0, 12), Plot.pointerY({ y: 'value', x: 'n', ...TIP, title: (d: CatRow) => `${d.value}\nn: ${d.n} (${fmtPct((100 * d.n) / metric.n)})${d.n < smallN ? `\n${FEW}` : ''}` })),
+        ...axis.names,
       ],
     });
   }, [metric, bins, cats, module, smallN]);
@@ -267,11 +280,13 @@ function MetricChart({ metric, sessions, module, smallN, subtitle }: { metric: M
   ];
   const title = metric.key === 'm1_reba_activity' ? 'Which REBA trade do people pick?' : `What values does “${metric.key}” take?`;
   return metric.numeric ? (
-    <ChartCard id={`V19-${metric.key}`} title={title} subtitle={`${subtitle} · numeric, 10 bins`} n={metric.n} nUnit="value" table={{ columns: numCols, rows: bins, rowKey: (r) => r.label }}>
+    <ChartCard id={`V19-${metric.key}`} title={title} subtitle={`${subtitle} · numeric, 10 bins`} n={metric.n} nUnit="value" table={{ columns: numCols, rows: bins, rowKey: (r) => r.label }}
+      legend={<FewSwatch counts={bins.length > 1 ? bins.map((b) => b.n) : []} smallN={smallN} unit="values" />}>
       <PlotFigure<Bin> draw="barsY" render={render} label={`Histogram of ${metric.key}`} />
     </ChartCard>
   ) : (
-    <ChartCard id={`V19-${metric.key}`} title={title} subtitle={`${subtitle}${cats.length > 12 ? ' · top 12 shown' : ''}`} n={metric.n} nUnit="value" table={{ columns: catCols, rows: cats.slice(0, 12), rowKey: (r) => r.value }}>
+    <ChartCard id={`V19-${metric.key}`} title={title} subtitle={`${subtitle}${cats.length > 12 ? ' · top 12 shown' : ''}`} n={metric.n} nUnit="value" table={{ columns: catCols, rows: cats.slice(0, 12), rowKey: (r) => r.value }}
+      legend={<FewSwatch counts={cats.slice(0, 12).map((c) => c.n)} smallN={smallN} unit="values" />}>
       <PlotFigure<CatRow> draw="barsX" render={render} label={`Counts of ${metric.key}`} />
     </ChartCard>
   );
@@ -301,7 +316,7 @@ export function BranchPicked({ summary, subtitle, smallN }: { summary: ModuleSum
       Plot.barX(rows, { y: 'branch', x: 'n', fill: (d: BranchRow) => (d.n < smallN ? SMALL_N : modColor('M4')), rx2: 4 }),
       Plot.ruleX([0], { stroke: 'var(--axis)' }),
       Plot.text(rows, { y: 'branch', x: 'n', text: (d: BranchRow) => `${d.n} · ${fmtPct(total ? (100 * d.n) / total : null)}`, dx: 6, textAnchor: 'start', fill: 'var(--text)' }),
-      Plot.tip(rows, Plot.pointerY({ y: 'branch', x: 'n', ...TIP, title: (d: BranchRow) => `${d.branch}\nsessions: ${d.n} of ${total}${d.n < smallN ? ' (small n)' : ''}` })),
+      Plot.tip(rows, Plot.pointerY({ y: 'branch', x: 'n', ...TIP, title: (d: BranchRow) => `${d.branch}\nsessions: ${d.n} of ${total}${d.n < smallN ? ' (few)' : ''}` })),
     ],
   }), [rows, total, smallN]);
   const columns: Column<BranchRow>[] = [
@@ -310,7 +325,7 @@ export function BranchPicked({ summary, subtitle, smallN }: { summary: ModuleSum
   ];
   return (
     <ChartCard id="V27" title="Which M4 branch did people pick?" subtitle={`${subtitle} · sessions that reached M4`} n={total} nUnit="session"
-      table={{ columns, rows, rowKey: (r) => r.branch }} legend={<span title={BRANCH_DEF}>social / ethical / both / none</span>}>
+      table={{ columns, rows, rowKey: (r) => r.branch }} legend={<><FewSwatch counts={rows.map((r) => r.n)} smallN={smallN} unit="sessions" /><span title={BRANCH_DEF}>social / ethical / both / none</span></>}>
       <PlotFigure<BranchRow> draw="barsX" render={render} label="Sessions per M4 branch" />
     </ChartCard>
   );
@@ -323,24 +338,28 @@ type DropRow = ModuleSummary['dropOff'][number];
 export function DropOff({ summary, module, subtitle, smallN }: { summary: ModuleSummary; module: ModuleId; subtitle: string; smallN: number }) {
   const go = useGo();
   const rows = summary.dropOff;
-  const render = useCallback((width: number) => plot({
-    width, height: rows.length * 32 + 34, marginLeft: 200, marginRight: 60,
-    x: { label: 'sessions that quit here', grid: true, ...countAxis(maxOf(rows, (r) => r.n)) },
-    y: { domain: rows.map((r) => r.lastScene), label: null, padding: bandPadding(32) },
-    marks: [
-      Plot.barX(rows, { y: 'lastScene', x: 'n', fill: (d: DropRow) => (d.n < smallN ? SMALL_N : 'var(--state-left-fill)'), rx2: 4 }),
-      Plot.ruleX([0], { stroke: 'var(--axis)' }),
-      Plot.text(rows, { y: 'lastScene', x: 'n', text: (d: DropRow) => `⏏ ${d.n}`, dx: 6, textAnchor: 'start', fill: 'var(--text)' }),
-      Plot.tip(rows, Plot.pointerY({ y: 'lastScene', x: 'n', ...TIP, title: (d: DropRow) => `⏏ quit at ${d.lastScene}\nsessions: ${d.n}${d.n < smallN ? ' (small n)' : ''}\nclick: those sessions` })),
-    ],
-  }), [rows, smallN]);
+  const render = useCallback((width: number) => {
+    const axis = rowAxis(width, { domain: rows.map((r) => r.lastScene), step: 32, left: 200 });
+    return plot({
+      width, height: axis.height + 46, marginLeft: axis.marginLeft, marginRight: 60, marginBottom: axis.marginBottom,
+      x: { label: 'sessions that quit here', grid: true, ...countAxis(maxOf(rows, (r) => r.n)) },
+      y: axis.y,
+      marks: [
+        Plot.barX(rows, { y: 'lastScene', x: 'n', fill: (d: DropRow) => (d.n < smallN ? SMALL_N : 'var(--state-left-fill)'), rx2: 4 }),
+        Plot.ruleX([0], { stroke: 'var(--axis)' }),
+        Plot.text(rows, { y: 'lastScene', x: 'n', text: (d: DropRow) => `⏏ ${d.n}`, dx: 6, textAnchor: 'start', fill: 'var(--text)' }),
+        Plot.tip(rows, Plot.pointerY({ y: 'lastScene', x: 'n', ...TIP, title: (d: DropRow) => `⏏ quit at ${d.lastScene}\nsessions: ${d.n}${d.n < smallN ? ' (few)' : ''}\nclick: those sessions` })),
+        ...axis.names,
+      ],
+    });
+  }, [rows, smallN]);
   const columns: Column<DropRow>[] = [
     { key: 'scene', label: 'Last scene', value: (r) => r.lastScene },
     { key: 'n', label: 'Sessions', value: (r) => r.n, num: true, small: (r) => r.n < smallN },
   ];
   return (
     <ChartCard id="V20" title="When people stop in this module, where are they?" subtitle={`${subtitle} · module state “quit here”: the session ended in this module unfinished (“moved on” is not counted)`} n={rows.reduce((s, r) => s + r.n, 0)} nUnit="session"
-      table={{ columns, rows, rowKey: (r) => r.lastScene }} legend={<Swatch color="var(--state-left-fill)" icon="⏏" label="quit here" />}>
+      table={{ columns, rows, rowKey: (r) => r.lastScene }} legend={<>{rows.some((r) => r.n >= smallN) ? <Swatch color="var(--state-left-fill)" icon="⏏" label="quit here" /> : null}<FewSwatch counts={rows.map((r) => r.n)} smallN={smallN} unit="sessions" /></>}>
       <PlotFigure<DropRow> draw="barsX" render={render} label="Last scene of sessions that stopped in the module" onPick={(d) => go('/sessions', { module, state: 'left', lastScene: d.lastScene })} />
     </ChartCard>
   );

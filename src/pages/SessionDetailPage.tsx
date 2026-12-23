@@ -211,8 +211,8 @@ function ModuleSection({ mv, s }: { mv: ModuleVisit; s: Session }) {
         {mv.pre || mv.post ? (
           <span>
             Pre <strong>{fmtPct(mv.pre?.pct)}</strong>{mv.pre ? ` (${mv.pre.correct}/${mv.pre.graded})` : ''} → Post <strong>{fmtPct(mv.post?.pct)}</strong>
-            {mv.post ? ` (${mv.post.correct}/${mv.post.graded})` : ''}{mv.deltaPct !== null ? <> · Δ <strong>{fmtPts(mv.deltaPct)}</strong></> : null}
-            {mv.gain !== null ? <> · g <strong>{mv.gain.toFixed(2)}</strong></> : null}
+            {mv.post ? ` (${mv.post.correct}/${mv.post.graded})` : ''}{mv.deltaPct !== null ? <> · change <strong>{fmtPts(mv.deltaPct)}</strong></> : null}
+            {mv.gain !== null ? <> · gain <strong>{mv.gain.toFixed(2)}</strong></> : null}
           </span>
         ) : null}
         {mv.replays ? <span>Replays <strong>{mv.replays}</strong></span> : null}

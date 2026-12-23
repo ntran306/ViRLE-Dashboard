@@ -80,7 +80,7 @@ export function SessionsPage() {
     ...(new Set(rows.map((s) => s.environment)).size > 1 ? [{ key: 'env', label: 'Env', value: (s: Session) => s.environment }] : []),
     ...survey.columns,
     // Run id: muted, monospace, last: for looking a session up, not for reading.
-    { key: 'run', label: 'Run id', value: (s) => s.runId, render: (s) => <span className={ui.mono}>{s.runId}{s.orphan ? ' (orphan)' : ''}</span> },
+    { key: 'run', label: 'Run id', value: (s) => s.runId, render: (s) => <span className={ui.mono}>{s.runId}{s.orphan ? ' (no run row)' : ''}</span> },
   ];
   if (a.filters.dev) {
     columns.splice(4, 0, {

@@ -6,13 +6,14 @@
 //   segment  pieces side by side in one bar
 //   series   lines from pre to post: the line under the pointer, its two ends and their labels
 import { isAxis } from './chartDraw.ts';
+import { ROW_NAME_DY, ROW_NAMES } from './rowLayout.ts';
 
 export type FocusMode = 'row' | 'column' | 'segment' | 'series';
 
 const DIM = 'is-dim', HOT = 'is-hot';
 const SVG_NS = 'http://www.w3.org/2000/svg';
 /** Grey marks mean "few answers", whatever the legend says: never dimmed by a legend item. */
-const SMALL_N = 'var(--small-n)';
+const SMALL_N = 'var(--small-n-fill)';
 
 const name = (g: Element) => g.getAttribute('aria-label') ?? '';
 const groupsOf = (svg: SVGSVGElement) => [...svg.querySelectorAll(':scope > g[aria-label]')].filter((g) => name(g) !== 'tip');
@@ -75,8 +76,9 @@ export function focusPlot(svg: SVGSVGElement, mode: FocusMode, at: { x: number; 
 
   const frame = svg.getBoundingClientRect();
   if (mode === 'row') {
-    const labels = groups.filter((g) => name(g) === 'y-axis tick label').flatMap((g) => [...g.children]);
-    const ys = labels.map((l) => midY(l.getBoundingClientRect()));
+    const above = groups.filter((g) => g.classList.contains(ROW_NAMES));
+    const labels = (above.length ? above : groups.filter((g) => name(g) === 'y-axis tick label')).flatMap((g) => [...g.children]);
+    const ys = labels.map((l) => midY(l.getBoundingClientRect()) - (above.length ? ROW_NAME_DY : 0));
     const rowOf = (y: number) => ys.reduce((best, v, i) => (Math.abs(v - y) < Math.abs(ys[best] - y) ? i : best), 0);
     const row = ys.length ? rowOf(at.y) : -1;
     for (const g of marks) {

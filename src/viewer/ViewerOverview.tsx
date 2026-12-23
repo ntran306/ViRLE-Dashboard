@@ -8,7 +8,8 @@ import ui from '../components/ui.module.css';
 import { FlowSvg } from '../charts/flow.tsx';
 import { runsTextDefault, type FlowText } from '../charts/flowText.ts';
 import flowStyles from '../charts/flow.module.css';
-import { bandPadding, fifty, PCT_DOMAIN, pctFormat, pctTicks, Plot, plot, TIP } from '../charts/plot.ts';
+import { fifty, PCT_DOMAIN, pctFormat, pctTicks, Plot, plot, TIP } from '../charts/plot.ts';
+import { rowAxis } from '../charts/rows.ts';
 import { countAxis, maxOf } from '../charts/ticks.ts';
 import { FORCED_VIEWER } from '../data/index.ts';
 import { DataContext, type DataState } from '../data/useData.ts';
@@ -27,7 +28,7 @@ function show(c: Cell, smallN: number, fmt: (x: number | null) => string): strin
 const int = (x: number | null) => (x === null ? '–' : x.toLocaleString());
 const min = (x: number | null) => (x === null ? '–' : `${x.toFixed(1)} min`);
 const nText = (c: Cell, smallN: number) => (c.suppressed ? `n < ${smallN}` : `n ${c.n ?? 0}`);
-const SUPPRESSED_TITLE = (smallN: number) => `Hidden: fewer than ${smallN} people (small-n rule)`;
+const SUPPRESSED_TITLE = (smallN: number) => `Hidden: fewer than ${smallN} people`;
 
 // ---- KPI tiles -----------------------------------------------------------------------------------------------------
 
@@ -64,19 +65,23 @@ function Funnel({ s, subtitle }: { s: SummaryBody; subtitle: string }) {
     started: m.started.value ?? 0, completed: m.completed.value ?? 0,
     label: m.started.suppressed ? `< ${s.smallN} (hidden)` : `${m.completed.value ?? 0} / ${m.started.value ?? 0} · ${fmtPct(m.completionPct.value)}`,
   })), [s]);
-  const render = useCallback((width: number) => plot({
-    width, height: rows.length * 40 + 30, marginLeft: 190, marginRight: 130,
-    // At least 0–3 on x: with every module hidden all bars are 0 and the axis would have no range.
-    x: { label: 'sessions', grid: true, ...countAxis(Math.max(s.smallN, maxOf(rows, (r) => r.started))) },
-    y: { domain: rows.map((r) => r.name), label: null, padding: bandPadding(40) },
-    marks: [
-      Plot.barX(rows, { y: 'name', x: 'started', fill: 'var(--seq-250)', rx2: 4 }),
-      Plot.barX(rows, { y: 'name', x: 'completed', fill: 'var(--seq-600)', rx2: 4 }),
-      Plot.ruleX([0], { stroke: 'var(--axis)' }),
-      Plot.text(rows, { y: 'name', x: 'started', text: 'label', dx: 8, textAnchor: 'start', fill: (d: FunnelRow) => (d.hidden ? 'var(--small-n)' : 'var(--text)') }),
-      Plot.tip(rows, Plot.pointerY({ y: 'name', x: 'started', ...TIP, title: (d: FunnelRow) => `${d.name}\n${d.hidden ? SUPPRESSED_TITLE(s.smallN) : `started: ${d.started}\ncompleted: ${d.completed}`}` })),
-    ],
-  }), [rows, s.smallN]);
+  const render = useCallback((width: number) => {
+    const axis = rowAxis(width, { domain: rows.map((r) => r.name), step: 40, left: 190 });
+    return plot({
+      width, height: axis.height + 42, marginLeft: axis.marginLeft, marginRight: 130, marginBottom: axis.marginBottom,
+      // At least 0–3 on x: with every module hidden all bars are 0 and the axis would have no range.
+      x: { label: 'sessions', grid: true, ...countAxis(Math.max(s.smallN, maxOf(rows, (r) => r.started))) },
+      y: axis.y,
+      marks: [
+        Plot.barX(rows, { y: 'name', x: 'started', fill: 'var(--seq-250)', rx2: 4 }),
+        Plot.barX(rows, { y: 'name', x: 'completed', fill: 'var(--seq-600)', rx2: 4 }),
+        Plot.ruleX([0], { stroke: 'var(--axis)' }),
+        Plot.text(rows, { y: 'name', x: 'started', text: 'label', dx: 8, textAnchor: 'start', fill: (d: FunnelRow) => (d.hidden ? 'var(--small-n)' : 'var(--text)') }),
+        Plot.tip(rows, Plot.pointerY({ y: 'name', x: 'started', ...TIP, title: (d: FunnelRow) => `${d.name}\n${d.hidden ? SUPPRESSED_TITLE(s.smallN) : `started: ${d.started}\ncompleted: ${d.completed}`}` })),
+        ...axis.names,
+      ],
+    });
+  }, [rows, s.smallN]);
   const columns: Column<SummaryModule>[] = [
     { key: 'module', label: 'Module', value: (r) => r.name },
     { key: 'started', label: 'Started', value: (r) => r.started.value, render: (r) => show(r.started, s.smallN, int), num: true, small: (r) => r.started.suppressed },
@@ -102,7 +107,7 @@ function PrePost({ s, subtitle }: { s: SummaryBody; subtitle: string }) {
   const rows: PrePostRow[] = useMemo(() => s.modules.flatMap((m) => (
     m.prePct.suppressed || m.prePct.value === null || m.postPct.value === null ? [] : [{
       name: m.name, pre: m.prePct.value, post: m.postPct.value, preLo: m.prePct.lo, preHi: m.prePct.hi, postLo: m.postPct.lo, postHi: m.postPct.hi,
-      n: m.prePct.n ?? 0, delta: fmtPts(m.deltaPts.value), gain: `g ${show(m.meanGain, s.smallN, fmtGain)} · ${nText(m.meanGain, s.smallN)}`,
+      n: m.prePct.n ?? 0, delta: fmtPts(m.deltaPts.value), gain: `gain ${show(m.meanGain, s.smallN, fmtGain)} · ${nText(m.meanGain, s.smallN)}`,
     }])), [s]);
   const hidden = s.modules.filter((m) => m.prePct.suppressed).map((m) => m.module);
   const render = useCallback((width: number) => {
@@ -110,10 +115,11 @@ function PrePost({ s, subtitle }: { s: SummaryBody; subtitle: string }) {
       ...(r.preLo !== null && r.preHi !== null ? [{ name: r.name, p: 'pre', lo: r.preLo, hi: r.preHi }] : []),
       ...(r.postLo !== null && r.postHi !== null ? [{ name: r.name, p: 'post', lo: r.postLo, hi: r.postHi }] : []),
     ]);
+    const axis = rowAxis(width, { domain: rows.map((r) => r.name), step: 44, left: 190 });
     return plot({
-      width, height: rows.length * 44 + 56, marginLeft: 190, marginRight: 120, marginBottom: 44,
+      width, height: axis.height + 56, marginLeft: axis.marginLeft, marginRight: 135, marginBottom: 44,
       x: { domain: PCT_DOMAIN, ticks: pctTicks, tickFormat: pctFormat, grid: true, label: 'mean % correct (people with pre + post)', labelAnchor: 'center', labelArrow: 'none', labelOffset: 36 },
-      y: { domain: rows.map((r) => r.name), label: null },
+      y: axis.y,
       marks: [
         fifty('x'),
         Plot.ruleY(rows, { y: 'name', x1: 'pre', x2: 'post', stroke: 'var(--axis)', strokeWidth: 2 }),
@@ -127,6 +133,7 @@ function PrePost({ s, subtitle }: { s: SummaryBody; subtitle: string }) {
           y: 'name', x: 'post', ...TIP,
           title: (d: PrePostRow) => `${d.name}\npeople with pre + post: ${d.n}\npre: ${fmtPct(d.pre)}\npost: ${fmtPct(d.post)} (${d.delta})\n${d.gain}`,
         })),
+        ...axis.names,
       ],
     });
   }, [rows]);

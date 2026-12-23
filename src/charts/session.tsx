@@ -120,7 +120,7 @@ export function Timeline({ session, onPick }: { session: Session; onPick: (seq: 
                   </text>
                   <g data-sweep data-frac={(x1 - LABEL_W) / plotW}>
                     <rect x={x1} y={y} width={w} height={ROW - 6} rx={3} fill={`var(--mod-${b.module})`}
-                      stroke={quit ? 'var(--serious)' : 'none'} strokeWidth={quit ? 2 : 0} />
+                      stroke={quit ? 'var(--state-left-ink)' : 'none'} strokeWidth={quit ? 2 : 0} />
                     {b.attempt > 1 ? <rect x={x1} y={y} width={w} height={ROW - 6} rx={3} fill={`url(#hatch-${uid})`} /> : null}
                     {b.open ? <rect x={x1} y={y} width={w} height={ROW - 6} rx={3} fill={`url(#fade-${uid})`} /> : null}
                   </g>
@@ -202,7 +202,7 @@ export function AnswerGrid({ session, cohort, cohortSessions, smallN }: {
             ) : null;
             if (inModule && !isOpen) return <Fragment key={r.questionId}>{head}{disclosure}</Fragment>;
             const text = `${r.label}\n${res.text} ${res.label}${r.choiceLabel ? ` · picked “${r.choiceLabel}”` : ''}`
-              + `${r.correctLabel ? `\ncorrect: “${r.correctLabel}”` : ''}\neveryone: ${fmtPct(r.cohortPct)} correct (n ${r.cohortN})${r.cohortN < smallN ? ' · small n' : ''}`;
+              + `${r.correctLabel ? `\ncorrect: “${r.correctLabel}”` : ''}\neveryone: ${fmtPct(r.cohortPct)} correct (n ${r.cohortN})${r.cohortN < smallN ? ' (few)' : ''}`;
             const small = r.cohortN < smallN;
             return (
               <Fragment key={r.questionId}>
@@ -215,13 +215,13 @@ export function AnswerGrid({ session, cohort, cohortSessions, smallN }: {
                   <td className={styles.everyone}>
                     {r.cohortPct !== null ? (
                       <div className={styles.cohort}>
-                        <div data-bar className={styles.cohortBar} style={{ width: `${r.cohortPct}%`, background: small ? 'var(--small-n)' : undefined }} />
+                        <div data-bar className={styles.cohortBar} style={{ width: `${r.cohortPct}%`, background: small ? 'var(--small-n-fill)' : undefined }} />
                         {r.result === 'correct' || r.result === 'wrong'
                           ? <div className={styles.cohortTick} style={{ left: `${r.cohortPct}%`, background: res.tick }} /> : null}
                       </div>
                     ) : <span className="tabular" style={{ color: 'var(--text-2)' }}>ungraded</span>}
                   </td>
-                  <td className={styles.pct} style={{ color: small ? 'var(--small-n)' : undefined }}>{r.cohortPct !== null ? `${fmtPct(r.cohortPct)} · ` : ''}<span style={{ color: 'var(--text-2)' }}>n = {r.cohortN}</span></td>
+                  <td className={styles.pct} style={small ? { color: 'var(--small-n)', fontStyle: 'italic' } : undefined}>{r.cohortPct !== null ? `${fmtPct(r.cohortPct)} · ` : ''}<span style={{ color: 'var(--text-2)' }}>n = {r.cohortN}</span></td>
                 </tr>
               </Fragment>
             );

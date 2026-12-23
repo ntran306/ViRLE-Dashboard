@@ -63,7 +63,7 @@ export function SurveysPage() {
         <h2 id="sv-corr" className={ui.sectionTitle}>Do scores go with time, post % or gain?</h2>
         <p className={styles.lead}>
           The participants passing the filters, each module’s earliest run per participant. Pearson r and Spearman ρ;
-          “—” below n = 3, greyed “small n” below {a.config.smallN}. Correlation, not cause.
+          “—” below n = 3, grey below {a.config.smallN} participants. Correlation, not cause.
         </p>
         <CorrelationTable />
       </section>

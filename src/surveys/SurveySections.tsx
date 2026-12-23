@@ -5,6 +5,7 @@ import { DataTable, type Column } from '../components/DataTable.tsx';
 import { Icon } from '../components/Icon.tsx';
 import ui from '../components/ui.module.css';
 import { fmtDateTime } from '../lib/format.ts';
+import { FEW } from '../lib/terms.ts';
 import { CORR_MEASURES, correlationTable, fmtCorr, type CorrelationRow } from '../model/correlation.ts';
 import { matchSurveyRows } from '../model/surveyScores.ts';
 import { useAnalysis } from '../state/AnalysisContext.ts';
@@ -122,8 +123,8 @@ export function CorrelationTable() {
     { key: 'module', label: 'Module', value: (r) => r.module },
     { key: 'score', label: 'Survey score', value: (r) => (multi ? `${r.column.instrument} · ${r.column.label}` : r.column.label) },
     {
-      key: 'n', label: 'n', num: true, small, value: (r) => r.n, title: `Participants with both values; under ${a.config.smallN} = small n`,
-      render: (r) => (r.small ? <span title="Small n: read with care">{r.n} · small n</span> : r.n),
+      key: 'n', label: 'n', num: true, small, value: (r) => r.n, title: `Participants with both values; fewer than ${a.config.smallN} are greyed: read with care`,
+      render: (r) => (r.small ? <span title={FEW}>{r.n} (few)</span> : r.n),
     },
     { key: 'r', label: 'Pearson r', num: true, small, value: (r) => r.r, render: (r) => fmtCorr(r.r), csv: (r) => r.r, title: 'Linear correlation; — when n < 3 or a side has no spread' },
     { key: 'rho', label: 'Spearman ρ', num: true, small, value: (r) => r.rho, render: (r) => fmtCorr(r.rho), csv: (r) => r.rho, title: 'Rank correlation (ties share their mean rank); — when n < 3' },
