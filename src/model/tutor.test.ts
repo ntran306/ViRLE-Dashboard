@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { requestIdOf, tutorFixture } from '../../scripts/make-tutor-fixture.ts';
 import { getAnalysis } from '../state/analysis.ts';
 import { DEFAULT_VIEW } from '../state/url.ts';
-import { defaultConfig, hasTutor, isTutorLive, normalize, parseEvents, parseTutor, summarizeTutor, summarizeTutorBy, tutorByVisit, tutorChecks, tutorPresence, tutorScope, type Session } from './index.ts';
+import { defaultConfig, hasTutor, isLowRated, isTutorLive, normalize, parseEvents, parseTutor, ratingKinds, summarizeTutor, summarizeTutorBy, tutorByVisit, tutorChecks, tutorPresence, tutorScope, type Session } from './index.ts';
 
 const NOW = Date.UTC(2026, 11, 22, 15, 0);
 const fixture = tutorFixture(NOW);
@@ -19,20 +19,29 @@ const run = (suffix: string) => dataset.sessions.find((s) => s.runId.endsWith(su
 describe('tutor summaries', () => {
   it('per module, study runs only', () => {
     const { questions, hints } = totals(false);
-    const [m1, m2, ...more] = summarizeTutorBy('module', questions, hints);
+    const [m1, m2, m3, ...more] = summarizeTutorBy('module', questions, hints);
     expect(more).toEqual([]);
     expect(m1).toEqual({
-      key: 'M1', module: 'M1', questions: 8, answered: 3, refused: 2, failed: 2, failureDenominator: 7, failureRate: 2 / 7, abandoned: 1, unknown: 0,
+      key: 'M1', module: 'M1', questions: 8, answered: 3, skipped: 0, refused: 2, failed: 2, failureDenominator: 7, failureRate: 2 / 7, abandoned: 1, unknown: 0,
       latencyAvgMs: 2100, latencyMedianMs: 2000, latencyP90Ms: expect.closeTo(3600, 6), citedPct: expect.closeTo(66.667, 2),
       helpfulYes: 2, helpfulNo: 1, helpfulUnrated: 5, helpfulPct: expect.closeTo(66.667, 2), clearYes: 2, clearNo: 1, clearUnrated: 5, clearPct: expect.closeTo(66.667, 2),
+      confidenceCounts: [0, 0, 0, 0, 0, 0, 0], confidenceRated: 0, confidenceUnrated: 3,
       hintsByLevel: [1, 1, 1], tutorTimeMs: 53_200,
     });
     expect(m2).toEqual({
-      key: 'M2', module: 'M2', questions: 4, answered: 2, refused: 0, failed: 1, failureDenominator: 3, failureRate: 1 / 3, abandoned: 1, unknown: 1,
+      key: 'M2', module: 'M2', questions: 4, answered: 2, skipped: 0, refused: 0, failed: 1, failureDenominator: 3, failureRate: 1 / 3, abandoned: 1, unknown: 1,
       latencyAvgMs: 2000, latencyMedianMs: 2000, latencyP90Ms: expect.closeTo(2400, 6), citedPct: 100,
       helpfulYes: 1, helpfulNo: 0, helpfulUnrated: 3, helpfulPct: 100, clearYes: 1, clearNo: 0, clearUnrated: 3, clearPct: 100,
+      confidenceCounts: [0, 0, 0, 0, 0, 0, 0], confidenceRated: 0, confidenceUnrated: 2,
       hintsByLevel: [0, 0, 0], tutorTimeMs: 14_000,
     });
+    // The new build: a skipped answer is answered and not abandoned; an unrated answer is not a 0.
+    expect(m3).toMatchObject({
+      key: 'M3', questions: 5, answered: 4, skipped: 1, refused: 1, failed: 0, failureDenominator: 5, failureRate: 0, abandoned: 0, unknown: 0,
+      confidenceCounts: [0, 0, 1, 0, 0, 1, 0], confidenceRated: 2, confidenceUnrated: 2, confidenceMedian: 4.5, helpfulYes: 0, helpfulNo: 0, tutorTimeMs: 19_000,
+    });
+    expect(m3).not.toHaveProperty('helpfulPct');
+    expect(m1).not.toHaveProperty('confidenceMedian');
   });
 
   it('per scene', () => {
@@ -41,20 +50,21 @@ describe('tutor summaries', () => {
       ['M1/M1 - ExoskeletonLearning', 3, 1, 2, 24_000, [0, 0, 1]],
       ['M1/Masonry', 5, 1, 5, 29_200, [1, 1, 0]],
       ['M2/M2 - Sensor Placing', 4, 1, 3, 14_000, [0, 0, 0]],
+      ['M3/M3 - Masonry', 5, 0, 5, 19_000, [0, 0, 0]],
     ]);
   });
 
   it('dev trials only with the toggle; runs without the assistant never', () => {
-    expect(totals(false).runs.map((r) => r.runId.slice(-4)).sort()).toEqual(['tu0a', 'tu0b', 'tu0c']);
-    expect(totals(false).questions).toHaveLength(12);
-    expect(totals(true).runs.map((r) => r.runId.slice(-4)).sort()).toEqual(['tu0a', 'tu0b', 'tu0c', 'tu0d']);
-    expect(totals(true).questions).toHaveLength(14);
+    expect(totals(false).runs.map((r) => r.runId.slice(-4)).sort()).toEqual(['tu0a', 'tu0b', 'tu0c', 'tu0g']);
+    expect(totals(false).questions).toHaveLength(17);
+    expect(totals(true).runs.map((r) => r.runId.slice(-4)).sort()).toEqual(['tu0a', 'tu0b', 'tu0c', 'tu0d', 'tu0g']);
+    expect(totals(true).questions).toHaveLength(19);
   });
 
   it('no questions: counts are 0 and every rate is absent, not 0 %', () => {
     const s = summarizeTutor({ key: 'all' }, [], []);
     expect(s).toMatchObject({ questions: 0, failed: 0, tutorTimeMs: 0 });
-    for (const k of ['failureRate', 'latencyAvgMs', 'latencyMedianMs', 'latencyP90Ms', 'citedPct', 'helpfulPct', 'clearPct']) expect(s).not.toHaveProperty(k);
+    for (const k of ['failureRate', 'latencyAvgMs', 'latencyMedianMs', 'latencyP90Ms', 'citedPct', 'helpfulPct', 'clearPct', 'confidenceMedian']) expect(s).not.toHaveProperty(k);
   });
 
   it('a busy exchange the learner walked away from is abandoned, not failed: the rate never passes 100 %', () => {
@@ -92,6 +102,31 @@ describe('parseTutor', () => {
   });
 });
 
+describe('confidence ratings (1 to 7)', () => {
+  const rated = (value: unknown) => parseTutor('r', parseEvents([null, { event: 'tutor_question', data: { n: 1, status: 'ok', endedBy: 'finished' } }, { event: 'tutor_rating', data: { n: 1, item: 'confidence', value } }]));
+  it('keeps whole numbers 1 to 7 and nothing else', () => {
+    for (const v of [1, 4, 7]) expect(rated(v)).toMatchObject({ questions: [{ confidence: v }], unmatchedRatings: 0 });
+    for (const v of [0, 8, 4.5, '5', 'yes', null]) {
+      expect(rated(v).questions[0]).not.toHaveProperty('confidence');
+      expect(rated(v).unmatchedRatings).toBe(1);
+    }
+  });
+  it('the first rating stands; 3 or less is low; yes / no ratings stay what they were', () => {
+    const g = read(run('tu0g')).questions, a = read(run('tu0a')).questions;
+    expect(g.map((q) => q.confidence)).toEqual([6, 3, undefined, undefined, undefined]);
+    expect(g.map(isLowRated)).toEqual([false, true, false, false, false]);
+    expect(a.every((q) => q.confidence === undefined)).toBe(true);
+    expect(a.map(isLowRated)).toEqual([false, true, false, true, false, false]);
+  });
+  it('the pages show only the rating questions that were asked', () => {
+    const g = read(run('tu0g')).questions, a = read(run('tu0a')).questions;
+    expect(ratingKinds([])).toEqual({ confidence: true, yesNo: false });
+    expect(ratingKinds(g)).toEqual({ confidence: true, yesNo: false });
+    expect(ratingKinds(a)).toEqual({ confidence: false, yesNo: true });
+    expect(ratingKinds([...a, ...g])).toEqual({ confidence: true, yesNo: true });
+  });
+});
+
 describe('tutorByVisit', () => {
   it('puts tutor time beside each scene visit', () => {
     const s = run('tu0a');
@@ -108,7 +143,7 @@ describe('tutorByVisit', () => {
 
 it('data checks: tutor events without the flag, unknown values, unmatched ratings', () => {
   const on = new Set(dataset.sessions.filter(hasTutor).map((s) => s.runId));
-  expect(tutorChecks(dataset.sessions.map(read), (id) => on.has(id))).toEqual({ unflaggedRuns: [run('tu0e').runId], unknownValues: 1, unmatchedRatings: 2 });
+  expect(tutorChecks(dataset.sessions.map(read), (id) => on.has(id))).toEqual({ unflaggedRuns: [run('tu0e').runId], unknownValues: 1, unmatchedRatings: 3 });
 });
 
 it('tutorPresence: whether there are tutor sessions, and the dev trials among them', () => {

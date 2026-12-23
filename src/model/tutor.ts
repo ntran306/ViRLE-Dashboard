@@ -3,7 +3,8 @@
 //
 //   tutor_question  one per exchange, written at its end   {n, heldMs, voiceWaitMs, spokenMs, endedBy, mode, concept,
 //                                                           trigger, status, citations, latencyMs?, requestId?}
-//   tutor_rating    {n, item helpful|clear, value yes|no}  tutor_hint {taskId, concept, level 1-3}
+//   tutor_rating    {n, item confidence, value 1-7}; older builds: {n, item helpful|clear, value yes|no}
+//                   (kept as they are, never converted)      tutor_hint {taskId, concept, level 1-3}
 //   tutor_link      {available}, on change only
 import { localDay, quantile } from './aggregate.ts';
 import type { EventRec } from './events.ts';
@@ -11,12 +12,16 @@ import type { Session } from './types.ts';
 
 const MODES = ['voice', 'typed', 'help'] as const;
 const STATUSES = ['ok', 'insufficient_evidence', 'private_input', 'busy', 'error', 'timeout'] as const;
-const ENDINGS = ['finished', 'scene_change', 'cancelled', 'timeout', 'error'] as const;
+/** skipped = the learner had the answer and stopped the voice: answered, not abandoned. */
+const ENDINGS = ['finished', 'skipped', 'scene_change', 'cancelled', 'timeout', 'error'] as const;
 /** A value no build is known to send reads "other". */
 export type TutorMode = (typeof MODES)[number] | 'other';
 export type TutorStatus = (typeof STATUSES)[number] | 'other';
 export type TutorEnding = (typeof ENDINGS)[number] | 'other';
 export type YesNo = 'yes' | 'no';
+export const CONFIDENCE_MAX = 7;
+/** This confidence or less is a low rating. Tunable. */
+export const CONFIDENCE_LOW = 3;
 
 export interface TutorQuestion {
   runId: string; sceneRow?: string; module?: string; scene?: string;
@@ -32,6 +37,8 @@ export interface TutorQuestion {
   /** 32 lowercase hex: the link to the answer text on the lab laptop. Anything else is dropped. */
   requestId?: string;
   helpful?: YesNo; clear?: YesNo;
+  /** "How confident are you that this answer is correct?", 1 (not at all) to 7 (completely). Absent = unrated, never 0. */
+  confidence?: number;
 }
 export interface TutorHint { runId: string; module?: string; scene?: string; level: 1 | 2 | 3 }
 
@@ -40,7 +47,7 @@ export interface RunTutor {
   runId: string;
   questions: TutorQuestion[];
   hints: TutorHint[];
-  /** Ratings with no question of that number, or whose question was asked in another scene row. */
+  /** Ratings with no question of that number, whose question was asked in another scene row, or a confidence outside 1–7. */
   unmatchedRatings: number;
   /** tutor_* events of any kind in the run. */
   eventCount: number;
@@ -56,7 +63,9 @@ export interface TutorSummary {
   refused: number;
   /** busy | error | timeout, among the exchanges in `failureDenominator`. */
   failed: number;
-  /** Ended by finished | timeout | error, i.e. not abandoned. */
+  /** Status ok, but the learner stopped the voice before its end. Part of `answered`. */
+  skipped: number;
+  /** Ended by finished | skipped | timeout | error, i.e. not abandoned. */
   failureDenominator: number;
   /** failed / failureDenominator, 0–1; undefined when nothing ran to its end. */
   failureRate?: number;
@@ -72,6 +81,13 @@ export interface TutorSummary {
   clearYes: number; clearNo: number; clearUnrated: number;
   /** yes / (yes + no), 0–100; undefined when nobody rated. */
   helpfulPct?: number; clearPct?: number;
+  /** How many questions got each confidence, 1 to 7. */
+  confidenceCounts: number[];
+  confidenceRated: number;
+  /** Answered questions without a confidence rating. */
+  confidenceUnrated: number;
+  /** Median of the ratings; undefined when nobody rated. */
+  confidenceMedian?: number;
   hintsByLevel: [number, number, number];
   /** Σ heldMs + voiceWaitMs + spokenMs. */
   tutorTimeMs: number;
@@ -115,40 +131,54 @@ export function parseTutor(runId: string, events: readonly EventRec[]): RunTutor
     const q = typeof n === 'number' ? byN.get(n) : undefined;
     if (!q || q.sceneRow !== e.sceneRow) { unmatchedRatings++; continue; }
     // The first rating of an item stands.
+    if (item === 'confidence') {
+      if (isConfidence(value)) q.confidence ??= value; else unmatchedRatings++;
+    }
     if ((item === 'helpful' || item === 'clear') && (value === 'yes' || value === 'no')) q[item] ??= value;
   }
   return { runId, questions, hints, unmatchedRatings, eventCount: mine.length };
 }
 
+const isConfidence = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 1 && v <= CONFIDENCE_MAX;
 const isFailure = (s: TutorStatus): boolean => s === 'busy' || s === 'error' || s === 'timeout';
 export const isAbandoned = (q: Pick<TutorQuestion, 'endedBy'>): boolean => q.endedBy === 'cancelled' || q.endedBy === 'scene_change';
 /** An abandoned exchange has no status when it ended before any reply, so "other" is expected there. */
 const isUnknown = (q: TutorQuestion): boolean => q.endedBy === 'other' || (q.status === 'other' && !isAbandoned(q));
 export const tutorTimeMs = (q: TutorQuestion): number => (q.heldMs ?? 0) + (q.voiceWaitMs ?? 0) + (q.spokenMs ?? 0);
-export const isLowRated = (q: TutorQuestion): boolean => q.helpful === 'no' || q.clear === 'no';
+export const isLowRated = (q: TutorQuestion): boolean => q.helpful === 'no' || q.clear === 'no' || (q.confidence !== undefined && q.confidence <= CONFIDENCE_LOW);
+
+/** Which rating questions these questions were asked: the pages show only those, and confidence when nobody rated yet. */
+export function ratingKinds(questions: readonly Pick<TutorQuestion, 'helpful' | 'clear' | 'confidence'>[]): { confidence: boolean; yesNo: boolean } {
+  const yesNo = questions.some((q) => q.helpful !== undefined || q.clear !== undefined);
+  return { confidence: !yesNo || questions.some((q) => q.confidence !== undefined), yesNo };
+}
 
 const pct = (part: number, whole: number): number | undefined => (whole ? (100 * part) / whole : undefined);
 
 export function summarizeTutor(where: Pick<TutorSummary, 'key' | 'module' | 'scene'>, questions: readonly TutorQuestion[], hints: readonly TutorHint[]): TutorSummary {
   const count = (f: (q: TutorQuestion) => boolean): number => questions.reduce((n, q) => n + (f(q) ? 1 : 0), 0);
-  const ended = questions.filter((q) => q.endedBy === 'finished' || q.endedBy === 'timeout' || q.endedBy === 'error');
+  const ended = questions.filter((q) => q.endedBy === 'finished' || q.endedBy === 'skipped' || q.endedBy === 'timeout' || q.endedBy === 'error');
   const failed = ended.filter((q) => isFailure(q.status)).length;
   const answered = count((q) => q.status === 'ok');
   const latency = questions.flatMap((q) => (q.latencyMs ? [q.latencyMs] : []));
   const [helpfulYes, helpfulNo] = [count((q) => q.helpful === 'yes'), count((q) => q.helpful === 'no')];
   const [clearYes, clearNo] = [count((q) => q.clear === 'yes'), count((q) => q.clear === 'no')];
+  const confidence = questions.flatMap((q) => (q.confidence === undefined ? [] : [q.confidence]));
   const level = (l: number): number => hints.filter((h) => h.level === l).length;
   return compact<TutorSummary>({
     ...where,
     questions: questions.length, answered,
     refused: count((q) => q.status === 'insufficient_evidence' || q.status === 'private_input'),
     failed, failureDenominator: ended.length, failureRate: ended.length ? failed / ended.length : undefined,
+    skipped: count((q) => q.status === 'ok' && q.endedBy === 'skipped'),
     abandoned: count(isAbandoned), unknown: count(isUnknown),
     latencyAvgMs: latency.length ? latency.reduce((s, x) => s + x, 0) / latency.length : undefined,
     latencyMedianMs: quantile(latency, 0.5), latencyP90Ms: quantile(latency, 0.9),
     citedPct: pct(count((q) => q.status === 'ok' && q.citations > 0), answered),
     helpfulYes, helpfulNo, helpfulUnrated: questions.length - helpfulYes - helpfulNo, helpfulPct: pct(helpfulYes, helpfulYes + helpfulNo),
     clearYes, clearNo, clearUnrated: questions.length - clearYes - clearNo, clearPct: pct(clearYes, clearYes + clearNo),
+    confidenceCounts: Array.from({ length: CONFIDENCE_MAX }, (_, i) => confidence.filter((c) => c === i + 1).length),
+    confidenceRated: confidence.length, confidenceUnrated: count((q) => q.status === 'ok' && q.confidence === undefined), confidenceMedian: quantile(confidence, 0.5),
     hintsByLevel: [level(1), level(2), level(3)],
     tutorTimeMs: questions.reduce((s, q) => s + tutorTimeMs(q), 0),
   });

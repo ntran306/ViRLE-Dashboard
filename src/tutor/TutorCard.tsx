@@ -4,9 +4,9 @@ import { Link } from 'react-router';
 import { DataTable } from '../components/DataTable.tsx';
 import ui from '../components/ui.module.css';
 import { fmtPct, fmtSecAsMin } from '../lib/format.ts';
-import { hasTutor, summarizeTutor, tutorByVisit, type Session, type VisitTutor } from '../model/index.ts';
+import { hasTutor, ratingKinds, summarizeTutor, tutorByVisit, type Session, type VisitTutor } from '../model/index.ts';
 import { useLinkTo } from '../state/url.ts';
-import { failurePct, failureText, ratingText, TUTOR_DEFS } from './tutorText.ts';
+import { confidenceText, failurePct, failureText, ratingText, TUTOR_DEFS } from './tutorText.ts';
 import { useTutorRuns } from './useTutorRuns.ts';
 
 /** Nothing on sessions without the tutor: no read either. */
@@ -22,6 +22,7 @@ function Card({ session }: { session: Session }) {
   const run = runs.get(session.runId);
   const error = errors.get(session.runId);
   const rows = useMemo(() => (run ? tutorByVisit(session, run) : []), [session, run]);
+  const kinds = ratingKinds(run?.questions ?? []);
   const all = run && summarizeTutor({ key: session.runId }, run.questions, run.hints);
   return (
     <section className={ui.card} aria-labelledby="tutor-card-title">
@@ -30,7 +31,7 @@ function Card({ session }: { session: Session }) {
           <h2 id="tutor-card-title" className={ui.cardTitle}>How much did they use the AI tutor?</h2>
           {all ? (
             <p className={ui.cardSub}>
-              {all.questions} question{all.questions === 1 ? '' : 's'} · helpful: {ratingText(all.helpfulYes, all.helpfulNo, all.helpfulPct)} · tutor time {fmtSecAsMin(all.tutorTimeMs / 1000)}
+              {all.questions} question{all.questions === 1 ? '' : 's'}{kinds.confidence ? <> · confidence: {confidenceText(all)}</> : null}{kinds.yesNo ? <> · helpful: {ratingText(all.helpfulYes, all.helpfulNo, all.helpfulPct)}</> : null} · tutor time {fmtSecAsMin(all.tutorTimeMs / 1000)}
               {all.questions ? <> · <Link className={ui.textLink} to={to('/tutor', { session: session.runId })}>See every question</Link></> : null}
             </p>
           ) : null}
@@ -50,7 +51,8 @@ function Card({ session }: { session: Session }) {
             { key: 'share', label: 'Share of scene', value: share, render: (r) => fmtPct(share(r)), num: true },
             { key: 'questions', label: 'Questions', value: (r) => r.summary.questions, num: true, title: TUTOR_DEFS.questions },
             { key: 'failure', label: 'Failure rate', value: (r) => failurePct(r.summary), render: (r) => failureText(r.summary), num: true, title: TUTOR_DEFS.failed },
-            { key: 'helpful', label: 'Helpful', value: (r) => r.summary.helpfulPct, render: (r) => ratingText(r.summary.helpfulYes, r.summary.helpfulNo, r.summary.helpfulPct), num: true, title: TUTOR_DEFS.helpful },
+            ...(kinds.confidence ? [{ key: 'confidence', label: 'Confidence', value: (r: VisitTutor) => r.summary.confidenceMedian, render: (r: VisitTutor) => confidenceText(r.summary), num: true, title: TUTOR_DEFS.confidence }] : []),
+            ...(kinds.yesNo ? [{ key: 'helpful', label: 'Helpful', value: (r: VisitTutor) => r.summary.helpfulPct, render: (r: VisitTutor) => ratingText(r.summary.helpfulYes, r.summary.helpfulNo, r.summary.helpfulPct), num: true, title: TUTOR_DEFS.helpful }] : []),
           ]}
         />
       ) : null}

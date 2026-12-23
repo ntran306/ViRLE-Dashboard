@@ -6,7 +6,7 @@ import ui from '../components/ui.module.css';
 import { tableCsv, type CsvColumn } from '../export/tableCsv.ts';
 import { fmtPct, fmtSecAsMin } from '../lib/format.ts';
 import type { TutorSummary } from '../model/index.ts';
-import { failurePct, failureText, fmtSec, ratingText, TUTOR_DEFS } from './tutorText.ts';
+import { confidenceText, failurePct, failureText, fmtSec, ratingText, TUTOR_DEFS } from './tutorText.ts';
 
 const NUMBERS: Column<TutorSummary>[] = [
   { key: 'questions', label: 'Questions', value: (s) => s.questions, num: true, title: TUTOR_DEFS.questions },
@@ -17,6 +17,7 @@ const NUMBERS: Column<TutorSummary>[] = [
   { key: 'median', label: 'Median response', value: (s) => s.latencyMedianMs, render: (s) => fmtSec(s.latencyMedianMs), num: true, title: TUTOR_DEFS.response },
   { key: 'p90', label: '90 % within', value: (s) => s.latencyP90Ms, render: (s) => fmtSec(s.latencyP90Ms), num: true, title: TUTOR_DEFS.p90 },
   { key: 'cited', label: 'With sources', value: (s) => s.citedPct, render: (s) => fmtPct(s.citedPct), num: true, title: TUTOR_DEFS.cited },
+  { key: 'confidence', label: 'Confidence', value: (s) => s.confidenceMedian, render: confidenceText, num: true, title: TUTOR_DEFS.confidence },
   { key: 'helpful', label: 'Helpful', value: (s) => s.helpfulPct, render: (s) => ratingText(s.helpfulYes, s.helpfulNo, s.helpfulPct), num: true, title: TUTOR_DEFS.helpful },
   { key: 'clear', label: 'Clear', value: (s) => s.clearPct, render: (s) => ratingText(s.clearYes, s.clearNo, s.clearPct), num: true, title: TUTOR_DEFS.clear },
   { key: 'hints', label: 'Hints 1 / 2 / 3', value: (s) => s.hintsByLevel[0] + s.hintsByLevel[1] + s.hintsByLevel[2], render: (s) => s.hintsByLevel.join(' / '), num: true, title: TUTOR_DEFS.hints },
@@ -26,17 +27,21 @@ const num = (label: string, value: (s: TutorSummary) => number | undefined): Csv
 const CSV: CsvColumn<TutorSummary>[] = [
   { key: 'module', label: 'module', value: (s) => s.module },
   { key: 'scene', label: 'scene', value: (s) => s.scene },
-  num('questions', (s) => s.questions), num('answered', (s) => s.answered), num('declined', (s) => s.refused), num('abandoned', (s) => s.abandoned),
+  num('questions', (s) => s.questions), num('answered', (s) => s.answered), num('skipped', (s) => s.skipped), num('declined', (s) => s.refused), num('abandoned', (s) => s.abandoned),
   num('failed', (s) => s.failed), num('failure_denominator', (s) => s.failureDenominator), num('failure_pct', failurePct), num('unknown', (s) => s.unknown),
   num('response_avg_ms', (s) => s.latencyAvgMs), num('response_median_ms', (s) => s.latencyMedianMs), num('response_p90_ms', (s) => s.latencyP90Ms),
   num('with_sources_pct', (s) => s.citedPct),
   num('helpful_yes', (s) => s.helpfulYes), num('helpful_no', (s) => s.helpfulNo), num('helpful_unrated', (s) => s.helpfulUnrated), num('helpful_pct', (s) => s.helpfulPct),
   num('clear_yes', (s) => s.clearYes), num('clear_no', (s) => s.clearNo), num('clear_unrated', (s) => s.clearUnrated), num('clear_pct', (s) => s.clearPct),
+  num('confidence_median', (s) => s.confidenceMedian), num('confidence_unrated', (s) => s.confidenceUnrated),
+  ...[1, 2, 3, 4, 5, 6, 7].map((k) => num(`confidence_${k}`, (s) => s.confidenceCounts[k - 1])),
   num('hints_level_1', (s) => s.hintsByLevel[0]), num('hints_level_2', (s) => s.hintsByLevel[1]), num('hints_level_3', (s) => s.hintsByLevel[2]),
   num('tutor_time_ms', (s) => s.tutorTimeMs),
 ];
 
-export function TutorSummaryTable({ by, rows }: { by: 'module' | 'scene'; rows: TutorSummary[] }) {
+/** `kinds`: which rating questions the learners in view were asked. The CSV always has both. */
+export function TutorSummaryTable({ by, rows, kinds }: { by: 'module' | 'scene'; rows: TutorSummary[]; kinds: { confidence: boolean; yesNo: boolean } }) {
+  const numbers = NUMBERS.filter((c) => (c.key === 'confidence' ? kinds.confidence : c.key === 'helpful' || c.key === 'clear' ? kinds.yesNo : true));
   const title = by === 'module' ? 'How does the tutor do in each module?' : 'And in each scene?';
   const names: Column<TutorSummary>[] = [
     {
@@ -51,7 +56,7 @@ export function TutorSummaryTable({ by, rows }: { by: 'module' | 'scene'; rows: 
         <h2 className={ui.cardTitle}>{title}</h2>
         <CsvButton id={`tutor-by-${by}`} title={`AI tutor by ${by}`} rows={rows.length} csv={() => tableCsv(by === 'scene' ? CSV : CSV.filter((c) => c.key !== 'scene'), rows)} />
       </header>
-      <DataTable columns={[...names, ...NUMBERS]} rows={rows} rowKey={(s) => s.key} caption={title} empty="No tutor questions or hints here." />
+      <DataTable columns={[...names, ...numbers]} rows={rows} rowKey={(s) => s.key} caption={title} empty="No tutor questions or hints here." />
     </section>
   );
 }

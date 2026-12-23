@@ -152,10 +152,13 @@ the live page says "No tutor sessions yet". The definitions are in `src/model/tu
 
 - **Runs**: `schemaVersion` 3 or later with `llmAssistant: true`, passing the filters; the last 30 days unless a date is
   set or "Show all dates" is pressed. Dev trials follow the same toggle as every page.
-- **Failure rate** = busy, error or timeout ÷ exchanges that ran to their end (`endedBy` finished, timeout or error).
+- **Failure rate** = busy, error or timeout ÷ exchanges that ran to their end (`endedBy` finished, skipped, timeout or error).
   *Abandoned* (cancelled, or left the scene) and *declined* (too little evidence, private information) are counted
   separately and are not failures.
 - **Ratings** join a question by run and `n`, and only within the same scene row. The first rating of an item stands.
+  Newer builds ask one question, `confidence` 1 to 7 (median, count per value; 3 or less is listed as doubted); older ones
+  asked `helpful` and `clear`, yes or no. Neither is converted into the other, and an unrated answer is never a 0.
+- **Skipped** (`endedBy: skipped`, status ok): the learner stopped the voice part-way. Counted as answered, not abandoned.
 - **Loading** (`src/data/tutorEvents.ts`): one `virleEvents/<runId>` read per run, 6 at a time, kept in the tab's memory.
   Live runs are read again every minute while a page is open. Never a listener, never in a frozen dataset.
 - **Data checks** (on the page, and in "Is the data clean?" on the Overview) cover the runs read in this tab: tutor

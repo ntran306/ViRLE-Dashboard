@@ -14,7 +14,7 @@ export function TutorChecks() {
   const lines = [
     c.unflaggedRuns.length ? `Tutor events on a run without the llmAssistant flag: ${plural(c.unflaggedRuns.length, 'run')} (${c.unflaggedRuns.slice(0, 5).join(', ')}${c.unflaggedRuns.length > 5 ? ', …' : ''}). Not counted on the Tutor page.` : null,
     c.unknownValues ? `${plural(c.unknownValues, 'question')} with a status or ending this dashboard doesn’t know. Left out of the failure rate.` : null,
-    c.unmatchedRatings ? `${plural(c.unmatchedRatings, 'rating')} that match no question in the same scene. Not counted.` : null,
+    c.unmatchedRatings ? `${plural(c.unmatchedRatings, 'rating')} that match no question in the same scene, or a confidence outside 1 to 7. Not counted.` : null,
   ].filter((x): x is string => x !== null);
   if (!lines.length) return null;
   return (
