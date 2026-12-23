@@ -106,7 +106,9 @@ describe('answersPoller', () => {
 
 describe('answer text stays on the screen', () => {
   const sources = readdirSync(`${ROOT}src`, { recursive: true, encoding: 'utf8' }).map((f) => `src/${f.replaceAll('\\', '/')}`).filter((f) => /\.tsx?$/.test(f) && !/\.test\.ts$/.test(f));
-  const code = (f: string) => readFileSync(ROOT + f, 'utf8');
+  // Each file is read once, here and not inside a test: on a busy computer three passes took longer than a test may.
+  const texts = new Map(sources.map((f) => [f, readFileSync(ROOT + f, 'utf8')]));
+  const code = (f: string) => texts.get(f) ?? readFileSync(ROOT + f, 'utf8');
 
   it('only the question list gets it, and only the laptop download gets the laptop CSV', () => {
     expect(sources.filter((f) => /useAnswers\(|answersPoller/.test(code(f))).sort()).toEqual(['src/tutor/QuestionList.tsx', 'src/tutor/useAnswers.ts']);
