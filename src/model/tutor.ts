@@ -23,6 +23,9 @@ export const CONFIDENCE_MAX = 7;
 /** This confidence or less is a low rating. Tunable. */
 export const CONFIDENCE_LOW = 3;
 
+/** What the learner started. The other triggers (mistake, success, reflection, revisit_check) are hints the tutor gives by itself. */
+const ASKED_TRIGGERS: readonly string[] = ['question', 'help'];
+
 export interface TutorQuestion {
   runId: string; sceneRow?: string; module?: string; scene?: string;
   /** Counts per app run; undefined when the event has no usable number. */
@@ -40,6 +43,9 @@ export interface TutorQuestion {
   /** "How confident are you that this answer is correct?", 1 (not at all) to 7 (completely). Absent = unrated, never 0. */
   confidence?: number;
 }
+/** The headset asks for a confidence rating only after an answer the learner asked for. */
+export const isRatable = (q: TutorQuestion): boolean => q.status === 'ok' && ASKED_TRIGGERS.includes(q.trigger);
+
 export interface TutorHint { runId: string; module?: string; scene?: string; level: 1 | 2 | 3 }
 
 /** The tutor events of one run. */
@@ -84,7 +90,7 @@ export interface TutorSummary {
   /** How many questions got each confidence, 1 to 7. */
   confidenceCounts: number[];
   confidenceRated: number;
-  /** Answered questions without a confidence rating. */
+  /** Answers the learner asked for, without a confidence rating. Hints the tutor gave by itself are never rated. */
   confidenceUnrated: number;
   /** Median of the ratings; undefined when nobody rated. */
   confidenceMedian?: number;
@@ -178,7 +184,7 @@ export function summarizeTutor(where: Pick<TutorSummary, 'key' | 'module' | 'sce
     helpfulYes, helpfulNo, helpfulUnrated: questions.length - helpfulYes - helpfulNo, helpfulPct: pct(helpfulYes, helpfulYes + helpfulNo),
     clearYes, clearNo, clearUnrated: questions.length - clearYes - clearNo, clearPct: pct(clearYes, clearYes + clearNo),
     confidenceCounts: Array.from({ length: CONFIDENCE_MAX }, (_, i) => confidence.filter((c) => c === i + 1).length),
-    confidenceRated: confidence.length, confidenceUnrated: count((q) => q.status === 'ok' && q.confidence === undefined), confidenceMedian: quantile(confidence, 0.5),
+    confidenceRated: confidence.length, confidenceUnrated: count((q) => isRatable(q) && q.confidence === undefined), confidenceMedian: quantile(confidence, 0.5),
     hintsByLevel: [level(1), level(2), level(3)],
     tutorTimeMs: questions.reduce((s, q) => s + tutorTimeMs(q), 0),
   });

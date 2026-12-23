@@ -33,8 +33,8 @@ export const failurePct = (s: TutorSummary): number | undefined => (s.failureRat
 export const failureText = (s: TutorSummary): string => (s.failureRate === undefined ? '–' : `${fmtPct(failurePct(s))} (${s.failed} of ${s.failureDenominator})`);
 /** "5.5 of 7"; "–" when nobody rated. */
 export const confidenceMedianText = (median: number | undefined): string => (median === undefined ? '–' : `${median} of 7`);
-/** "5.5 of 7 (3 of 4 rated)"; "unrated" when nobody rated. */
+/** "5.5 of 7 (3 of 4 rated)"; "unrated" when nobody rated; "–" when nothing could be rated (only hints the tutor gave by itself). */
 export const confidenceText = (s: TutorSummary): string =>
-  s.confidenceRated ? `${confidenceMedianText(s.confidenceMedian)} (${s.confidenceRated} of ${s.confidenceRated + s.confidenceUnrated} rated)` : 'unrated';
+  s.confidenceRated ? `${confidenceMedianText(s.confidenceMedian)} (${s.confidenceRated} of ${s.confidenceRated + s.confidenceUnrated} rated)` : s.confidenceUnrated ? 'unrated' : '–';
 /** "67 % (2 of 3)"; "unrated" when nobody rated. */
 export const ratingText = (yes: number, no: number, pct: number | undefined): string => (pct === undefined ? 'unrated' : `${fmtPct(pct)} (${yes} of ${yes + no})`);

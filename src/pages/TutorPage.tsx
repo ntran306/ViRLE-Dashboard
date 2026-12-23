@@ -141,7 +141,7 @@ function Insights({ hiddenDev }: { hiddenDev: number }) {
             <Stat label="Median response" value={fmtSec(all.latencyMedianMs)} title={`${TUTOR_DEFS.response} Average ${fmtSec(all.latencyAvgMs)}; 9 of 10 within ${fmtSec(all.latencyP90Ms)}.`} />
             <Stat label="With sources" value={fmtPct(all.citedPct)} title={TUTOR_DEFS.cited} />
             {kinds.confidence ? (
-              <Stat label="Confidence" value={all.confidenceRated ? confidenceMedianText(all.confidenceMedian) : 'unrated'}
+              <Stat label="Confidence" value={all.confidenceRated ? confidenceMedianText(all.confidenceMedian) : all.confidenceUnrated ? 'unrated' : '–'}
                 title={`${TUTOR_DEFS.confidence} ${all.confidenceRated} rated, ${all.confidenceUnrated} answers unrated. Ratings 1 to 7: ${all.confidenceCounts.join(', ')}.`} />
             ) : null}
             {kinds.yesNo ? (

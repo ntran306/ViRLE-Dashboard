@@ -5,7 +5,7 @@ import { Fragment } from 'react';
 import { CsvButton } from '../components/CsvButton.tsx';
 import ui from '../components/ui.module.css';
 import { tableCsv } from '../export/tableCsv.ts';
-import { ratingKinds, tutorTimeMs, type TutorQuestion } from '../model/index.ts';
+import { isRatable, ratingKinds, tutorTimeMs, type TutorQuestion } from '../model/index.ts';
 import { etClockSec } from '../model/sceneTimeline.ts';
 import type { AnswersSnapshot } from './answersPoller.ts';
 import { QUESTION_CSV } from './questionCsv.ts';
@@ -64,7 +64,7 @@ export function QuestionList({ runId, questions }: { runId: string; questions: T
                     <td>{q.scene ?? 'unknown'}</td><td>{q.mode}</td><td>{q.concept || '–'}</td><td>{q.trigger || '–'}</td>
                     <td>{statusText(q)}</td><td>{endedText(q.endedBy)}</td>
                     <td className={ui.num}>{q.citations}</td><td className={ui.num}>{fmtSec(q.latencyMs || undefined)}</td><td className={ui.num}>{fmtSec(tutorTimeMs(q))}</td>
-                    {kinds.confidence ? <td className={ui.num}>{q.confidence ?? (q.status === 'ok' ? 'unrated' : '–')}</td> : null}
+                    {kinds.confidence ? <td className={ui.num}>{q.confidence ?? (isRatable(q) ? 'unrated' : '–')}</td> : null}
                     {kinds.yesNo ? <><td>{q.helpful ?? '–'}</td><td>{q.clear ?? '–'}</td></> : null}
                   </tr>
                   {answer ? (
