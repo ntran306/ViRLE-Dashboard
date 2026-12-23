@@ -331,6 +331,55 @@
         }
       }
     },
+    "virleTutor": {
+      ".read": "auth != null && auth.token.email_verified == true && root.child('dashboardReaders').child(auth.token.email.toLowerCase().replace('.', ',')).val() == true",
+      "$runId": {
+        "$rowKey": {
+          "$nKey": {
+            ".write": "!data.exists() && newData.exists()",
+            ".validate": "$nKey.matches(/^[0-9]{3}$/) && $rowKey.beginsWith($runId + '_') && newData.hasChildren(['n', 'runId', 'group', 'module', 'scene', 'headsetMs', 'serverMs', 'build', 'mode', 'status', 'endedBy', 'schemaVersion'])",
+            "n": { ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 999 && ('00' + newData.val()).endsWith($nKey)" },
+            "runId": { ".validate": "newData.isString() && newData.val() == $runId" },
+            "requestId": { ".validate": "newData.isString() && newData.val().matches(/^[0-9a-f]{32}$/)" },
+            "group": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 100" },
+            "module": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 100" },
+            "scene": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 100" },
+            "activityId": { ".validate": "newData.isString() && newData.val().length <= 100" },
+            "sceneAttempt": { ".validate": "newData.isNumber()" },
+            "headsetMs": { ".validate": "newData.isNumber()" },
+            "serverMs": { ".validate": "newData.isNumber() && newData.val() == now" },
+            "build": { ".validate": "newData.isString() && newData.val().length <= 100" },
+            "mode": { ".validate": "newData.isString() && (newData.val() == 'voice' || newData.val() == 'typed' || newData.val() == 'help' || newData.val() == 'other')" },
+            "concept": { ".validate": "newData.isString() && newData.val().length <= 64" },
+            "trigger": { ".validate": "newData.isString() && newData.val().length <= 64" },
+            "status": { ".validate": "newData.isString() && (newData.val() == 'ok' || newData.val() == 'insufficient_evidence' || newData.val() == 'private_input' || newData.val() == 'busy' || newData.val() == 'error' || newData.val() == 'timeout' || newData.val() == 'other')" },
+            "endedBy": { ".validate": "newData.isString() && (newData.val() == 'finished' || newData.val() == 'scene_change' || newData.val() == 'cancelled' || newData.val() == 'timeout' || newData.val() == 'error' || newData.val() == 'other')" },
+            "latencyMs": { ".validate": "newData.isNumber() && newData.val() >= 0" },
+            "citations": { ".validate": "newData.isNumber() && newData.val() >= 0" },
+            "questionText": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 600 && newData.parent().child('requestId').exists() && (newData.parent().child('mode').val() == 'voice' || newData.parent().child('mode').val() == 'typed') && (newData.parent().child('status').val() == 'ok' || newData.parent().child('status').val() == 'insufficient_evidence')" },
+            "answerText": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 1600 && newData.parent().child('status').val() == 'ok'" },
+            "followUpText": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 240 && newData.parent().child('status').val() == 'ok'" },
+            "sources": {
+              ".validate": "newData.parent().child('status').val() == 'ok'",
+              "$source": {
+                ".validate": "$source.matches(/^c[1-8]$/) && newData.hasChildren()",
+                "label": { ".validate": "newData.isString() && newData.val().length <= 20" },
+                "sourceId": { ".validate": "newData.isString() && newData.val().length <= 80" },
+                "title": { ".validate": "newData.isString() && newData.val().length <= 300" },
+                "location": { ".validate": "newData.isString() && newData.val().length <= 300" },
+                "url": { ".validate": "newData.isString() && newData.val().length <= 1000" },
+                "$other": { ".validate": false }
+              }
+            },
+            "provider": { ".validate": "newData.isString() && newData.val().length <= 40" },
+            "model": { ".validate": "newData.isString() && newData.val().length <= 80" },
+            "errorCode": { ".validate": "newData.isString() && newData.val().matches(/^[a-z_]{1,40}$/) && newData.parent().child('status').val() != 'ok'" },
+            "schemaVersion": { ".validate": "newData.isNumber() && newData.val() == 3" },
+            "$other": { ".validate": false }
+          }
+        }
+      }
+    },
     "virleParticipants": {
       ".read": "auth != null && auth.token.email_verified == true && root.child('dashboardReaders').child(auth.token.email.toLowerCase().replace('.', ',')).val() == true",
       "$pid": {

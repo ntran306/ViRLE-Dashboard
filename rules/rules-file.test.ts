@@ -1,4 +1,6 @@
-// database.rules.json = the rules the user published on 2026-12-12 (rules/published-2026-12-12.rules.json, what is
+// database.rules.json = the rules published on 2026-12-22: the 2026-12-20 rules plus virleTutor (last describe). The rest
+// of this comment is how the 2026-12-20 file was built:
+// the 2026-12-20 file = the rules the user published on 2026-12-12 (rules/published-2026-12-12.rules.json, what is
 // live) plus two unpublished batches, published together in one paste:
 //   1. the custom labels (PLAN.md §14), four new children of dashboard/ inserted between notes and frozen (labelDefs,
 //      labelDefHistory, sessionLabels, sessionLabelHistory); rules/base-2026-12-17-labels.rules.json is main's file
@@ -25,7 +27,7 @@ import { describe, expect, it } from 'vitest';
 
 const read = (name: string) => readFileSync(resolve(import.meta.dirname, name), 'utf8').replace(/\r\n/g, '\n');
 const CURRENT = read('../database.rules.json');
-/** Published by hand on 2026-12-20 (labels + schemaVersion 3 in one paste): what is live now. */
+/** Published by hand on 2026-12-20 (labels + schemaVersion 3 in one paste), replaced on 2026-12-22. */
 const PUBLISHED_1220 = read('published-2026-12-20.rules.json');
 /** main's rules before schemaVersion 3: the 12-12 rules + the custom labels block. */
 const LABELS_BASE = read('base-2026-12-17-labels.rules.json');
@@ -434,8 +436,7 @@ describe('the labels base (base-2026-12-17-labels) = the 2026-12-12 rules + the 
 // Published 2026-12-20 (rules/published-2026-12-20.rules.json, the live baseline from then on; 12-12 kept as history).
 
 describe('the 2026-12-20 publish', () => {
-  it('database.rules.json is byte-identical to the rules published on 2026-12-20 (and to the v3 candidate)', () => {
-    expect(CURRENT).toBe(PUBLISHED_1220);
+  it('the published file is byte-identical to the v3 candidate', () => {
     expect(read('v3-candidate.rules.json')).toBe(PUBLISHED_1220);
   });
 });
@@ -448,13 +449,13 @@ const V3_EVENTS = ['run_start', 'login', 'scene_enter', 'scene_exit', 'answer', 
 const V3_CODES = ['wrong_spot', 'wrong_choice', 'wrong_touch', 'wrong_order', 'dropped'];
 const WRITE_ONCE = '!data.exists() && newData.exists()';
 
-describe('database.rules.json = the labels base + the schemaVersion 3 blocks', () => {
-  const cur = JSON.parse(CURRENT) as Rules;
+describe('the 2026-12-20 rules = the labels base + the schemaVersion 3 blocks', () => {
+  const cur = JSON.parse(PUBLISHED_1220) as Rules;
   const base = JSON.parse(LABELS_BASE) as Rules;
   const isReader = (base.rules.virle as Record<string, string>)['.read'];
   const isAdmin = isReader.replace("root.child('dashboardReaders')", "root.child('dashboardAdmins')");
   const author = "newData.child('by').val() == auth.token.email && newData.child('atMs').val() == now";
-  const lines = CURRENT.split('\n');
+  const lines = PUBLISHED_1220.split('\n');
   const dStart = lines.indexOf('      "idBatches": {');
   const dEnd = lines.indexOf('      "frozen": {');
   const tStart = lines.indexOf('    "dashboardAdmins": {');
@@ -541,7 +542,36 @@ describe('database.rules.json = the labels base + the schemaVersion 3 blocks', (
     expect(Object.keys(batches)).toEqual(['.write', '.validate', 'site', 'fromSerial', 'toSerial', 'count', 'by', 'atMs', '$other']);
   });
 
-  it('nothing for the tutor yet (virleTutor waits for IRB sign-off)', () => {
-    expect(CURRENT).not.toContain('virleTutor');
+});
+
+// ---- virleTutor: database.rules.json = the 2026-12-20 rules + one top-level block ----------------------------------
+// Published 2026-12-22 (rules/published-2026-12-22.rules.json, the baseline from then on; 12-20 kept as history).
+
+describe('database.rules.json = the 2026-12-20 rules + virleTutor', () => {
+  const cur = JSON.parse(CURRENT) as Rules;
+  const live = JSON.parse(PUBLISHED_1220) as Rules;
+  const isReader = (live.rules.virle as Record<string, string>)['.read'];
+  const lines = CURRENT.split('\n');
+  const from = lines.indexOf('    "virleTutor": {');
+  const to = lines.indexOf('    "virleParticipants": {');
+
+  it('is byte-identical to the file published on 2026-12-22', () => {
+    expect(CURRENT).toBe(read('published-2026-12-22.rules.json'));
+  });
+
+  it('cutting the block out gives the 2026-12-20 file byte for byte', () => {
+    expect(0 < from && from < to).toBe(true);
+    expect(Object.keys(JSON.parse(`{${lines.slice(from, to).join('\n').replace(/,\s*$/, '')}}`))).toEqual(['virleTutor']);
+    expect([...lines.slice(0, from), ...lines.slice(to)].join('\n')).toBe(PUBLISHED_1220);
+  });
+
+  it('every other node is deep-equal; read by readers only; one write-once rule, at the record; closed keys', () => {
+    for (const k of Object.keys(live.rules)) expect(JSON.stringify(cur.rules[k])).toBe(JSON.stringify(live.rules[k]));
+    expect(Object.keys(cur.rules).filter((k) => !(k in live.rules))).toEqual(['virleTutor']);
+    expect(rulesOf(cur.rules.virleTutor, '.read')).toEqual([['', isReader]]);
+    expect(rulesOf(cur.rules.virleTutor, '.write')).toEqual([['/$runId/$rowKey/$nKey', WRITE_ONCE]]);
+    const rec = (cur.rules.virleTutor as Record<string, Record<string, Record<string, Node>>>).$runId.$rowKey.$nKey;
+    expect(rec.$other).toEqual({ '.validate': false });
+    expect((rec.sources as Record<string, Node>).$source.$other).toEqual({ '.validate': false });
   });
 });

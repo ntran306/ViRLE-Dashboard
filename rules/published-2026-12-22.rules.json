@@ -1,0 +1,430 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "dashboardReaders": { ".read": false, ".write": false },
+    "dashboardFlags": {
+      ".read": "auth != null && auth.token.email_verified == true && root.child('dashboardReaders').child(auth.token.email.toLowerCase().replace('.', ',')).val() == true",
+      "$runId": {
+        ".write": "auth != null && auth.token.email_verified == true && root.child('dashboardReaders').child(auth.token.email.toLowerCase().replace('.', ',')).val() == true && newData.exists() && root.child('virle').child('runs').child($runId).exists()",
+        ".validate": "newData.hasChildren(['devTrial', 'by', 'atMs']) && newData.child('by').val() == auth.token.email && newData.child('atMs').val() == now",
+        "devTrial": { ".validate": "newData.isBoolean()" },
+        "by": { ".validate": "newData.isString() && newData.val() == auth.token.email" },
+        "atMs": { ".validate": "newData.isNumber() && newData.val() == now" },
+        "note": { ".validate": "newData.isString() && newData.val().length <= 200" },
+        "reason": { ".validate": "newData.isString() && (newData.val() == 'dev_trial' || newData.val() == 'pilot' || newData.val() == 'withdrew' || newData.val() == 'duplicate') && newData.parent().child('devTrial').val() == true" },
+        "$other": { ".validate": false }
+      }
+    },
+    "dashboardFlagHistory": {
+      ".read": "auth != null && auth.token.email_verified == true && root.child('dashboardReaders').child(auth.token.email.toLowerCase().replace('.', ',')).val() == true",
+      "$runId": {
+        "$entryId": {
+          ".write": "auth != null && auth.token.email_verified == true && root.child('dashboardReaders').child(auth.token.email.toLowerCase().replace('.', ',')).val() == true && !data.exists() && newData.exists() && root.child('virle').child('runs').child($runId).exists()",
+          ".validate": "newData.hasChildren(['devTrial', 'by', 'atMs']) && newData.child('by').val() == auth.token.email && newData.child('atMs').val() == now",
+          "devTrial": { ".validate": "newData.isBoolean()" },
+          "by": { ".validate": "newData.isString() && newData.val() == auth.token.email" },
+          "atMs": { ".validate": "newData.isNumber() && newData.val() == now" },
+          "note": { ".validate": "newData.isString() && newData.val().length <= 200" },
+          "reason": { ".validate": "newData.isString() && (newData.val() == 'dev_trial' || newData.val() == 'pilot' || newData.val() == 'withdrew' || newData.val() == 'duplicate') && newData.parent().child('devTrial').val() == true" },
+          "$other": { ".validate": false }
+        }
+      }
+    },
+    "dashboardStatus": {
+      ".read": "auth != null && auth.token.email_verified == true && root.child('dashboardReaders').child(auth.token.email.toLowerCase().replace('.', ',')).val() == true",
+      "$runId": {
+        ".write": "auth != null && auth.token.email_verified == true && root.child('dashboardReaders').child(auth.token.email.toLowerCase().replace('.', ',')).val() == true && newData.exists() && root.child('virle').child('runs').child($runId).exists()",
+        ".validate": "newData.hasChildren(['by', 'atMs']) && newData.child('by').val() == auth.token.email && newData.child('atMs').val() == now && ((newData.child('cleared').val() == true && !newData.hasChild('status')) || (newData.child('cleared').val() != true && newData.hasChild('status')))",
+        "status": { ".validate": "newData.isString() && (newData.val() == 'completed' || newData.val() == 'quit_early' || newData.val() == 'in_progress')" },
+        "by": { ".validate": "newData.isString() && newData.val() == auth.token.email" },
+        "atMs": { ".validate": "newData.isNumber() && newData.val() == now" },
+        "note": { ".validate": "newData.isString() && newData.val().length <= 200" },
+        "cleared": { ".validate": "newData.isBoolean()" },
+        "$other": { ".validate": false }
+      }
+    },
+    "dashboardStatusHistory": {
+      ".read": "auth != null && auth.token.email_verified == true && root.child('dashboardReaders').child(auth.token.email.toLowerCase().replace('.', ',')).val() == true",
+      "$runId": {
+        "$entryId": {
+          ".write": "auth != null && auth.token.email_verified == true && root.child('dashboardReaders').child(auth.token.email.toLowerCase().replace('.', ',')).val() == true && !data.exists() && newData.exists() && root.child('virle').child('runs').child($runId).exists()",
+          ".validate": "newData.hasChildren(['by', 'atMs']) && newData.child('by').val() == auth.token.email && newData.child('atMs').val() == now && ((newData.child('cleared').val() == true && !newData.hasChild('status')) || (newData.child('cleared').val() != true && newData.hasChild('status')))",
+          "status": { ".validate": "newData.isString() && (newData.val() == 'completed' || newData.val() == 'quit_early' || newData.val() == 'in_progress')" },
+          "by": { ".validate": "newData.isString() && newData.val() == auth.token.email" },
+          "atMs": { ".validate": "newData.isNumber() && newData.val() == now" },
+          "note": { ".validate": "newData.isString() && newData.val().length <= 200" },
+          "cleared": { ".validate": "newData.isBoolean()" },
+          "$other": { ".validate": false }
+        }
+      }
+    },
+    "dashboard": {
+      ".read": "auth != null && auth.token.email_verified == true && root.child('dashboardReaders').child(auth.token.email.toLowerCase().replace('.', ',')).val() == true",
+      "summary": {
+        ".read": "(auth != null && auth.token.email_verified == true && root.child('dashboardReaders').child(auth.token.email.toLowerCase().replace('.', ',')).val() == true) || (auth != null && auth.token.email_verified == true && root.child('dashboardViewers').child(auth.token.email.toLowerCase().replace('.', ',')).val() == true)",
+        "latest": {
+          ".write": "auth != null && auth.token.email_verified == true && root.child('dashboardReaders').child(auth.token.email.toLowerCase().replace('.', ',')).val() == true && newData.exists()",
+          ".validate": "newData.hasChildren(['by', 'atMs', 'dashboardVersion', 'rulesVersion', 'schema', 'json']) && newData.child('by').val() == auth.token.email && newData.child('atMs').val() == now",
+          "by": { ".validate": "newData.isString() && newData.val() == auth.token.email" },
+          "atMs": { ".validate": "newData.isNumber() && newData.val() == now" },
+          "dashboardVersion": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 100" },
+          "rulesVersion": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 100" },
+          "schema": { ".validate": "newData.isNumber() && newData.val() == 1" },
+          "json": { ".validate": "newData.isString() && newData.val().length >= 2 && newData.val().length <= 200000" },
+          "$other": { ".validate": false }
+        }
+      },
+      "summaryHistory": {
+        ".read": "(auth != null && auth.token.email_verified == true && root.child('dashboardReaders').child(auth.token.email.toLowerCase().replace('.', ',')).val() == true) || (auth != null && auth.token.email_verified == true && root.child('dashboardViewers').child(auth.token.email.toLowerCase().replace('.', ',')).val() == true)",
+        "$entryId": {
+          ".write": "auth != null && auth.token.email_verified == true && root.child('dashboardReaders').child(auth.token.email.toLowerCase().replace('.', ',')).val() == true && !data.exists() && newData.exists()",
+          ".validate": "$entryId.matches(/^[-A-Za-z0-9_]{20}$/) && newData.hasChildren(['by', 'atMs', 'dashboardVersion', 'rulesVersion', 'schema', 'json']) && newData.child('by').val() == auth.token.email && newData.child('atMs').val() == now",
+          "by": { ".validate": "newData.isString() && newData.val() == auth.token.email" },
+          "atMs": { ".validate": "newData.isNumber() && newData.val() == now" },
+          "dashboardVersion": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 100" },
+          "rulesVersion": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 100" },
+          "schema": { ".validate": "newData.isNumber() && newData.val() == 1" },
+          "json": { ".validate": "newData.isString() && newData.val().length >= 2 && newData.val().length <= 200000" },
+          "$other": { ".validate": false }
+        }
+      },
+      "notes": {
+        "$runId": {
+          "$noteId": {
+            ".write": "auth != null && auth.token.email_verified == true && root.child('dashboardReaders').child(auth.token.email.toLowerCase().replace('.', ',')).val() == true && !data.exists() && newData.exists() && root.child('virle').child('runs').child($runId).exists()",
+            ".validate": "$noteId.matches(/^[-A-Za-z0-9_]{20}$/) && newData.hasChildren(['text', 'by', 'atMs']) && newData.child('by').val() == auth.token.email && newData.child('atMs').val() == now",
+            "text": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 1000" },
+            "by": { ".validate": "newData.isString() && newData.val() == auth.token.email" },
+            "atMs": { ".validate": "newData.isNumber() && newData.val() == now" },
+            "$other": { ".validate": false }
+          }
+        }
+      },
+      "labelDefs": {
+        "$labelId": {
+          ".write": "auth != null && auth.token.email_verified == true && root.child('dashboardReaders').child(auth.token.email.toLowerCase().replace('.', ',')).val() == true && newData.exists()",
+          ".validate": "$labelId.matches(/^[-A-Za-z0-9_]{20}$/) && newData.hasChildren(['name', 'color', 'archived', 'by', 'atMs']) && newData.child('by').val() == auth.token.email && newData.child('atMs').val() == now",
+          "name": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 40 && !newData.val().beginsWith(' ') && !newData.val().endsWith(' ')" },
+          "color": { ".validate": "newData.isString() && (newData.val() == 'slate' || newData.val() == 'blue' || newData.val() == 'teal' || newData.val() == 'green' || newData.val() == 'amber' || newData.val() == 'orange' || newData.val() == 'red' || newData.val() == 'purple')" },
+          "description": { ".validate": "newData.isString() && newData.val().length <= 200" },
+          "archived": { ".validate": "newData.isBoolean()" },
+          "by": { ".validate": "newData.isString() && newData.val() == auth.token.email" },
+          "atMs": { ".validate": "newData.isNumber() && newData.val() == now" },
+          "$other": { ".validate": false }
+        }
+      },
+      "labelDefHistory": {
+        "$labelId": {
+          "$entryId": {
+            ".write": "auth != null && auth.token.email_verified == true && root.child('dashboardReaders').child(auth.token.email.toLowerCase().replace('.', ',')).val() == true && !data.exists() && newData.exists() && newData.parent().parent().parent().child('labelDefs').child($labelId).exists()",
+            ".validate": "$entryId.matches(/^[-A-Za-z0-9_]{20}$/) && newData.hasChildren(['name', 'color', 'archived', 'by', 'atMs']) && newData.child('by').val() == auth.token.email && newData.child('atMs').val() == now",
+            "name": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 40 && !newData.val().beginsWith(' ') && !newData.val().endsWith(' ')" },
+            "color": { ".validate": "newData.isString() && (newData.val() == 'slate' || newData.val() == 'blue' || newData.val() == 'teal' || newData.val() == 'green' || newData.val() == 'amber' || newData.val() == 'orange' || newData.val() == 'red' || newData.val() == 'purple')" },
+            "description": { ".validate": "newData.isString() && newData.val().length <= 200" },
+            "archived": { ".validate": "newData.isBoolean()" },
+            "by": { ".validate": "newData.isString() && newData.val() == auth.token.email" },
+            "atMs": { ".validate": "newData.isNumber() && newData.val() == now" },
+            "$other": { ".validate": false }
+          }
+        }
+      },
+      "sessionLabels": {
+        "$runId": {
+          "$labelId": {
+            ".write": "auth != null && auth.token.email_verified == true && root.child('dashboardReaders').child(auth.token.email.toLowerCase().replace('.', ',')).val() == true && newData.exists() && root.child('virle').child('runs').child($runId).exists() && root.child('dashboard').child('labelDefs').child($labelId).exists()",
+            ".validate": "newData.hasChildren(['on', 'by', 'atMs']) && newData.child('by').val() == auth.token.email && newData.child('atMs').val() == now",
+            "on": { ".validate": "newData.isBoolean()" },
+            "by": { ".validate": "newData.isString() && newData.val() == auth.token.email" },
+            "atMs": { ".validate": "newData.isNumber() && newData.val() == now" },
+            "note": { ".validate": "newData.isString() && newData.val().length <= 200" },
+            "$other": { ".validate": false }
+          }
+        }
+      },
+      "sessionLabelHistory": {
+        "$runId": {
+          "$entryId": {
+            ".write": "auth != null && auth.token.email_verified == true && root.child('dashboardReaders').child(auth.token.email.toLowerCase().replace('.', ',')).val() == true && !data.exists() && newData.exists() && root.child('virle').child('runs').child($runId).exists()",
+            ".validate": "$entryId.matches(/^[-A-Za-z0-9_]{20}$/) && newData.hasChildren(['labelId', 'on', 'by', 'atMs']) && newData.child('by').val() == auth.token.email && newData.child('atMs').val() == now && newData.child('labelId').isString() && newData.child('labelId').val().matches(/^[-A-Za-z0-9_]{20}$/) && root.child('dashboard').child('labelDefs').child(newData.child('labelId').val()).exists()",
+            "labelId": { ".validate": "newData.isString() && newData.val().matches(/^[-A-Za-z0-9_]{20}$/)" },
+            "on": { ".validate": "newData.isBoolean()" },
+            "by": { ".validate": "newData.isString() && newData.val() == auth.token.email" },
+            "atMs": { ".validate": "newData.isNumber() && newData.val() == now" },
+            "note": { ".validate": "newData.isString() && newData.val().length <= 200" },
+            "$other": { ".validate": false }
+          }
+        }
+      },
+      "idBatches": {
+        "$batchId": {
+          ".write": "auth != null && auth.token.email_verified == true && root.child('dashboardAdmins').child(auth.token.email.toLowerCase().replace('.', ',')).val() == true && !data.exists() && newData.exists()",
+          ".validate": "$batchId.matches(/^[-A-Za-z0-9_]{20}$/) && newData.hasChildren(['site', 'fromSerial', 'toSerial', 'count', 'by', 'atMs']) && newData.child('by').val() == auth.token.email && newData.child('atMs').val() == now && newData.child('toSerial').val() >= newData.child('fromSerial').val() && newData.child('count').val() == newData.child('toSerial').val() - newData.child('fromSerial').val() + 1",
+          "site": { ".validate": "newData.isNumber() && newData.val() % 1 == 0 && newData.val() >= 1 && newData.val() <= 8" },
+          "fromSerial": { ".validate": "newData.isNumber() && newData.val() % 1 == 0 && newData.val() >= 1 && newData.val() <= 9999" },
+          "toSerial": { ".validate": "newData.isNumber() && newData.val() % 1 == 0 && newData.val() >= 1 && newData.val() <= 9999" },
+          "count": { ".validate": "newData.isNumber() && newData.val() % 1 == 0 && newData.val() >= 1 && newData.val() <= 9999" },
+          "by": { ".validate": "newData.isString() && newData.val() == auth.token.email" },
+          "atMs": { ".validate": "newData.isNumber() && newData.val() == now" },
+          "$other": { ".validate": false }
+        }
+      },
+      "m4QuestionsHistory": {
+        "$entryId": {
+          ".write": "auth != null && auth.token.email_verified == true && root.child('dashboardAdmins').child(auth.token.email.toLowerCase().replace('.', ',')).val() == true && !data.exists() && newData.exists()",
+          ".validate": "$entryId.matches(/^[-A-Za-z0-9_]{20}$/) && newData.hasChildren(['version', 'questions', 'by', 'atMs']) && newData.child('by').val() == auth.token.email && newData.child('atMs').val() == now",
+          "version": { ".validate": "newData.isNumber() && newData.val() % 1 == 0 && newData.val() >= 1" },
+          "updatedAtMs": { ".validate": "newData.isNumber()" },
+          "locked": { ".validate": "newData.isBoolean()" },
+          "questions": {
+            ".validate": "newData.hasChildren(['pre1', 'pre2', 'pre3', 'post1', 'post2', 'post3'])",
+            "$qid": {
+              ".validate": "$qid.matches(/^(pre|post)[1-3]$/) && newData.hasChildren(['stem', 'options', 'correctSlot'])",
+              "stem": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 300" },
+              "options": {
+                ".validate": "newData.hasChildren(['0', '1', '2']) && newData.child('0/id').val() != newData.child('1/id').val() && newData.child('0/id').val() != newData.child('2/id').val() && newData.child('1/id').val() != newData.child('2/id').val()",
+                "$slot": {
+                  ".validate": "$slot.matches(/^[0-2]$/) && newData.hasChildren(['id', 'text'])",
+                  "id": { ".validate": "newData.isString() && newData.val().matches(/^[a-z0-9_]{1,48}$/)" },
+                  "text": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 300" },
+                  "$other": { ".validate": false }
+                }
+              },
+              "correctSlot": { ".validate": "newData.isNumber() && (newData.val() == 0 || newData.val() == 1 || newData.val() == 2)" },
+              "$other": { ".validate": false }
+            }
+          },
+          "by": { ".validate": "newData.isString() && newData.val() == auth.token.email" },
+          "atMs": { ".validate": "newData.isNumber() && newData.val() == now" },
+          "note": { ".validate": "newData.isString() && newData.val().length <= 200" },
+          "$other": { ".validate": false }
+        }
+      },
+      "frozen": {
+        "$id": {
+          ".write": "auth != null && auth.token.email_verified == true && root.child('dashboardReaders').child(auth.token.email.toLowerCase().replace('.', ',')).val() == true && !data.exists() && newData.exists()",
+          ".validate": "$id.matches(/^[0-9]{4}-[0-9]{2}-[0-9]{2}_[-A-Za-z0-9_]{20}$/) && newData.hasChildren(['by', 'atMs', 'dashboardVersion', 'rulesVersion', 'rawSha256', 'analysisCsv']) && newData.child('by').val() == auth.token.email && newData.child('atMs').val() == now",
+          "by": { ".validate": "newData.isString() && newData.val() == auth.token.email" },
+          "atMs": { ".validate": "newData.isNumber() && newData.val() == now" },
+          "dashboardVersion": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 100" },
+          "rulesVersion": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 100" },
+          "rawSha256": { ".validate": "newData.isString() && newData.val().matches(/^[0-9a-f]{64}$/)" },
+          "analysisCsv": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 2000000" },
+          "$other": { ".validate": false }
+        }
+      },
+      "surveys": {
+        "$datasetId": {
+          ".write": "auth != null && auth.token.email_verified == true && root.child('dashboardReaders').child(auth.token.email.toLowerCase().replace('.', ',')).val() == true && !data.exists() && newData.exists()",
+          ".validate": "$datasetId.matches(/^[-A-Za-z0-9_]{20}$/) && newData.hasChildren(['name', 'instrument', 'by', 'atMs', 'columns', 'rows']) && newData.child('by').val() == auth.token.email && newData.child('atMs').val() == now",
+          "name": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 80" },
+          "instrument": { ".validate": "newData.isString() && newData.val().matches(/^[A-Za-z0-9_-]{1,32}$/)" },
+          "by": { ".validate": "newData.isString() && newData.val() == auth.token.email" },
+          "atMs": { ".validate": "newData.isNumber() && newData.val() == now" },
+          "columns": {
+            ".validate": "newData.hasChildren()",
+            "$key": {
+              ".validate": "$key.matches(/^c[0-5][0-9]$/) && newData.hasChildren(['label', 'type'])",
+              "label": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 80" },
+              "type": { ".validate": "newData.isString() && (newData.val() == 'number' || newData.val() == 'category')" },
+              "$other": { ".validate": false }
+            }
+          },
+          "rows": {
+            ".validate": "newData.hasChildren()",
+            "$participantId": {
+              ".validate": "$participantId.matches(/^[a-z0-9_-]{1,64}$/) && newData.hasChildren()",
+              "$key": { ".validate": "(newData.parent().parent().parent().child('columns').child($key).child('type').val() == 'number' && newData.isNumber()) || (newData.parent().parent().parent().child('columns').child($key).child('type').val() == 'category' && newData.isString() && newData.val().length >= 1 && newData.val().length <= 40)" }
+            }
+          },
+          "$other": { ".validate": false }
+        }
+      },
+      "surveyActive": {
+        "$instrument": {
+          ".write": "auth != null && auth.token.email_verified == true && root.child('dashboardReaders').child(auth.token.email.toLowerCase().replace('.', ',')).val() == true && newData.exists()",
+          ".validate": "$instrument.matches(/^[A-Za-z0-9_-]{1,32}$/) && newData.hasChildren(['datasetId', 'by', 'atMs']) && newData.child('by').val() == auth.token.email && newData.child('atMs').val() == now && newData.parent().parent().child('surveys').child(newData.child('datasetId').val()).child('instrument').val() == $instrument",
+          "datasetId": { ".validate": "newData.isString() && newData.val().matches(/^[-A-Za-z0-9_]{20}$/)" },
+          "by": { ".validate": "newData.isString() && newData.val() == auth.token.email" },
+          "atMs": { ".validate": "newData.isNumber() && newData.val() == now" },
+          "note": { ".validate": "newData.isString() && newData.val().length <= 200" },
+          "$other": { ".validate": false }
+        }
+      },
+      "surveyActiveHistory": {
+        "$instrument": {
+          "$entryId": {
+            ".write": "auth != null && auth.token.email_verified == true && root.child('dashboardReaders').child(auth.token.email.toLowerCase().replace('.', ',')).val() == true && !data.exists() && newData.exists()",
+            ".validate": "$entryId.matches(/^[-A-Za-z0-9_]{20}$/) && $instrument.matches(/^[A-Za-z0-9_-]{1,32}$/) && newData.hasChildren(['datasetId', 'by', 'atMs']) && newData.child('by').val() == auth.token.email && newData.child('atMs').val() == now && newData.parent().parent().parent().child('surveys').child(newData.child('datasetId').val()).child('instrument').val() == $instrument",
+            "datasetId": { ".validate": "newData.isString() && newData.val().matches(/^[-A-Za-z0-9_]{20}$/)" },
+            "by": { ".validate": "newData.isString() && newData.val() == auth.token.email" },
+            "atMs": { ".validate": "newData.isNumber() && newData.val() == now" },
+            "note": { ".validate": "newData.isString() && newData.val().length <= 200" },
+            "$other": { ".validate": false }
+          }
+        }
+      }
+    },
+    "dashboardViewers": {
+      ".write": false,
+      "$email": { ".read": "auth != null && auth.token.email_verified == true && auth.token.email.toLowerCase().replace('.', ',') == $email" }
+    },
+    "dashboardAdmins": {
+      ".write": false,
+      "$email": { ".read": "auth != null && auth.token.email_verified == true && auth.token.email.toLowerCase().replace('.', ',') == $email" }
+    },
+    "publicConfig": {
+      "m4Questions": {
+        ".read": true,
+        ".write": "auth != null && auth.token.email_verified == true && root.child('dashboardAdmins').child(auth.token.email.toLowerCase().replace('.', ',')).val() == true && data.child('locked').val() != true && newData.exists()",
+        ".validate": "newData.hasChildren(['version', 'updatedAtMs', 'questions']) && newData.child('updatedAtMs').val() == now && ((!data.exists() && newData.child('version').val() == 1) || (data.exists() && newData.child('version').val() == data.child('version').val() + 1))",
+        "version": { ".validate": "newData.isNumber() && newData.val() % 1 == 0 && newData.val() >= 1" },
+        "updatedAtMs": { ".validate": "newData.isNumber() && newData.val() == now" },
+        "locked": { ".validate": "newData.isBoolean()" },
+        "questions": {
+          ".validate": "newData.hasChildren(['pre1', 'pre2', 'pre3', 'post1', 'post2', 'post3'])",
+          "$qid": {
+            ".validate": "$qid.matches(/^(pre|post)[1-3]$/) && newData.hasChildren(['stem', 'options', 'correctSlot'])",
+            "stem": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 300" },
+            "options": {
+              ".validate": "newData.hasChildren(['0', '1', '2']) && newData.child('0/id').val() != newData.child('1/id').val() && newData.child('0/id').val() != newData.child('2/id').val() && newData.child('1/id').val() != newData.child('2/id').val()",
+              "$slot": {
+                ".validate": "$slot.matches(/^[0-2]$/) && newData.hasChildren(['id', 'text'])",
+                "id": { ".validate": "newData.isString() && newData.val().matches(/^[a-z0-9_]{1,48}$/)" },
+                "text": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 300" },
+                "$other": { ".validate": false }
+              }
+            },
+            "correctSlot": { ".validate": "newData.isNumber() && (newData.val() == 0 || newData.val() == 1 || newData.val() == 2)" },
+            "$other": { ".validate": false }
+          }
+        },
+        "$other": { ".validate": false }
+      }
+    },
+    "virleEvents": {
+      ".read": "auth != null && auth.token.email_verified == true && root.child('dashboardReaders').child(auth.token.email.toLowerCase().replace('.', ',')).val() == true",
+      "$runId": {
+        "$seq": {
+          ".write": "!data.exists() && newData.exists()",
+          ".validate": "$seq.matches(/^[0-9]{6}$/) && newData.hasChildren(['event', 'seq', 'runId', 'schemaVersion']) && (newData.child('event').val() != 'task_error' || newData.child('data').child('code').exists())",
+          "event": { ".validate": "newData.isString() && (newData.val() == 'run_start' || newData.val() == 'login' || newData.val() == 'scene_enter' || newData.val() == 'scene_exit' || newData.val() == 'answer' || newData.val() == 'task' || newData.val() == 'task_error' || newData.val() == 'm4_branch' || newData.val() == 'heartbeat' || newData.val() == 'app_pause' || newData.val() == 'app_resume' || newData.val() == 'focus_lost' || newData.val() == 'focus_gained' || newData.val() == 'headset_off' || newData.val() == 'headset_on' || newData.val() == 'app_quit' || newData.val() == 'run_end' || newData.val() == 'session_flag' || newData.val() == 'tutor_question' || newData.val() == 'tutor_rating' || newData.val() == 'tutor_hint' || newData.val() == 'tutor_link')" },
+          "seq": { ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 999999 && ('00000' + newData.val()).endsWith($seq)" },
+          "runId": { ".validate": "newData.isString() && newData.val() == $runId" },
+          "schemaVersion": { ".validate": "newData.isNumber() && newData.val() == 3" },
+          "participantId": { ".validate": "newData.isString() && newData.val().length <= 40" },
+          "module": { ".validate": "newData.isString() && newData.val().length <= 16" },
+          "scene": { ".validate": "newData.isString() && newData.val().length <= 100" },
+          "sceneRow": { ".validate": "newData.isString() && newData.val().length <= 200" },
+          "sceneAttempt": { ".validate": "newData.isNumber()" },
+          "headsetUtc": { ".validate": "newData.isString() && newData.val().length <= 40" },
+          "headsetMs": { ".validate": "newData.isNumber()" },
+          "serverMs": { ".validate": "newData.isNumber()" },
+          "build": { ".validate": "newData.isString() && newData.val().length <= 100" },
+          "headsetId": { ".validate": "newData.isString() && newData.val().length <= 40" },
+          "data": {
+            ".validate": "newData.hasChildren()",
+            "code": { ".validate": "newData.isString() && newData.val().length <= 40 && (newData.parent().parent().child('event').val() != 'task_error' || (newData.val() == 'wrong_spot' || newData.val() == 'wrong_choice' || newData.val() == 'wrong_touch' || newData.val() == 'wrong_order' || newData.val() == 'dropped'))" },
+            "$key": { ".validate": "!newData.isString() || newData.val().length <= 200" }
+          },
+          "$other": { ".validate": "!newData.hasChildren() && (!newData.isString() || newData.val().length <= 200)" }
+        }
+      }
+    },
+    "virleTutor": {
+      ".read": "auth != null && auth.token.email_verified == true && root.child('dashboardReaders').child(auth.token.email.toLowerCase().replace('.', ',')).val() == true",
+      "$runId": {
+        "$rowKey": {
+          "$nKey": {
+            ".write": "!data.exists() && newData.exists()",
+            ".validate": "$nKey.matches(/^[0-9]{3}$/) && $rowKey.beginsWith($runId + '_') && newData.hasChildren(['n', 'runId', 'group', 'module', 'scene', 'headsetMs', 'serverMs', 'build', 'mode', 'status', 'endedBy', 'schemaVersion'])",
+            "n": { ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 999 && ('00' + newData.val()).endsWith($nKey)" },
+            "runId": { ".validate": "newData.isString() && newData.val() == $runId" },
+            "requestId": { ".validate": "newData.isString() && newData.val().matches(/^[0-9a-f]{32}$/)" },
+            "group": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 100" },
+            "module": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 100" },
+            "scene": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 100" },
+            "activityId": { ".validate": "newData.isString() && newData.val().length <= 100" },
+            "sceneAttempt": { ".validate": "newData.isNumber()" },
+            "headsetMs": { ".validate": "newData.isNumber()" },
+            "serverMs": { ".validate": "newData.isNumber() && newData.val() == now" },
+            "build": { ".validate": "newData.isString() && newData.val().length <= 100" },
+            "mode": { ".validate": "newData.isString() && (newData.val() == 'voice' || newData.val() == 'typed' || newData.val() == 'help' || newData.val() == 'other')" },
+            "concept": { ".validate": "newData.isString() && newData.val().length <= 64" },
+            "trigger": { ".validate": "newData.isString() && newData.val().length <= 64" },
+            "status": { ".validate": "newData.isString() && (newData.val() == 'ok' || newData.val() == 'insufficient_evidence' || newData.val() == 'private_input' || newData.val() == 'busy' || newData.val() == 'error' || newData.val() == 'timeout' || newData.val() == 'other')" },
+            "endedBy": { ".validate": "newData.isString() && (newData.val() == 'finished' || newData.val() == 'scene_change' || newData.val() == 'cancelled' || newData.val() == 'timeout' || newData.val() == 'error' || newData.val() == 'other')" },
+            "latencyMs": { ".validate": "newData.isNumber() && newData.val() >= 0" },
+            "citations": { ".validate": "newData.isNumber() && newData.val() >= 0" },
+            "questionText": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 600 && newData.parent().child('requestId').exists() && (newData.parent().child('mode').val() == 'voice' || newData.parent().child('mode').val() == 'typed') && (newData.parent().child('status').val() == 'ok' || newData.parent().child('status').val() == 'insufficient_evidence')" },
+            "answerText": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 1600 && newData.parent().child('status').val() == 'ok'" },
+            "followUpText": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 240 && newData.parent().child('status').val() == 'ok'" },
+            "sources": {
+              ".validate": "newData.parent().child('status').val() == 'ok'",
+              "$source": {
+                ".validate": "$source.matches(/^c[1-8]$/) && newData.hasChildren()",
+                "label": { ".validate": "newData.isString() && newData.val().length <= 20" },
+                "sourceId": { ".validate": "newData.isString() && newData.val().length <= 80" },
+                "title": { ".validate": "newData.isString() && newData.val().length <= 300" },
+                "location": { ".validate": "newData.isString() && newData.val().length <= 300" },
+                "url": { ".validate": "newData.isString() && newData.val().length <= 1000" },
+                "$other": { ".validate": false }
+              }
+            },
+            "provider": { ".validate": "newData.isString() && newData.val().length <= 40" },
+            "model": { ".validate": "newData.isString() && newData.val().length <= 80" },
+            "errorCode": { ".validate": "newData.isString() && newData.val().matches(/^[a-z_]{1,40}$/) && newData.parent().child('status').val() != 'ok'" },
+            "schemaVersion": { ".validate": "newData.isNumber() && newData.val() == 3" },
+            "$other": { ".validate": false }
+          }
+        }
+      }
+    },
+    "virleParticipants": {
+      ".read": "auth != null && auth.token.email_verified == true && root.child('dashboardReaders').child(auth.token.email.toLowerCase().replace('.', ',')).val() == true",
+      "$pid": {
+        "runs": {
+          "$runId": {
+            ".write": "!data.exists() && newData.exists()",
+            ".validate": "$pid.matches(/^[0-9]{6}$/) && newData.hasChildren(['runId', 'startedAtMs', 'startedUtc', 'devTrial', 'build', 'headsetId', 'site', 'schemaVersion']) && newData.child('runId').val() == $runId",
+            "runId": { ".validate": "newData.isString() && newData.val() == $runId" },
+            "startedAtMs": { ".validate": "newData.isNumber()" },
+            "startedUtc": { ".validate": "newData.isString() && newData.val().length <= 40" },
+            "resumeOf": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 64" },
+            "devTrial": { ".validate": "newData.isBoolean()" },
+            "build": { ".validate": "newData.isString() && newData.val().length <= 100" },
+            "headsetId": { ".validate": "newData.isString() && newData.val().length <= 40" },
+            "site": { ".validate": "newData.isString() && newData.val().length <= 20" },
+            "schemaVersion": { ".validate": "newData.isNumber() && newData.val() == 3" },
+            "$other": { ".validate": false }
+          }
+        }
+      }
+    },
+    "modules": {
+      "$module": {
+        "userCounter": {
+          ".read": true,
+          ".write": true,
+          ".validate": "newData.isNumber() && ((!data.exists() && newData.val() == 1) || (data.exists() && newData.val() == data.val() + 1))"
+        },
+        "sessions": {
+          ".indexOn": ["startedAtMs"],
+          "$sid": { ".write": "!data.exists() || data.child('status').val() != 'completed'" }
+        }
+      }
+    },
+    "virle": {
+      ".read": "auth != null && auth.token.email_verified == true && root.child('dashboardReaders').child(auth.token.email.toLowerCase().replace('.', ',')).val() == true",
+      "userCounter": {
+        ".read": true,
+        ".write": true,
+        ".validate": "newData.isNumber() && ((!data.exists() && newData.val() == 1) || (data.exists() && newData.val() == data.val() + 1))"
+      },
+      "$group": {
+        ".indexOn": ["startedAtMs"],
+        "$row": { ".write": "!data.exists() || data.child('status').val() != 'completed'" }
+      }
+    }
+  }
+}
