@@ -5,6 +5,7 @@
      tabs and switchers      hover fill 160 ms, active mark 220 ms, --ease-slide (useSlidingMarks.ts)
      hover / focus           120 ms  colour, background, border, opacity
      disclosures             180 ms  height + opacity (in-flow), opacity + 4 px drop (popover menus)
+     chart hover             140 ms  card and row band glide, the rest dims (viz.css, lib/hoverCard.ts, lib/plotFocus.ts)
      charts draw in          ≤ 800 ms, Web Animations from lib/chartDraw.ts (axes fade, then marks draw); not CSS  */
 
 @keyframes route-in { from { opacity: 0; transform: translateY(4px); } }
@@ -18,10 +19,6 @@ a, button, summary, select, input, tr, [role='row'] {
   transition: background-color 120ms ease-out, color 120ms ease-out, border-color 120ms ease-out,
     opacity 120ms ease-out, box-shadow 120ms ease-out, outline-color 120ms ease-out;
 }
-.plot-host svg :is(g[aria-label='bar'], g[aria-label='dot'], g[aria-label='rect'], g[aria-label='cell']) > * {
-  transition: opacity 120ms ease-out;
-}
-.plot-host svg :is(g[aria-label='bar'], g[aria-label='rect'], g[aria-label='cell']) > :hover { opacity: 0.82; }
 
 /* In-flow disclosures (Data checks, scene visits, question rows): the content grows to its height. */
 :root { interpolate-size: allow-keywords; }

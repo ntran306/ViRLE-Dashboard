@@ -15,7 +15,8 @@
 .matrixRow:hover, .matrixRow:focus-within { background: var(--surface-2); }
 .matrixRow[data-pressed], .matrixRow:active { background: color-mix(in srgb, var(--surface-2), var(--text) 9%); }
 .matrixLabel { text-decoration: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 0 6px; line-height: 22px; }
-.cell { height: 22px; display: grid; place-items: center; border-radius: 3px; font-size: 13px; line-height: 1; }
+.cell { transition: outline-color 120ms ease-out; outline: 2px solid transparent; outline-offset: -2px;
+  height: 22px; display: grid; place-items: center; border-radius: 3px; font-size: 13px; line-height: 1; }
 .cellDone { background: var(--state-done-fill); color: #ffffff; }
 .cellProgress { background: var(--neutral-fill); color: var(--text); }
 .cellLeft { background: var(--state-left-fill); color: #191919; }
@@ -25,7 +26,8 @@
 /* V21 timeline */
 .gantt text { font-size: 12px; }
 .ganttBar { cursor: pointer; }
-.ganttBar:hover rect, .ganttBar:focus rect { filter: brightness(1.08); }
+.ganttBar { transition: opacity 140ms ease-out; }
+.gantt:has(.ganttBar:hover) .ganttBar:not(:hover) { opacity: 0.4; }
 
 /* V22 answer grid */
 .answerGrid { width: 100%; border-collapse: collapse; font-size: 13px; }

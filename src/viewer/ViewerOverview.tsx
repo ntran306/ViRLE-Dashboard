@@ -74,7 +74,7 @@ function Funnel({ s, subtitle }: { s: SummaryBody; subtitle: string }) {
       Plot.barX(rows, { y: 'name', x: 'completed', fill: 'var(--seq-600)', rx2: 4 }),
       Plot.ruleX([0], { stroke: 'var(--axis)' }),
       Plot.text(rows, { y: 'name', x: 'started', text: 'label', dx: 8, textAnchor: 'start', fill: (d: FunnelRow) => (d.hidden ? 'var(--small-n)' : 'var(--text)') }),
-      Plot.tip(rows, Plot.pointerY({ y: 'name', x: 'started', ...TIP, title: (d: FunnelRow) => `${d.name}\n${d.hidden ? SUPPRESSED_TITLE(s.smallN) : d.label}` })),
+      Plot.tip(rows, Plot.pointerY({ y: 'name', x: 'started', ...TIP, title: (d: FunnelRow) => `${d.name}\n${d.hidden ? SUPPRESSED_TITLE(s.smallN) : `started: ${d.started}\ncompleted: ${d.completed}`}` })),
     ],
   }), [rows, s.smallN]);
   const columns: Column<SummaryModule>[] = [
@@ -125,7 +125,7 @@ function PrePost({ s, subtitle }: { s: SummaryBody; subtitle: string }) {
         Plot.text(rows, { y: 'name', x: 100, dx: 10, dy: 8, textAnchor: 'start', text: 'gain', fill: 'var(--text-2)' }),
         Plot.tip(rows, Plot.pointerY({
           y: 'name', x: 'post', ...TIP,
-          title: (d: PrePostRow) => `${d.name} · ${d.n} people with pre + post\npre ${fmtPct(d.pre)} → post ${fmtPct(d.post)} (${d.delta})\n${d.gain}`,
+          title: (d: PrePostRow) => `${d.name}\npeople with pre + post: ${d.n}\npre: ${fmtPct(d.pre)}\npost: ${fmtPct(d.post)} (${d.delta})\n${d.gain}`,
         })),
       ],
     });

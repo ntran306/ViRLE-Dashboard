@@ -2,7 +2,8 @@
 .wrap { overflow-x: auto; }
 .svg { display: block; width: 100%; max-width: 100%; height: auto; font-family: inherit; }
 .band { fill: none; stroke-opacity: 0.32; transition: stroke-opacity 120ms ease; pointer-events: none; }
-.band[data-hot] { stroke-opacity: 0.62; }
+.bands:has([data-hot]) .band { stroke-opacity: 0.12; }
+.bands .band[data-hot] { stroke-opacity: 0.62; }
 .hit { fill: none; stroke: transparent; cursor: pointer; outline: none; }
 .hit:focus-visible { stroke: var(--focus); stroke-opacity: 0.25; }
 .node { cursor: pointer; outline: none; }

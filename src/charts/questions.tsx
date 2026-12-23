@@ -44,7 +44,7 @@ function AccuracyPlot({ rows, selected, onSelect, smallN }: { rows: AccuracyRow[
         }),
         Plot.tip(rows, Plot.pointerY({
           y: 'questionId', x: 'correctPct', ...TIP,
-          title: (d: AccuracyRow) => `${d.label}\n${d.module} · ${phaseTag(d.phase)} · ${d.questionId}\n${fmtPct(d.correctPct)} correct · n = ${d.n}${d.n < smallN ? ' (small n)' : ''}\nclick: choice breakdown`,
+          title: (d: AccuracyRow) => `${d.label}\n${d.module} · ${phaseTag(d.phase)} · ${d.questionId}\ncorrect: ${fmtPct(d.correctPct)}\nanswers: ${d.n}${d.n < smallN ? ' (small n)' : ''}\nclick: choice breakdown`,
         })),
       ],
     });
@@ -112,6 +112,11 @@ export function ChoiceBreakdown({ question, smallN, subtitle, compact }: { quest
   const to = useLinkTo();
   const segs = useMemo(() => choiceSegments(question, smallN), [question, smallN]);
   const render = useCallback((width: number) => {
+    // The card opens anywhere on a piece, not only near its middle: one hover point per percent.
+    const hover = segs.flatMap((s) => {
+      const n = Math.max(1, Math.round(s.x2 - s.x1));
+      return Array.from({ length: n }, (_, i) => ({ ...s, at: s.x1 + ((i + 0.5) / n) * (s.x2 - s.x1) }));
+    });
     const inside = segs.filter((s) => (s.correct === true || s.topDistractor) && (s.x2 - s.x1) * (width - 20) / 100 > 90);
     return plot({
       width, height: 64, marginLeft: 10, marginRight: 10, marginTop: 6, marginBottom: 24,
@@ -124,9 +129,9 @@ export function ChoiceBreakdown({ question, smallN, subtitle, compact }: { quest
           text: (d: ChoiceSegment) => `${d.correct === true ? '✓ ' : ''}${clip(d.label, Math.floor(((d.x2 - d.x1) * (width - 20)) / 100 / 7))}`,
           fill: (d: ChoiceSegment) => (d.correct === true ? '#ffffff' : '#0b0b0b'), fontWeight: 600,
         }),
-        Plot.tip(segs, Plot.pointerX({
-          y: () => question.questionId, x: (d: ChoiceSegment) => (d.x1 + d.x2) / 2, ...TIP,
-          title: (d: ChoiceSegment) => `${d.correct === true ? '✓ correct' : d.correct === false ? '✗ wrong' : d.mixed ? MIXED : 'ungraded'}${d.topDistractor ? ' · top distractor' : ''}\n${d.label}${d.label !== d.choice ? ` (${d.choice})` : ''}\n${d.n} of ${question.n} · ${fmtPct(d.pct)}${d.smallN ? ' · small n' : ''}\nclick: sessions that picked it`,
+        Plot.tip(hover, Plot.pointerX({
+          y: () => question.questionId, x: 'at', ...TIP,
+          title: (d: ChoiceSegment) => `${d.correct === true ? '✓ correct' : d.correct === false ? '✗ wrong' : d.mixed ? MIXED : 'ungraded'}${d.topDistractor ? ' · top distractor' : ''}\n${d.label}${d.label !== d.choice ? ` (${d.choice})` : ''}\npicked by: ${d.n} of ${question.n} (${fmtPct(d.pct)})${d.smallN ? '\nsmall n' : ''}\nclick: sessions that picked it`,
         })),
       ],
     });
@@ -140,7 +145,7 @@ export function ChoiceBreakdown({ question, smallN, subtitle, compact }: { quest
   const sessionsFor = (d: ChoiceSegment) => go('/sessions', { question: question.questionId, choice: d.key });
   const body = (
     <>
-      <PlotFigure<ChoiceSegment> draw="barsX" render={render} label={`Choices picked for ${question.questionId}`} onPick={sessionsFor} />
+      <PlotFigure<ChoiceSegment> draw="barsX" focus="segment" render={render} label={`Choices picked for ${question.questionId}`} onPick={sessionsFor} />
       <ul className={styles.choiceList}>
         {segs.map((s) => (
           <li key={s.key}>
@@ -230,10 +235,10 @@ export function PairSlope({ pairs, questions, unpaired, smallN, subtitle }: {
         Plot.text(spaced('Pre'), { x: 'side', y: 'pct', text: label, dx: -10, textAnchor: 'end', fill: 'var(--text)' }),
         Plot.text(spaced('Post'), { x: 'side', y: 'pct', text: label, dx: 10, textAnchor: 'start', fill: 'var(--text)' }),
         Plot.tip(points, Plot.pointer({
-          x: 'side', y: 'pct', ...TIP,
+          x: 'side', y: 'pct', ...TIP, maxRadius: 120,
           title: (d: SlopePoint) => `${pairTitle(d.pair, topics)} · Δ ${fmtPts(d.pair.deltaPts)}\n`
-            + `Pre-test ${fmtPct(d.pair.prePct)} (n ${d.pair.nPre}): ${clip(text.get(d.pair.preId) ?? d.pair.preId, 70)}\n`
-            + `Post-test ${fmtPct(d.pair.postPct)} (n ${d.pair.nPost}): ${clip(text.get(d.pair.postId) ?? d.pair.postId, 70)}${d.small ? '\nsmall n' : ''}`,
+            + `pre-test: ${fmtPct(d.pair.prePct)} (n ${d.pair.nPre})\n${clip(text.get(d.pair.preId) ?? d.pair.preId, 70)}\n`
+            + `post-test: ${fmtPct(d.pair.postPct)} (n ${d.pair.nPost})\n${clip(text.get(d.pair.postId) ?? d.pair.postId, 70)}${d.small ? '\nsmall n' : ''}`,
         })),
       ],
     });
@@ -257,7 +262,7 @@ export function PairSlope({ pairs, questions, unpaired, smallN, subtitle }: {
         <Swatch line color="var(--neutral-ink)" label="within ±5 pts" />
       </>}
     >
-      <PlotFigure<SlopePoint> draw="lines" render={render} label="Pre vs post percent correct per question pair" onPick={(d) => go(`/modules/${d.pair.module}`)} />
+      <PlotFigure<SlopePoint> draw="lines" focus="series" render={render} label="Pre vs post percent correct per question pair" onPick={(d) => go(`/modules/${d.pair.module}`)} />
       <p className={ui.note}>Where end labels would overlap, only the top one is printed; hover a dot or use Table for every pair.</p>
       {unpaired.length ? <p className={ui.note}>No partner: {unpaired.join(', ')}</p> : null}
     </ChartCard>

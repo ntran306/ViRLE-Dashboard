@@ -5,6 +5,7 @@ import type { ModuleId } from '../model/index.ts';
 import type { PlotElement } from '../components/PlotFigure.tsx';
 
 export { Plot };
+export { tipKey } from '../lib/tipText.ts';
 
 export const modColor = (m: ModuleId): string => `var(--mod-${m})`;
 export const SMALL_N = 'var(--small-n)';
@@ -17,8 +18,9 @@ export function plot(options: Plot.PlotOptions): PlotElement {
   }) as PlotElement;
 }
 
-/** Tooltip options: themed box, multi-line `title` text. */
-export const TIP = { fill: 'var(--surface)', stroke: 'var(--border)', fontSize: 12, textPadding: 8, maxRadius: 40 } as const;
+/** Tip options. Plot only finds the mark and keeps its `title` lines, unwrapped; the shared hover card shows them
+ *  (components/PlotFigure.tsx). How to write the lines: lib/tipText.ts. */
+export const TIP = { lineWidth: Infinity, maxRadius: 40 } as const;
 
 /** Fixed 0–100 % accuracy scale with a faint rule at 50 % (§5a.1). */
 export const PCT_DOMAIN: [number, number] = [0, 100];

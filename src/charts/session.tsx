@@ -55,7 +55,7 @@ export function Timeline({ session, onPick }: { session: Session; onPick: (seq: 
   const box = useRef<HTMLDivElement>(null);
   const setBox = useCallback((el: HTMLDivElement | null) => { box.current = el; ref(el); }, [ref]);
   useKeyedDraw(box, (el, s) => { const svg = el.querySelector('svg'); return svg ? planSweep(svg, s) : []; }, width > 0);
-  const { bind, node } = useHoverTip();
+  const { bind } = useHoverTip();
   const uid = useId().replace(/:/g, '');
   const t0 = Math.min(...bars.map((b) => b.startMs));
   const t1 = Math.max(...bars.map((b) => b.endMs), t0 + MIN);
@@ -130,7 +130,6 @@ export function Timeline({ session, onPick }: { session: Session; onPick: (seq: 
           </svg>
         ) : null}
       </div>
-      {node}
     </ChartCard>
   );
 }
@@ -148,7 +147,7 @@ export function AnswerGrid({ session, cohort, cohortSessions, smallN }: {
   session: Session; cohort: readonly QuestionSummary[]; cohortSessions: number; smallN: number;
 }) {
   const rows = useMemo(() => answerGrid(session, cohort), [session, cohort]);
-  const { bind, node } = useHoverTip();
+  const { bind } = useHoverTip();
   const body = useRef<HTMLTableSectionElement>(null);
   // Rows fade in and the "everyone" bars grow on first show (lib/motion.ts); filter changes re-run the rows only.
   useRowsIn(body, 'tr[data-row]', useFilterKey(), { bars: true });
@@ -229,7 +228,6 @@ export function AnswerGrid({ session, cohort, cohortSessions, smallN }: {
           })}
         </tbody>
       </table>
-      {node}
     </ChartCard>
   );
 }
