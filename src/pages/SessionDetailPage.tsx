@@ -1,9 +1,9 @@
-// `/sessions/:runId` (PLAN.md §5, §5a.6): header, V21 timeline, V22 answer grid, then each module's scene visits as
+// `/sessions/:runId` (PLAN.md §5, §5a.6): header, scene path (V28, or the V21 timeline / table), V22 answer grid, then each module's scene visits as
 // rows, each expandable to answers / tasks / metrics / results / JSON (visit row → table: two layers at most).
 import { ArrowLeft, CircleCheck, CircleX, TriangleAlert } from 'lucide-react';
 import { useCallback } from 'react';
 import { Link, useParams } from 'react-router';
-import { AnswerGrid, Timeline } from '../charts/session.tsx';
+import { AnswerGrid } from '../charts/session.tsx';
 import { DataTable } from '../components/DataTable.tsx';
 import { Icon } from '../components/Icon.tsx';
 import { ModuleChip } from '../components/ModuleChip.tsx';
@@ -22,7 +22,7 @@ import { endLabel, endReason, type EndInfo } from '../model/endReason.ts';
 import { TutorCard } from '../tutor/TutorCard.tsx';
 import { EventLog } from './EventLog.tsx';
 import { etClock, etDateTime } from '../model/sceneTimeline.ts';
-import { SceneTimelineTable } from './SceneTimelineTable.tsx';
+import { SessionPathSection } from './SessionPathSection.tsx';
 import { MODULE_IDS, moduleDef, type AnswerRec, type MetricRec, type ModuleVisit, type SceneVisit, type Session, type TaskRec } from '../model/index.ts';
 import { BRANCH_DEF } from '../charts/module.tsx';
 import { statusWord } from '../model/statusOverride.ts';
@@ -159,8 +159,7 @@ export function SessionDetailPage() {
       <SurveyScoresBlock session={s} />
 
       <div className={ui.stack}>
-        {s.sceneVisits.length ? <Timeline session={s} onPick={openVisit} /> : null}
-        {s.sceneVisits.length ? <SceneTimelineTable session={s} onPick={openVisit} /> : null}
+        {s.sceneVisits.length ? <SessionPathSection session={s} onPick={openVisit} /> : null}
         <TutorCard session={s} />
         <AnswerGrid session={s} cohort={a.all().questions} cohortSessions={a.sessions.length} smallN={a.config.smallN} />
         <EventLog session={s} />

@@ -72,7 +72,7 @@ export function drawEnd(kind: DrawKind): number {
 }
 
 /** Page-local params that pick or show something without changing what a chart plots: no replay when they change. */
-const NO_REPLAY_PARAMS = ['qid', 'checks', 'export'];
+const NO_REPLAY_PARAMS = ['qid', 'checks', 'export', 'view'];
 
 /** What a chart's draw depends on besides live data: the page and its filters. A change replays the draw (faster). */
 export function drawKey(pathname: string, search: string): string {

@@ -1,6 +1,6 @@
 // Module config helpers (PLAN.md §3). `required(M) = scenes − optional − recordOnly − untracked`.
 import rawConfig from '../config/modules.json';
-import type { LegacyLayout, ModuleDef, ModuleId, ModulesConfig, Phase, QuestionPairConfig, StudyFilterConfig } from './types.ts';
+import type { LegacyLayout, ModuleDef, ModuleId, ModulesConfig, Phase, QuestionPairConfig, StepDef, StudyFilterConfig } from './types.ts';
 import { MODULE_IDS } from './types.ts';
 
 type Obj = Record<string, unknown>;
@@ -11,12 +11,32 @@ const isModuleId = (v: unknown): v is ModuleId => typeof v === 'string' && (MODU
 const countOr = (v: unknown, d: number): number => (typeof v === 'number' && Number.isInteger(v) && v >= 0 ? v : d);
 const phaseOrNull = (v: unknown): Phase | null => (v === 'pre' || v === 'post' || v === 'in_module' ? v : null);
 
+/** modules.json `steps`: entries without an id, a label, a known kind or a scene are dropped; undefined when none is left. */
+function parseSteps(v: unknown): StepDef[] | undefined {
+  if (!Array.isArray(v)) return undefined;
+  const steps = v.flatMap((x): StepDef[] => {
+    if (!isObj(x) || typeof x.id !== 'string' || typeof x.label !== 'string') return [];
+    const scenes = strList(x.scenes), kind = x.kind;
+    if (!scenes.length || (kind !== 'scene' && kind !== 'choice' && kind !== 'questions')) return [];
+    const optionLabels = strList(x.optionLabels), notOffered = strList(x.notOffered);
+    return [{
+      id: x.id, label: x.label, kind, scenes,
+      ...(optionLabels.length === scenes.length ? { optionLabels } : {}),
+      ...(notOffered.length ? { notOffered } : {}),
+      ...(typeof x.pickAnswer === 'string' ? { pickAnswer: x.pickAnswer } : {}),
+      ...(typeof x.pickResult === 'string' ? { pickResult: x.pickResult } : {}),
+    }];
+  });
+  return steps.length ? steps : undefined;
+}
+
 /** modules.json `legacy` of one module; undefined when absent or without any `detectAbsent` scene. */
 function parseLegacy(v: unknown): LegacyLayout | undefined {
   if (!isObj(v)) return undefined;
   const detectAbsent = strList(v.detectAbsent);
   if (detectAbsent.length === 0) return undefined;
-  return { detectAbsent, optional: strList(v.optional), optionalMin: countOr(v.optionalMin, 1), requirePhase: phaseOrNull(v.requirePhase) };
+  const steps = parseSteps(v.steps);
+  return { detectAbsent, optional: strList(v.optional), optionalMin: countOr(v.optionalMin, 1), requirePhase: phaseOrNull(v.requirePhase), ...(steps ? { steps } : {}) };
 }
 
 /** Validates a parsed modules.json; throws on a shape the dashboard can't use. */
@@ -35,6 +55,7 @@ export function parseConfig(json: unknown): ModulesConfig {
       recordOnly: strList(m.recordOnly ?? m.recordOnlyScenes).filter((s) => !strList(m.optional).includes(s)),
       optionalMin: countOr(m.optionalMin, 1),
       ...(parseLegacy(m.legacy) ? { legacy: parseLegacy(m.legacy) } : {}),
+      ...(parseSteps(m.steps) ? { steps: parseSteps(m.steps) } : {}),
     };
   });
   const questionPairs: QuestionPairConfig[] = Array.isArray(json.questionPairs)
