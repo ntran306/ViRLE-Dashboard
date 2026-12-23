@@ -9,7 +9,7 @@ import { isRatable, ratingKinds, tutorTimeMs, type TutorQuestion } from '../mode
 import { etClockSec } from '../model/sceneTimeline.ts';
 import type { AnswersSnapshot } from './answersPoller.ts';
 import { QUESTION_CSV } from './questionCsv.ts';
-import { endedText, fmtSec, statusText, TUTOR_DEFS } from './tutorText.ts';
+import { endedText, fmtSec, questionCostText, statusText, TUTOR_DEFS } from './tutorText.ts';
 import styles from './Tutor.module.css';
 import { useAnswers } from './useAnswers.ts';
 
@@ -32,7 +32,8 @@ function answerLine(q: TutorQuestion, answers: AnswersSnapshot): { text: string;
 export function QuestionList({ runId, questions }: { runId: string; questions: TutorQuestion[] }) {
   const answers = useAnswers(questions.flatMap((q) => (q.requestId ? [q.requestId] : [])));
   const kinds = ratingKinds(questions);
-  const columns = 11 + (kinds.confidence ? 1 : 0) + (kinds.yesNo ? 2 : 0);
+  const costs = questions.some((q) => q.usage);
+  const columns = 11 + (costs ? 1 : 0) + (kinds.confidence ? 1 : 0) + (kinds.yesNo ? 2 : 0);
   return (
     <section className={ui.card} aria-labelledby="tutor-questions-title">
       <header className={ui.cardHead}>
@@ -51,6 +52,7 @@ export function QuestionList({ runId, questions }: { runId: string; questions: T
               <th className={ui.num}>Sources</th><th className={ui.num} title={TUTOR_DEFS.response}>Response</th><th className={ui.num} title={TUTOR_DEFS.time}>Tutor time</th>
               {kinds.confidence ? <th className={ui.num} title={TUTOR_DEFS.confidence}>Confidence</th> : null}
               {kinds.yesNo ? <><th>Helpful</th><th>Clear</th></> : null}
+              {costs ? <th className={ui.num} title={TUTOR_DEFS.cost}>Cost</th> : null}
             </tr>
           </thead>
           <tbody>
@@ -66,6 +68,7 @@ export function QuestionList({ runId, questions }: { runId: string; questions: T
                     <td className={ui.num}>{q.citations}</td><td className={ui.num}>{fmtSec(q.latencyMs || undefined)}</td><td className={ui.num}>{fmtSec(tutorTimeMs(q))}</td>
                     {kinds.confidence ? <td className={ui.num}>{q.confidence ?? (isRatable(q) ? 'unrated' : '–')}</td> : null}
                     {kinds.yesNo ? <><td>{q.helpful ?? '–'}</td><td>{q.clear ?? '–'}</td></> : null}
+                    {costs ? <td className={ui.num}>{questionCostText(q)}</td> : null}
                   </tr>
                   {answer ? (
                     <tr className={styles.answerRow}>

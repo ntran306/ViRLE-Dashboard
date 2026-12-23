@@ -9,6 +9,7 @@
 import { localDay, quantile } from './aggregate.ts';
 import type { EventRec } from './events.ts';
 import type { Session } from './types.ts';
+import { costSummary, parseUsage, questionCost, reasonOf, type CostSummary, type TutorUsage } from './tutorCost.ts';
 
 const MODES = ['voice', 'typed', 'help'] as const;
 const STATUSES = ['ok', 'insufficient_evidence', 'private_input', 'busy', 'error', 'timeout'] as const;
@@ -22,9 +23,6 @@ export type YesNo = 'yes' | 'no';
 export const CONFIDENCE_MAX = 7;
 /** This confidence or less is a low rating. Tunable. */
 export const CONFIDENCE_LOW = 3;
-
-/** What the learner started. The other triggers (mistake, success, reflection, revisit_check) are hints the tutor gives by itself. */
-const ASKED_TRIGGERS: readonly string[] = ['question', 'help'];
 
 export interface TutorQuestion {
   runId: string; sceneRow?: string; module?: string; scene?: string;
@@ -42,9 +40,11 @@ export interface TutorQuestion {
   helpful?: YesNo; clear?: YesNo;
   /** "How confident are you that this answer is correct?", 1 (not at all) to 7 (completely). Absent = unrated, never 0. */
   confidence?: number;
+  /** Tokens used, for the cost estimate; absent on older builds and when no reply came back. */
+  usage?: TutorUsage;
 }
 /** The headset asks for a confidence rating only after an answer the learner asked for. */
-export const isRatable = (q: TutorQuestion): boolean => q.status === 'ok' && ASKED_TRIGGERS.includes(q.trigger);
+export const isRatable = (q: TutorQuestion): boolean => q.status === 'ok' && reasonOf(q) === 'asked';
 
 export interface TutorHint { runId: string; module?: string; scene?: string; level: 1 | 2 | 3 }
 
@@ -97,6 +97,7 @@ export interface TutorSummary {
   hintsByLevel: [number, number, number];
   /** Σ heldMs + voiceWaitMs + spokenMs. */
   tutorTimeMs: number;
+  cost: CostSummary;
 }
 
 const oneOf = <T extends string>(known: readonly T[], v: unknown): T | 'other' => (known as readonly unknown[]).includes(v) ? (v as T) : 'other';
@@ -123,6 +124,7 @@ export function parseTutor(runId: string, events: readonly EventRec[]): RunTutor
         mode: oneOf(MODES, d.mode), concept: word(d.concept), trigger: word(d.trigger), status: oneOf(STATUSES, d.status), endedBy: oneOf(ENDINGS, d.endedBy),
         citations: int(d.citations) ?? 0, heldMs: ms(d.heldMs), voiceWaitMs: ms(d.voiceWaitMs), spokenMs: ms(d.spokenMs), latencyMs: ms(d.latencyMs),
         requestId: typeof d.requestId === 'string' && /^[0-9a-f]{32}$/.test(d.requestId) ? d.requestId : undefined,
+        usage: parseUsage(d),
       });
       questions.push(q);
       if (q.n !== undefined && !byN.has(q.n)) byN.set(q.n, q);
@@ -187,6 +189,7 @@ export function summarizeTutor(where: Pick<TutorSummary, 'key' | 'module' | 'sce
     confidenceRated: confidence.length, confidenceUnrated: count((q) => isRatable(q) && q.confidence === undefined), confidenceMedian: quantile(confidence, 0.5),
     hintsByLevel: [level(1), level(2), level(3)],
     tutorTimeMs: questions.reduce((s, q) => s + tutorTimeMs(q), 0),
+    cost: costSummary(questions),
   });
 }
 
@@ -226,16 +229,26 @@ export interface TutorChecks {
   unflaggedRuns: string[];
   unknownValues: number;
   unmatchedRatings: number;
+  /** Token counts that can't be right, and models without a price: no cost for those questions. */
+  badCounts: number;
+  unpriced: string[];
 }
 
 /** Data checks over every run whose events this tab has loaded. */
 export function tutorChecks(runs: Iterable<RunTutor>, assistantOn: (runId: string) => boolean): TutorChecks {
-  const out: TutorChecks = { unflaggedRuns: [], unknownValues: 0, unmatchedRatings: 0 };
+  const out: TutorChecks = { unflaggedRuns: [], unknownValues: 0, unmatchedRatings: 0, badCounts: 0, unpriced: [] };
+  const unpriced = new Set<string>();
   for (const r of runs) {
     if (r.eventCount && !assistantOn(r.runId)) out.unflaggedRuns.push(r.runId);
     out.unknownValues += r.questions.filter(isUnknown).length;
     out.unmatchedRatings += r.unmatchedRatings;
+    for (const q of r.questions) {
+      const { state } = questionCost(q);
+      if (state === 'bad_counts') out.badCounts++;
+      if (state === 'no_price') unpriced.add(q.usage?.model || 'no model name');
+    }
   }
+  out.unpriced = [...unpriced].sort();
   return out;
 }
 

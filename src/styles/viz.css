@@ -8,6 +8,7 @@
  *   modules M0–M4, dark  (#191919): all checks pass.
  *   phase pre/post as an ordinal pair: pass in both modes.
  *   V3 status stack completed / stale / in progress / quit early (all pairs): CVD + normal-vision pass in both modes.
+ *   tutor cost, asked by the learner / automatic: all checks pass, light and dark, ≥ 3:1 against the surface.
  *   V6 matrix fills completed / quit early (muted, so the matrix doesn't dominate the page): all checks pass, light and
  *   dark, ≥ 3:1 against the surface; glyphs: white on completed, dark on quit early (≥ 5:1).
  */
@@ -27,6 +28,7 @@
   --phase-pre: #84b9f3;
   --phase-post: #1757ac;
   --state-done-fill: #26703c; --state-progress-fill: #84b9f3; --state-left-fill: #c9805a;
+  --tutor-asked: #257de0; --tutor-auto: #c9805a;
 
   --good: #0aac23;
   --critical: #dc3c3d;
@@ -66,6 +68,7 @@
     --mod-M0: #338ced; --mod-M1: #e76624; --mod-M2: #00a888; --mod-M3: #d28e05; --mod-M4: #e24d8b; --mod-unlisted: #666666;
     --phase-pre: #1757ac; --phase-post: #84b9f3;
     --state-done-fill: #2b7841; --state-progress-fill: #2370cd; --state-left-fill: #d4825a;
+    --tutor-asked: #338ced; --tutor-auto: #d4825a;
     --neutral-fill: #383838; --neutral-ink: #9c9c9c; --small-n: #7a7a7a;
     --seq-100: #0e3d7e; --seq-150: #0f4a96; --seq-200: #1757ac; --seq-250: #1b64be; --seq-300: #2370cd;
     --seq-350: #257de0; --seq-400: #338ced; --seq-450: #338ced; --seq-500: #519ced; --seq-550: #6aabf1;
@@ -89,6 +92,7 @@
   --mod-M0: #338ced; --mod-M1: #e76624; --mod-M2: #00a888; --mod-M3: #d28e05; --mod-M4: #e24d8b; --mod-unlisted: #666666;
   --phase-pre: #1757ac; --phase-post: #84b9f3;
   --state-done-fill: #2b7841; --state-progress-fill: #2370cd; --state-left-fill: #d4825a;
+  --tutor-asked: #338ced; --tutor-auto: #d4825a;
   --neutral-fill: #383838; --neutral-ink: #9c9c9c; --small-n: #7a7a7a;
   --seq-100: #0e3d7e; --seq-150: #0f4a96; --seq-200: #1757ac; --seq-250: #1b64be; --seq-300: #2370cd;
   --seq-350: #257de0; --seq-400: #338ced; --seq-450: #338ced; --seq-500: #519ced; --seq-550: #6aabf1;

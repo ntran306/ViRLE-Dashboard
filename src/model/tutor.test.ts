@@ -27,6 +27,7 @@ describe('tutor summaries', () => {
       helpfulYes: 2, helpfulNo: 1, helpfulUnrated: 5, helpfulPct: expect.closeTo(66.667, 2), clearYes: 2, clearNo: 1, clearUnrated: 5, clearPct: expect.closeTo(66.667, 2),
       confidenceCounts: [0, 0, 0, 0, 0, 0, 0], confidenceRated: 0, confidenceUnrated: 3,
       hintsByLevel: [1, 1, 1], tutorTimeMs: 53_200,
+      cost: { usd: 0, known: 0, noPrice: 0, notRecorded: 8, bad: 0, noAnswerUsd: 0, tokIn: 0, tokOut: 0, tokCached: 0 },
     });
     expect(m2).toEqual({
       key: 'M2', module: 'M2', questions: 4, answered: 2, skipped: 0, refused: 0, failed: 1, failureDenominator: 3, failureRate: 1 / 3, abandoned: 1, unknown: 1,
@@ -34,6 +35,8 @@ describe('tutor summaries', () => {
       helpfulYes: 1, helpfulNo: 0, helpfulUnrated: 3, helpfulPct: 100, clearYes: 1, clearNo: 0, clearUnrated: 3, clearPct: 100,
       confidenceCounts: [0, 0, 0, 0, 0, 0, 0], confidenceRated: 0, confidenceUnrated: 1,
       hintsByLevel: [0, 0, 0], tutorTimeMs: 14_000,
+      // One automatic follow-up: 5,000 × 0.30 + 400 × 2.50 per 1M.
+      cost: { usd: expect.closeTo(0.0025, 9), known: 1, noPrice: 0, notRecorded: 3, bad: 0, noAnswerUsd: 0, tokIn: 5000, tokOut: 400, tokCached: 0 },
     });
     // The new build: a skipped answer is answered and not abandoned; an unrated answer is not a 0.
     expect(m3).toMatchObject({
@@ -153,7 +156,7 @@ describe('tutorByVisit', () => {
 
 it('data checks: tutor events without the flag, unknown values, unmatched ratings', () => {
   const on = new Set(dataset.sessions.filter(hasTutor).map((s) => s.runId));
-  expect(tutorChecks(dataset.sessions.map(read), (id) => on.has(id))).toEqual({ unflaggedRuns: [run('tu0e').runId], unknownValues: 1, unmatchedRatings: 3 });
+  expect(tutorChecks(dataset.sessions.map(read), (id) => on.has(id))).toEqual({ unflaggedRuns: [run('tu0e').runId], unknownValues: 1, unmatchedRatings: 3, badCounts: 0, unpriced: ['made-up-model'] });
 });
 
 it('tutorPresence: whether there are tutor sessions, and the dev trials among them', () => {

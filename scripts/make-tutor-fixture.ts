@@ -19,11 +19,15 @@ const BUILD = '1.0.0+20261222.abc1234';
 interface Ask {
   scene: number; n: number; mode: string; concept: string; trigger: string; status: string; endedBy: string; citations?: number;
   heldMs?: number; voiceWaitMs?: number; spokenMs?: number; latencyMs?: number;
+  /** Token counts, as builds since 2026-12-22 send them. */
+  model?: string; calls?: number; tokIn?: number; tokOut?: number; tokCached?: number;
   /** No requestId, as builds before 55417aa. */
   noId?: true;
   /** [item, value, scene row it is logged in (default: the question's)], in order. */
   ratings?: [string, string | number, number?][];
 }
+const LITE = 'gemini-3.5-flash-lite';
+
 interface TutorRunSpec {
   suffix: string; startMs: number; participantId: string; v3: Obj;
   scenes: [ModuleId, string][];
@@ -66,7 +70,7 @@ function specs(nowMs: number): TutorRunSpec[] {
         { scene: 1, n: 2, mode: 'typed', concept: 'reba_neck', trigger: 'success', status: 'busy', endedBy: 'error' },
         { scene: 2, n: 3, mode: 'voice', concept: 'imu_placement', trigger: 'reflection', status: 'error', endedBy: 'error', heldMs: 1000 },
         // Left the scene while it was speaking, then rated in the next scene: that rating matches no question.
-        { scene: 2, n: 4, mode: 'voice', concept: 'emg_signal', trigger: 'revisit_check', status: 'ok', endedBy: 'scene_change', citations: 3, heldMs: 1000, voiceWaitMs: 1000, spokenMs: 1000, latencyMs: 1500, ratings: [['helpful', 'yes', 3]] },
+        { scene: 2, n: 4, mode: 'voice', concept: 'emg_signal', trigger: 'revisit_check', status: 'ok', endedBy: 'scene_change', citations: 3, heldMs: 1000, voiceWaitMs: 1000, spokenMs: 1000, latencyMs: 1500, model: LITE, calls: 1, tokIn: 5000, tokOut: 400, tokCached: 0, ratings: [['helpful', 'yes', 3]] },
         { scene: 2, n: 5, mode: 'gesture', concept: 'emg_signal', trigger: 'question', status: 'queued', endedBy: 'finished' },
       ],
       strayRatings: [[99, 2]],
@@ -97,13 +101,14 @@ function specs(nowMs: number): TutorRunSpec[] {
       scenes: [['M3', 'M3 - Masonry']],
       asks: [
         // Skipped part-way, then rated twice: the first stands.
-        { scene: 1, n: 1, mode: 'voice', concept: 'robot_zone', trigger: 'question', status: 'ok', endedBy: 'skipped', citations: 2, heldMs: 2000, spokenMs: 1000, latencyMs: 2000, ratings: [['confidence', 6], ['confidence', 1]] },
-        { scene: 1, n: 2, mode: 'voice', concept: 'robot_zone', trigger: 'question', status: 'ok', endedBy: 'finished', citations: 1, heldMs: 2000, spokenMs: 5000, latencyMs: 3000, ratings: [['confidence', 3]] },
-        // Not rated.
-        { scene: 1, n: 3, mode: 'typed', concept: 'robot_speed', trigger: 'question', status: 'ok', endedBy: 'finished', citations: 1, spokenMs: 4000, latencyMs: 1000 },
-        { scene: 1, n: 4, mode: 'voice', concept: 'robot_speed', trigger: 'question', status: 'insufficient_evidence', endedBy: 'error', heldMs: 1000, latencyMs: 2000 },
-        // Outside 1 to 7: not counted.
-        { scene: 1, n: 5, mode: 'voice', concept: 'robot_speed', trigger: 'question', status: 'ok', endedBy: 'finished', citations: 1, heldMs: 1000, spokenMs: 3000, latencyMs: 4000, ratings: [['confidence', 0]] },
+        { scene: 1, n: 1, mode: 'voice', concept: 'robot_zone', trigger: 'question', status: 'ok', endedBy: 'skipped', citations: 2, heldMs: 2000, spokenMs: 1000, latencyMs: 2000, model: LITE, calls: 1, tokIn: 4100, tokOut: 310, tokCached: 1000, ratings: [['confidence', 6], ['confidence', 1]] },
+        { scene: 1, n: 2, mode: 'voice', concept: 'robot_zone', trigger: 'question', status: 'ok', endedBy: 'finished', citations: 1, heldMs: 2000, spokenMs: 5000, latencyMs: 3000, model: LITE, calls: 2, tokIn: 9200, tokOut: 640, tokCached: 0, ratings: [['confidence', 3]] },
+        // Not rated, and from a model without a price.
+        { scene: 1, n: 3, mode: 'typed', concept: 'robot_speed', trigger: 'question', status: 'ok', endedBy: 'finished', citations: 1, spokenMs: 4000, latencyMs: 1000, model: 'made-up-model', calls: 1, tokIn: 3000, tokOut: 200, tokCached: 0 },
+        // Every call failed: calls, but no tokens.
+        { scene: 1, n: 4, mode: 'voice', concept: 'robot_speed', trigger: 'question', status: 'insufficient_evidence', endedBy: 'error', heldMs: 1000, latencyMs: 2000, model: LITE, calls: 1, tokIn: 0, tokOut: 0, tokCached: 0 },
+        // Everything came from the cache. The rating is outside 1 to 7: not counted.
+        { scene: 1, n: 5, mode: 'voice', concept: 'robot_speed', trigger: 'question', status: 'ok', endedBy: 'finished', citations: 1, heldMs: 1000, spokenMs: 3000, latencyMs: 4000, model: LITE, calls: 1, tokIn: 3000, tokOut: 200, tokCached: 3000, ratings: [['confidence', 0]] },
       ],
     },
     // An ordinary run without the tutor.
@@ -123,6 +128,7 @@ function bulk(count: number, nowMs: number): TutorRunSpec[] {
         scene: rng.int(1, scenes.length), n: k + 1, mode: rng.pick(['voice', 'voice', 'typed', 'help']), concept: rng.pick(['reba_trunk', 'imu_placement', 'exo_fit', 'data_privacy']),
         trigger: rng.pick(['question', 'mistake', 'help']), status: failed ? 'timeout' : rng.chance(0.1) ? 'insufficient_evidence' : 'ok', endedBy: failed ? 'timeout' : 'finished',
         citations: rng.int(0, 3), heldMs: rng.int(800, 6000), voiceWaitMs: rng.int(500, 4000), spokenMs: rng.int(2000, 15_000), latencyMs: rng.int(700, 6000),
+        ...(failed ? {} : { model: LITE, calls: rng.int(1, 2), tokIn: rng.int(2500, 9500), tokOut: rng.int(120, 700), tokCached: rng.int(0, 2000) }),
         ...(rng.chance(0.5) ? { ratings: [['confidence', rng.int(1, 7)]] as [string, number][] } : {}),
       };
     }),

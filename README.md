@@ -161,6 +161,13 @@ the live page says "No tutor sessions yet". The definitions are in `src/model/tu
   For `confidence`, only answers the learner asked for (trigger `question` or `help`) can be "unrated": the headset does not
   ask after hints the tutor gives by itself.
 - **Skipped** (`endedBy: skipped`, status ok): the learner stopped the voice part-way. Counted as answered, not abandoned.
+- **Cost** (`src/model/tutorCost.ts`): an estimate at list price from the token counts of each `tutor_question` (`model`, `calls`,
+  `tokIn`, `tokOut`, `tokCached`): ((in − cached) × input + cached × cached price + out × output) / 1M. Prices are in
+  `src/config/tutorPrices.json`, one row per model and start date; to change a price add a row (new date) or correct one, and old
+  sessions follow. No counts, or calls with 0 tokens = "not recorded", a model without a row = "price not set": both are left out
+  of the totals and counted beside them, never $0. Cost is split into "asked by the learner" (trigger `question`, `help`) and
+  "automatic hint" (`mistake`, `success`, `reflection`, `revisit_check`). Storage of cached text is not included. Only readers
+  see costs: not the viewer pages, the published summary or the Summary PDF.
 - **Loading** (`src/data/tutorEvents.ts`): one `virleEvents/<runId>` read per run, 6 at a time, kept in the tab's memory.
   Live runs are read again every minute while a page is open. Never a listener, never in a frozen dataset.
 - **Data checks** (on the page, and in "Is the data clean?" on the Overview) cover the runs read in this tab: tutor
