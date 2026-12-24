@@ -11,10 +11,14 @@
 // | anything else, and the visit before was this scene | reload     |
 // | anything else                                     | next_step   |
 //
+// The M3 task in the first apps that record it never says it is finished: it ends `quit_early` / `left_scene` even when the person
+// goes on to the post-test. So a record-only scene left like that, whose next visit is a later scene of the same module
+// opened as the next step, has the outcome `went_on` and counts as done.
+//
 // State of a step; first match wins:
 // | Condition                                                                            | state        |
 // |--------------------------------------------------------------------------------------|--------------|
-// | a visit finished (`questions`: every scene of the step finished)                      | done         |
+// | a visit finished or went on (`questions`: every scene of the step did)                | done         |
 // | a visit is still running                                                             | running      |
 // | any visit                                                                            | left         |
 // | record-only scene, run older than schemaVersion 3, and the session got that far:      |              |
@@ -27,14 +31,14 @@ import { STUDY_MODULES } from './types.ts';
 
 export type StepState = 'done' | 'left' | 'running' | 'not_visited' | 'not_recorded';
 export type Opened = 'next_step' | 'reload' | 'replay' | 'module_menu' | 'scenes_list' | 'continued';
-export type Outcome = 'finished' | 'left_menu' | 'left' | 'session_ended' | 'app_closed' | 'headset_off' | 'crash' | 'running';
+export type Outcome = 'finished' | 'went_on' | 'left_menu' | 'left' | 'session_ended' | 'app_closed' | 'headset_off' | 'crash' | 'running';
 
 export const OPENED_LABEL: Record<Opened, string> = {
   next_step: 'next step', reload: 'reloaded', replay: 'Replay button', module_menu: 'module menu', scenes_list: 'Scenes list',
   continued: 'continued from an earlier run',
 };
 export const OUTCOME_LABEL: Record<Outcome, string> = {
-  finished: 'finished', left_menu: 'left through the menu', left: 'left early', session_ended: 'session ended here',
+  finished: 'finished', went_on: 'went on to the next step', left_menu: 'left through the menu', left: 'left early', session_ended: 'session ended here',
   app_closed: 'app closed', headset_off: 'headset taken off', crash: 'stopped, no end recorded', running: 'playing now',
 };
 
@@ -87,7 +91,7 @@ export interface SessionPath {
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 
 /** The steps of a module; M4 has another set for the older app version. */
-function stepsOf(def: ModuleDef, old: boolean): StepDef[] {
+export function stepsOf(def: ModuleDef, old: boolean): StepDef[] {
   return (old ? def.legacy?.steps : undefined) ?? def.steps ?? def.scenes.map((sc) => ({ id: sc, label: sc, kind: 'scene', scenes: [sc] }));
 }
 
@@ -101,11 +105,18 @@ function openedBy(v: SceneVisit, before: SceneVisit | undefined): Opened {
   }
 }
 
-function outcomeOf(v: SceneVisit, next: SceneVisit | undefined, s: Session): Outcome {
+function wentOn(v: SceneVisit, next: SceneVisit | undefined, config: ModulesConfig): boolean {
+  const mod = moduleDef(config, v.module);
+  return v.endReason === 'left_scene' && next?.module === v.module && openedBy(next, v) === 'next_step'
+    && mod?.recordOnly.includes(v.scene) === true && mod.scenes.indexOf(next.scene) > mod.scenes.indexOf(v.scene);
+}
+
+function outcomeOf(v: SceneVisit, next: SceneVisit | undefined, s: Session, config: ModulesConfig): Outcome {
   if (v.rawStatus === 'completed') return 'finished';
   if (v.rawStatus === 'in_progress') {
     return !next && (s.override?.statusOriginal ?? s.status) === 'in_progress' ? 'running' : 'crash';
   }
+  if (wentOn(v, next, config)) return 'went_on';
   if (v.endReason === 'new_participant') return 'session_ended';
   if (v.endReason === 'app_closed') return s.endReason === 'headset_off' || s.endReason === 'crash' ? s.endReason : 'app_closed';
   return next && ['replay', 'menu_play', 'debug_jump'].includes(next.entry) ? 'left_menu' : 'left';
@@ -147,8 +158,10 @@ function marksOf(tries: readonly SceneTry[]): QuestionMark[] {
   return [...out.values()];
 }
 
+const isDone = (t: SceneTry): boolean => t.outcome === 'finished' || t.outcome === 'went_on';
+
 function stateOf(tries: readonly SceneTry[]): StepState {
-  if (tries.some((t) => t.outcome === 'finished')) return 'done';
+  if (tries.some(isDone)) return 'done';
   if (tries.some((t) => t.outcome === 'running')) return 'running';
   return tries.length ? 'left' : 'not_visited';
 }
@@ -165,6 +178,14 @@ function recordedPick(def: StepDef, visits: readonly SceneVisit[]): string | und
   return undefined;
 }
 
+const isV3 = (s: Session): boolean => (s.schemaVersion ?? 0) >= 3;
+/**
+ * The older app played both M4 scenes one after the other: nothing to choose. Every schemaVersion 3 app has the choice,
+ * also when the session opened Social or Ethical straight from the Scenes list (`m4Version` reads "old" there, as no
+ * pre or post scene was visited).
+ */
+export const usesOldM4 = (s: Session): boolean => !isV3(s) && s.m4Version !== 'new';
+
 export function sessionPath(s: Session, config: ModulesConfig): SessionPath {
   const visits = s.sceneVisits;
   const texts = choiceTexts(visits);
@@ -179,8 +200,8 @@ export function sessionPath(s: Session, config: ModulesConfig): SessionPath {
     const counted = v.tasks.filter((t) => t.errors !== undefined);
     earlier.push({
       tryNo: v.sceneAttempt, seq: v.seq, sceneVisitId: v.sceneVisitId, scene: v.scene,
-      opened: openedBy(v, visits[i - 1]), outcome: outcomeOf(v, visits[i + 1], s),
-      repeat: v.sceneAttempt <= 1 ? 'first' : earlier.some((t) => t.outcome === 'finished') ? 'played_again' : 'went_back',
+      opened: openedBy(v, visits[i - 1]), outcome: outcomeOf(v, visits[i + 1], s, config),
+      repeat: v.sceneAttempt <= 1 ? 'first' : earlier.some(isDone) ? 'played_again' : 'went_back',
       startedMs: v.startedMs,
       durationSec: v.durationSec ?? (v.endedMs !== undefined ? Math.max(0, v.endedMs - v.startedMs) / 1000 : null),
       answers, graded: graded.length, right: graded.filter((a) => a.picks[0].correct === true).length,
@@ -193,12 +214,12 @@ export function sessionPath(s: Session, config: ModulesConfig): SessionPath {
     tries.set(key, earlier);
   });
 
-  const v3 = (s.schemaVersion ?? 0) >= 3;
+  const v3 = isV3(s);
   const steps: PathStep[] = STUDY_MODULES.flatMap((module): PathStep[] => {
     const mod = moduleDef(config, module);
     if (!mod) return [];
     const inModule = visits.filter((v) => v.module === module);
-    const out = stepsOf(mod, (s.m4Version ?? (v3 ? 'new' : 'old')) === 'old').map((def): PathStep => {
+    const out = stepsOf(mod, usesOldM4(s)).map((def): PathStep => {
       const options = def.scenes.map((scene, i): PathOption => {
         const t = tries.get(`${module}\u0000${scene}`) ?? [];
         return { scene, label: def.optionLabels?.[i] ?? (def.kind === 'questions' ? `Q${i + 1}` : def.label), picked: t.length > 0, state: stateOf(t), tries: t };
@@ -231,6 +252,16 @@ export function sessionPath(s: Session, config: ModulesConfig): SessionPath {
   };
 }
 
+const cache = new WeakMap<ModulesConfig, WeakMap<Session, SessionPath>>();
+/** `sessionPath`, worked out once per session: tables and charts over every session read it. */
+export function pathOf(s: Session, config: ModulesConfig): SessionPath {
+  let bySession = cache.get(config);
+  if (!bySession) cache.set(config, bySession = new WeakMap());
+  let p = bySession.get(s);
+  if (!p) bySession.set(s, p = sessionPath(s, config));
+  return p;
+}
+
 /** What was picked at each choice, in visit order: "Drywall + Laborers", or "Drywall (not finished)" when none was finished. */
 export function choicesOf(p: SessionPath): { m1?: string; m3?: string; m4?: string } {
   const of = (module: ModuleId): string | undefined => {
@@ -243,6 +274,23 @@ export function choicesOf(p: SessionPath): { m1?: string; m3?: string; m4?: stri
   };
   const m1 = of('M1'), m3 = of('M3'), m4 = of('M4');
   return { ...(m1 ? { m1 } : {}), ...(m3 ? { m3 } : {}), ...(m4 ? { m4 } : {}) };
+}
+
+/** "M1 Drywall · M4 Social": every choice of a session on one line; empty when it reached none. */
+export function choicesText(p: SessionPath): string {
+  const c = choicesOf(p);
+  return [c.m1 && `M1 ${c.m1}`, c.m3 && `M3 ${c.m3}`, c.m4 && `M4 ${c.m4}`].filter(Boolean).join(' · ');
+}
+
+/** Per module: visits with a try number above 1, and graded questions answered more than once. */
+export function repeatsOf(p: SessionPath): Partial<Record<ModuleId, { scenes: number; questions: number }>> {
+  const out: Partial<Record<ModuleId, { scenes: number; questions: number }>> = {};
+  for (const st of p.steps) for (const t of st.options.flatMap((o) => o.tries)) {
+    const r = out[st.module] ??= { scenes: 0, questions: 0 };
+    if (t.tryNo > 1) r.scenes += 1;
+    r.questions += t.questionsRetried;
+  }
+  return out;
 }
 
 /**

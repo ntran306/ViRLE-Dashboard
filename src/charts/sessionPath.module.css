@@ -2,6 +2,7 @@
 .path { display: grid; gap: 10px; }
 .module { display: grid; grid-template-columns: 148px minmax(0, 1fr); gap: 12px; align-items: center; border-left: 3px solid; padding-left: 12px; }
 .moduleName { font-size: 12px; line-height: 1.35; color: var(--text-2); }
+.moduleName > span { display: block; }
 .moduleName strong { display: block; font-size: 14px; color: var(--text); }
 .steps { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); align-items: center; }
 .step { display: grid; grid-template-columns: 22px minmax(0, 1fr); align-items: center; }

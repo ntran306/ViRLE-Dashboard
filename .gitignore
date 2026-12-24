@@ -7,6 +7,8 @@ dist/
 
 # Never commit real data or keys
 fixtures/local/
+virle-database_*.json
+virle-sample_*.json
 *.export.json
 *service-account*.json
 *-firebase-adminsdk-*.json

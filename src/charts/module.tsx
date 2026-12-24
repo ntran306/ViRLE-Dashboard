@@ -15,7 +15,7 @@ import {
 } from '../model/visuals.ts';
 import { FEW, TERMS } from '../lib/terms.ts';
 import { useGo } from '../state/url.ts';
-import { bandPadding, fifty, modColor, PCT_DOMAIN, pctFormat, pctTicks, Plot, plot, SMALL_N, TIP } from './plot.ts';
+import { fifty, modColor, PCT_DOMAIN, pctFormat, pctTicks, Plot, plot, SMALL_N, TIP } from './plot.ts';
 import { NARROW, rowAxis } from './rows.ts';
 import { countAxis, maxOf } from './ticks.ts';
 import styles from './charts.module.css';
@@ -298,38 +298,10 @@ export function Metrics({ summary, sessions, module, smallN, subtitle }: { summa
   return <>{metrics.map((m) => <MetricChart key={m.key} metric={m} sessions={sessions} module={module} smallN={smallN} subtitle={subtitle} />)}</>;
 }
 
-// ---- M4 branch picked (DEV_TASKS B3) -------------------------------------------------------------------------------
+// ---- M4 branch (DEV_TASKS B3) ----------------------------------------------------------------------------------------
 
 export const BRANCH_DEF = 'M4 branch: the answer m4_branch when the headset recorded it, else the branch scene(s) completed '
   + '(SocialIssues → social, EthicalIssues → ethical, both, or none). Old-layout runs usually show ethical: Social was cut short there.';
-
-type BranchRow = ModuleSummary['branches'][number];
-
-export function BranchPicked({ summary, subtitle, smallN }: { summary: ModuleSummary; subtitle: string; smallN: number }) {
-  const rows = summary.branches;
-  const total = rows.reduce((s, r) => s + r.n, 0);
-  const render = useCallback((width: number) => plot({
-    width, height: rows.length * 32 + 34, marginLeft: 80, marginRight: 80,
-    x: { label: 'sessions', grid: true, ...countAxis(maxOf(rows, (r) => r.n)) },
-    y: { domain: rows.map((r) => r.branch), label: null, padding: bandPadding(32) },
-    marks: [
-      Plot.barX(rows, { y: 'branch', x: 'n', fill: (d: BranchRow) => (d.n < smallN ? SMALL_N : modColor('M4')), rx2: 4 }),
-      Plot.ruleX([0], { stroke: 'var(--axis)' }),
-      Plot.text(rows, { y: 'branch', x: 'n', text: (d: BranchRow) => `${d.n} · ${fmtPct(total ? (100 * d.n) / total : null)}`, dx: 6, textAnchor: 'start', fill: 'var(--text)' }),
-      Plot.tip(rows, Plot.pointerY({ y: 'branch', x: 'n', ...TIP, title: (d: BranchRow) => `${d.branch}\nsessions: ${d.n} of ${total}${d.n < smallN ? ' (few)' : ''}` })),
-    ],
-  }), [rows, total, smallN]);
-  const columns: Column<BranchRow>[] = [
-    { key: 'branch', label: 'Branch', title: BRANCH_DEF, value: (r) => r.branch },
-    { key: 'n', label: 'Sessions', value: (r) => r.n, num: true, small: (r) => r.n < smallN },
-  ];
-  return (
-    <ChartCard id="V27" title="Which M4 branch did people pick?" subtitle={`${subtitle} · sessions that reached M4`} n={total} nUnit="session"
-      table={{ columns, rows, rowKey: (r) => r.branch }} legend={<><FewSwatch counts={rows.map((r) => r.n)} smallN={smallN} unit="sessions" /><span title={BRANCH_DEF}>social / ethical / both / none</span></>}>
-      <PlotFigure<BranchRow> draw="barsX" render={render} label="Sessions per M4 branch" />
-    </ChartCard>
-  );
-}
 
 // ---- V20 -----------------------------------------------------------------------------------------------------------
 

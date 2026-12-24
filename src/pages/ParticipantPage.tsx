@@ -13,6 +13,7 @@ import { loadParticipantIndex } from '../data/events.ts';
 import { useOnDemand } from '../data/useOnDemand.ts';
 import { fmtDateTime } from '../lib/format.ts';
 import { isValidStudyId, parseParticipantIndex, participantView, STUDY_MODULES, TEST_CODE, type ParticipantRun } from '../model/index.ts';
+import { choicesOf, pathOf } from '../model/sessionPath.ts';
 import { useAnalysis } from '../state/AnalysisContext.ts';
 import { useLinkTo } from '../state/url.ts';
 
@@ -28,6 +29,7 @@ export function ParticipantPage() {
   const index = useOnDemand(participantId, hasIndex(participantId), load);
   const entries = index.state === 'ready' ? index.value : [];
   const view = participantView(participantId, a.allSessions, entries, showDev);
+  const picks = (r: ParticipantRun) => (r.session ? choicesOf(pathOf(r.session, a.config)) : {});
   const idNote = participantId === TEST_CODE ? 'test code (dev trials)'
     : hasIndex(participantId) ? (isValidStudyId(participantId) ? 'study ID, check digit OK' : 'not a valid study ID (site or check digit)')
     : 'older participant label (no index entry)';
@@ -66,6 +68,10 @@ export function ParticipantPage() {
           { key: 'status', label: 'Status', value: (r) => r.status, render: (r) => (r.session ? <StatusBadge status={r.session.status} endReason={r.session.endReason} override={r.session.override} recorded={r.session.recordedStatus} /> : <span className={ui.meta}>not loaded yet</span>) },
           { key: 'resumes', label: 'Resumes', value: (r) => r.resumeOf ?? '', render: (r) => (r.resumeOf ? <Link to={to(`/sessions/${r.resumeOf}`)} className={`${ui.textLink} ${ui.mono}`}>{r.resumeOf}</Link> : '') },
           { key: 'modules', label: 'Complete here', value: (r) => STUDY_MODULES.filter((m) => r.session?.modules[m]?.completed).join(' ') },
+          { key: 'm1', label: 'M1 trade', value: (r) => picks(r).m1 ?? '', render: (r) => <span className={ui.nowrap}>{picks(r).m1}</span> },
+          { key: 'm3', label: 'M3 task', value: (r) => picks(r).m3 ?? '', render: (r) => <span className={ui.nowrap}>{picks(r).m3}</span> },
+          { key: 'm4', label: 'M4 scenario', value: (r) => picks(r).m4 ?? '', render: (r) => <span className={ui.nowrap}>{picks(r).m4}</span>, title: 'Empty in the older app version, where M4 had nothing to choose' },
+          { key: 'repeats', label: 'Repeat visits', value: (r) => (r.session ? pathOf(r.session, a.config).repeats : null), num: true },
           { key: 'dev', label: 'Dev trial', value: (r) => (r.devTrial ? 'yes' : '') },
           { key: 'build', label: 'Build', value: (r) => r.build ?? '' },
           { key: 'headset', label: 'Headset', value: (r) => r.headsetId ?? '' },

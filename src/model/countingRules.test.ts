@@ -111,12 +111,11 @@ describe('B3: M4 complete with either branch', () => {
     expect(m4Branch([])).toBe('none');
     expect(sessions(run('nom4', M0)).get('nom4').m4Branch).toBeUndefined();
   });
-  it('the M4 completion rate is above 0 % with old runs, and the branch bar counts them', () => {
+  it('the M4 completion rate is above 0 % with old runs', () => {
     const { list } = sessions(run('a', M4_OLD), run('b', newM4('SocialIssues')), run('c', newM4(null), { status: 'quit_early' }));
     const m = moduleSummary(list, 'M4', config);
     expect(m).toMatchObject({ started: 3, completed: 2 });
     expect(m.completionPct).toBeGreaterThan(0);
-    expect(m.branches).toEqual([{ branch: 'social', n: 1 }, { branch: 'ethical', n: 1 }, { branch: 'both', n: 0 }, { branch: 'none', n: 1 }]);
   });
 });
 

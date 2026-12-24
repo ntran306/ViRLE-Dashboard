@@ -1,7 +1,8 @@
-// `/` Overview (PLAN.md §5, §5a.3): KPI strip, module funnel, pre → post by module, sessions per day, V27 module path,
+// `/` Overview (PLAN.md §5, §5a.3): KPI strip, module funnel, pre → post by module, sessions per day, V29 chosen scenes, V27 module path,
 // module table, session matrix. The header's Export menu: Export all, Analysis export (B9), Freeze dataset (C5),
 // Publish summary for viewers (D5), Summary PDF (D6).
 import { Link } from 'react-router';
+import { ChosenScenes } from '../charts/choices.tsx';
 import { FlowChart } from '../charts/flow.tsx';
 import { PathSankey } from '../charts/paths.tsx';
 import { KpiStrip, ModuleFunnel, PrePostByModule, SessionMatrix, SessionsPerDay } from '../charts/overview.tsx';
@@ -59,6 +60,7 @@ export function OverviewPage() {
         <ModuleFunnel funnel={all.overview.funnel} config={a.config} subtitle={sub} smallN={smallN} />
         <PrePostByModule sessions={a.sessions} config={a.config} subtitle={sub} smallN={smallN} />
         <SessionsPerDay sessions={a.sessions} subtitle={sub} />
+        <ChosenScenes modules={['M1', 'M2', 'M3', 'M4']} subtitle={sub} />
         <PathSankey scope="modules" subtitle={sub} />
         <FlowChart subtitle={sub} />
       </div>

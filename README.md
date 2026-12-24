@@ -433,7 +433,8 @@ PNG / SVG caption ends in `Dashboard <version>`.
 **Analysis export (B9).** **Analysis export**, in the Overview's **Export** menu, saves `virle_analysis_<YYYY-MM-DD>_<study|all>.csv`: one
 row per participant × module M0–M4 (every participant gets all five rows), for matching to surveys by participant ID.
 Columns: `participant_id, run_ids, module, completed, active_minutes, pre_first_pct, post_first_pct, m4_branch,
-m4_version, end_reason, build, headset_id, personalization, llm_assistant, dashboard_version, data_snapshot_utc`.
+m4_version, end_reason, build, headset_id, personalization, llm_assistant, dashboard_version, data_snapshot_utc,
+m1_trade, m3_task, scene_repeats, question_retries`.
 Active minutes = Σ scene-visit durations in the module, **pauses not subtracted**: the headset records pauses per run
 only (`pauseCount`, `pausedTotalSec`, no times), so they can't be put in a module. `build` is the run row's `build`,
 else `1.0`; `headset_id`, `personalization`, `llm_assistant` stay empty until Unity sends them. Built by
@@ -527,7 +528,7 @@ change a status, the study / dev classification or any count: they only find and
 - **Filters menu**: Labels, **Any of** (keep sessions with at least one) and **None of** (drop sessions with any);
   a label is in one list at most. URL: `?labels=<id>,<id>&nolabels=<id>`, kept by every link like the other filters.
   Archived labels are offered only when a session in view has one. Applied last, after the other filters.
-- **Settings** (gear in the top bar, `/settings`): every label with its chip, colour, description, how many sessions
+- **Settings** (gear in the top bar, `/settings`), Labels: every label with its chip, colour, description, how many sessions
   have it, last edit, an **Archived** switch and **Edit**; **New label**. Labels are never deleted.
 - **Exports**: `sessions.csv` gains `labels` (names, `; `-joined); `session_labels.csv` (Raw data menu and Export all)
   lists every assignment record of the sessions in view (`runId, participant, labelId, labelName, on, by, atUtc`; on
@@ -536,7 +537,7 @@ change a status, the study / dev classification or any count: they only find and
 - Limits (client): 50 labels (archived count), 15 per session, names unique ignoring case and spacing, name ≤ 40,
   description and note ≤ 200.
 
-Everything stays hidden (no gear, no column, no Labels filter, no chips) while signed out and while the database refuses
+Everything stays hidden (no Labels section, no column, no Labels filter, no chips) while signed out and while the database refuses
 to read `dashboard/labelDefs` (rules not published yet); `?labels=` is then ignored. Viewers never get labels (the
 rules deny them and the viewer summary never applies a label filter). With fixtures, labels are kept in memory in the
 tab; `npm run dev:labels` starts with 10 demo labels on 60 sessions (one archived).
@@ -671,8 +672,8 @@ layout: Pre, one branch and Post all completed). Runs from before the split went
 short and the post-test in Ethical (the old layout, rule 4). `m4Version` = the run row's `m4Version` if the headset
 sends it, else `new` when any M4 visit is in a question scene (the `legacy.detectAbsent` list), else `old`.
 `m4Branch` = `answers/m4_branch.choice` (social / ethical) if recorded, else the branch scene(s) completed: one →
-`social` / `ethical`, both → `both`, none → `none` (old runs usually show `ethical`). Shown as Branch in the Sessions
-table and the M4 per-session table, as "Which M4 branch did people pick?" on the M4 page, on the session page, and as
+`social` / `ethical`, both → `both`, none → `none` (old runs usually show `ethical`). Shown as Branch in the
+M4 per-session table, on the session page, and as
 `m4Version` / `m4Branch` in `sessions.csv` and the M4 rows of `module_visits.csv`.
 
 **Session status** (first match wins):
@@ -735,6 +736,30 @@ vs post % (V4, V14) use every graded pre/post question.
 | `W_UNPAIRED_QUESTION` | a pre/post question with no partner |
 | `W_STATUS_MISMATCH` | the headset says completed but not every module M0–M4 is, or says quit early but every module is (see [Counting rules](#counting-rules)) |
 | `W_MISSING_ROW` | a `runs/<id>/scenes` entry with no row at its `path`, or a gap in the scene `seq` numbers (untracked scenes never write a row and are skipped); Data checks lists the count per session, `missingRows` in `sessions.csv` |
+
+## Chosen scenes
+
+- **Which scenes did people choose? (V29)**, on the Overview (M1–M4) and on each module page: the module's steps left to
+  right, and at a choice (M1 trade, M3 task, M4 Social / Ethical) every option. The number is the sessions that opened
+  it, the bar their share of the module's sessions, split into finished and not finished. M2 has nothing to choose.
+  The older app version of M4 (Social, then Ethical) has its own row. Click a box → those sessions (`?step=<key>`,
+  e.g. `?step=M4/scenario/SocialIssues`). Counted by `chosenPaths` in `src/model/choices.ts` from the scene rows, so it
+  works for every app version; scenes an older app never recorded read "not recorded".
+- **Choices** in the Sessions table (`M1 Drywall · M4 Social`) and M1 trade / M3 task / M4 scenario / Repeat visits per
+  run on the participant page. "Drywall (not finished)" = opened, never finished.
+
+## Database backup
+
+**Settings → Backup → Download database (JSON)** saves `virle-database_<YYYY-MM-DD>_<HHmm>-UTC.json` on this computer.
+It reads each node once with `get()` and writes nothing: `virle`, `virleEvents`, `virleTutor`, `virleParticipants`,
+`publicConfig/m4Questions` and the dashboard's own records (`BACKUP_NODES` in `src/model/backup.ts`). Every node or no
+file: if one can't be read, nothing is saved. Not included: `dashboardReaders` / `dashboardViewers` /
+`dashboardAdmins`, which no signed-in user may read, and the old `modules` node from before `virle`. A console export
+(Realtime Database → ⋮ → Export JSON) of the whole database has those too.
+
+The file is shaped like a console export of the whole database. To open one, copy it to `fixtures/local/` and run
+`VITE_FIXTURE=local/<name> npm run dev:export`. It holds participant data: never commit, upload or share it. Importing a
+file in the Firebase console **replaces** everything at the place it is imported to; it is not needed to look at a backup.
 
 ## Path view and subgroup filters (D7)
 

@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { rawAnswer, rawVirle, type RowIn, type RunIn } from '../test/fixtures.ts';
 import { defaultConfig as config, parseConfig } from './config.ts';
 import { normalize } from './normalize.ts';
-import { choicesOf, personRuns, sessionPath, type SceneTry, type SessionPath } from './sessionPath.ts';
+import { choicesOf, choicesText, pathOf, personRuns, repeatsOf, sessionPath, type SceneTry, type SessionPath } from './sessionPath.ts';
 
 const MIN = 60_000;
 const T0 = Date.UTC(2026, 11, 21, 10, 0);
@@ -162,6 +162,35 @@ describe('choices', () => {
     const trade = (p: SessionPath) => step(p, 'M4', 'scenario').recordedPick;
     expect(trade(path([row(1, 'M4', 'M4 - PreQuestions', picked), row(2, 'M4', 'SocialIssues')]))).toBeUndefined();
     expect(trade(path([row(1, 'M4', 'M4 - PreQuestions', picked), row(2, 'M4', 'EthicalIssues', { entry: 'debug_jump' })]))).toBe('Social');
+  });
+  it('an M3 task left for the post-test counts as done, though the app only says it was left', () => {
+    const left = quit('left_scene');
+    const went = path([row(1, 'M3', 'M3 - Masonry', left), row(2, 'M3', 'M3 - PostQuestion1')]);
+    expect(triesOf(went)[0].outcome).toBe('went_on');
+    expect([step(went, 'M3', 'task').state, choicesOf(went).m3]).toEqual(['done', 'Masonry']);
+    const notDone: RowIn[][] = [
+      [row(1, 'M3', 'M3 - Masonry', left)],
+      [row(1, 'M3', 'M3 - Masonry', left), row(2, 'M3', 'M3 - Activity Selection')],
+      [row(1, 'M3', 'M3 - Masonry', left), row(2, 'M3', 'M3 - PostQuestion1', { entry: 'debug_jump' })],
+      [row(1, 'M3', 'M3 - Masonry', quit('app_closed')), row(2, 'M3', 'M3 - PostQuestion1')],
+      [row(1, 'M3', 'M3 - Masonry', left), row(2, 'M4', 'M4 - PreQuestions')],
+    ];
+    for (const rows of notDone) expect(choicesOf(path(rows)).m3).toBe('Masonry (not finished)');
+    // Only record-only scenes: a trade left for the exoskeleton lab stays "left".
+    expect(choicesOf(path([row(1, 'M1', 'Drywall', left), row(2, 'M1', 'M1 - ExoskeletonLearning')])).m1).toBe('Drywall (not finished)');
+  });
+  it('choices on one line, and repeats per module', () => {
+    const p = path([
+      row(1, 'M1', 'Drywall'), row(2, 'M1', 'Drywall', { sceneAttempt: 2, entry: 'replay' }), row(3, 'M3', 'M3 - Masonry'), row(4, 'M4', 'EthicalIssues'),
+    ]);
+    expect(choicesText(p)).toBe('M1 Drywall · M3 Masonry · M4 Ethical');
+    expect(repeatsOf(p)).toEqual({ M1: { scenes: 1, questions: 0 }, M3: { scenes: 0, questions: 0 }, M4: { scenes: 0, questions: 0 } });
+    expect(choicesText(path([row(1, 'M0', 'Introduction')]))).toBe('');
+  });
+  it('pathOf works a session out once', () => {
+    const s = sessions([{ runId: 'r1', startedAtMs: T0, rows: [row(1, 'M1', 'Drywall')] }])[0];
+    expect(pathOf(s, config)).toBe(pathOf(s, config));
+    expect(pathOf(s, config)).toEqual(sessionPath(s, config));
   });
   it('M3 shows only the task on offer, and any other one that was visited', () => {
     const labels = (rows: RowIn[]) => step(path(rows), 'M3', 'task').options.map((o) => o.label);

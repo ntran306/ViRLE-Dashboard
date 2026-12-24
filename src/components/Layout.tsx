@@ -79,9 +79,9 @@ export function Layout() {
             <Link to={linkTo(search, '/surveys')} className={`${styles.iconButton} ${styles.iconLink}`} title="Surveys" aria-label="Surveys" aria-current={pathname.startsWith('/surveys') ? 'page' : undefined}>
               <Icon icon={ClipboardList} /><span>Surveys</span>
             </Link>
-            {lab.visible ? <Link to={linkTo(search, '/settings')} className={`${styles.iconButton} ${styles.iconLink}`} title="Settings" aria-label="Settings" aria-current={pathname.startsWith('/settings') ? 'page' : undefined}>
+            <Link to={linkTo(search, '/settings')} className={`${styles.iconButton} ${styles.iconLink}`} title="Settings" aria-label="Settings" aria-current={pathname.startsWith('/settings') ? 'page' : undefined}>
               <Icon icon={Settings} /><span>Settings</span>
-            </Link> : null}
+            </Link>
             <button type="button" className={styles.iconButton} onClick={cycleTheme} title={THEME_LABEL[theme]} aria-label={THEME_LABEL[theme]}>
               <Icon icon={THEME_ICON[theme]} />
             </button>

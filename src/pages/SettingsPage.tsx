@@ -1,6 +1,6 @@
 // `/settings` (PLAN §14.4): the team's shared dashboard settings, reached from the top-bar gear icon (not a tab); its
-// own chunk. One section for now, Labels: every custom label with its chip, colour, description, how many sessions use
-// it, an archived switch and Edit, plus "New label". More sections (saved views, study filter) slot in below as their
+// own chunk. Two sections: Backup (BackupSection.tsx) and Labels, every custom label with its chip, colour, description,
+// how many sessions use it, an archived switch and Edit, plus "New label". More sections (saved views, study filter) slot in below as their
 // own <section>. Labels are never deleted: archiving hides a label from pickers and filters; sessions keep it, greyed.
 import { Pencil, Plus } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
@@ -16,6 +16,7 @@ import { useLabels } from '../labels/LabelsContext.ts';
 import { labelEditBlocker } from '../labels/labelState.ts';
 import lst from '../labels/labels.module.css';
 import { labelUsage, MAX_LABEL_DEFS, type LabelDef, type LabelDefInput } from '../model/labels.ts';
+import { BackupSection } from './BackupSection.tsx';
 import styles from './SettingsPage.module.css';
 
 interface Row { id: string; def: LabelDef; sessions: number }
@@ -29,9 +30,10 @@ export function SettingsPage() {
         <h1>Settings</h1>
         <span className={ui.meta}>Shared by everyone on the reader list; every change is kept in the history.</span>
       </div>
+      <BackupSection />
       {lab.visible ? <LabelsSection /> : (
         <p className={ui.notice}>
-          {lab.status === 'loading' ? 'Loading settings…' : 'Settings appear here once you are signed in with an email on the reader list and the label rules are published.'}
+          {lab.status === 'loading' ? 'Loading labels…' : 'Labels appear here once you are signed in with an email on the reader list and the label rules are published.'}
         </p>
       )}
     </main>
