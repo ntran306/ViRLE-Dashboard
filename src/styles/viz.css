@@ -27,7 +27,10 @@
   --mod-M0: #257de0; --mod-M1: #f47230; --mod-M2: #00b894; --mod-M3: #f2a600; --mod-M4: #ee7fac; --mod-unlisted: #9c9c9c;
   --phase-pre: #84b9f3;
   --phase-post: #1757ac;
-  --state-done-fill: #26703c; --state-progress-fill: #84b9f3; --state-left-fill: #c9805a;
+  /* One colour per state everywhere: -fill for areas, -ink for icons, text and thin lines (≥ 4.5:1), -on for text on the fill. */
+  --state-done-fill: #26703c; --state-progress-fill: #84b9f3; --state-left-fill: #c9805a; --state-stale-fill: #fbb315;
+  --state-done-ink: #26703c; --state-progress-ink: #1b64be; --state-left-ink: #a0522d; --state-stale-ink: #8a5d00;
+  --state-progress-on: #191919;
   --tutor-asked: #257de0; --tutor-auto: #c9805a;
 
   --good: #0aac23;
@@ -36,7 +39,8 @@
   --warning: #fbb315;
   --neutral-fill: #efefef;
   --neutral-ink: #9c9c9c;
-  --small-n: #9c9c9c;
+  /* Few people or answers: text (italic) and bars. */
+  --small-n: #6f6f6f; --small-n-fill: #9c9c9c;
 
   --seq-100: #cce3fd; --seq-150: #b6d5f8; --seq-200: #9dc8f7; --seq-250: #84b9f3; --seq-300: #6aabf1;
   --seq-350: #519ced; --seq-400: #338ced; --seq-450: #257de0; --seq-500: #2370cd; --seq-550: #1b64be;
@@ -67,9 +71,10 @@
     --text: #efefef; --text-2: #9c9c9c; --grid: #303030; --axis: #474747; --success-text: #53c556;
     --mod-M0: #338ced; --mod-M1: #e76624; --mod-M2: #00a888; --mod-M3: #d28e05; --mod-M4: #e24d8b; --mod-unlisted: #666666;
     --phase-pre: #1757ac; --phase-post: #84b9f3;
-    --state-done-fill: #2b7841; --state-progress-fill: #2370cd; --state-left-fill: #d4825a;
+    --state-done-fill: #2b7841; --state-progress-fill: #2370cd; --state-left-fill: #d4825a; --state-stale-fill: #fbb315;
+    --state-done-ink: #5cb878; --state-progress-ink: #84b9f3; --state-left-ink: #d4825a; --state-stale-ink: #fbb315; --state-progress-on: #ffffff;
     --tutor-asked: #338ced; --tutor-auto: #d4825a;
-    --neutral-fill: #383838; --neutral-ink: #9c9c9c; --small-n: #7a7a7a;
+    --neutral-fill: #383838; --neutral-ink: #9c9c9c; --small-n: #969696; --small-n-fill: #7a7a7a;
     --seq-100: #0e3d7e; --seq-150: #0f4a96; --seq-200: #1757ac; --seq-250: #1b64be; --seq-300: #2370cd;
     --seq-350: #257de0; --seq-400: #338ced; --seq-450: #338ced; --seq-500: #519ced; --seq-550: #6aabf1;
     --seq-600: #84b9f3; --seq-650: #9dc8f7; --seq-700: #b6d5f8;
@@ -91,9 +96,10 @@
   --text: #efefef; --text-2: #9c9c9c; --grid: #303030; --axis: #474747; --success-text: #53c556;
   --mod-M0: #338ced; --mod-M1: #e76624; --mod-M2: #00a888; --mod-M3: #d28e05; --mod-M4: #e24d8b; --mod-unlisted: #666666;
   --phase-pre: #1757ac; --phase-post: #84b9f3;
-  --state-done-fill: #2b7841; --state-progress-fill: #2370cd; --state-left-fill: #d4825a;
+  --state-done-fill: #2b7841; --state-progress-fill: #2370cd; --state-left-fill: #d4825a; --state-stale-fill: #fbb315;
+  --state-done-ink: #5cb878; --state-progress-ink: #84b9f3; --state-left-ink: #d4825a; --state-stale-ink: #fbb315; --state-progress-on: #ffffff;
   --tutor-asked: #338ced; --tutor-auto: #d4825a;
-  --neutral-fill: #383838; --neutral-ink: #9c9c9c; --small-n: #7a7a7a;
+  --neutral-fill: #383838; --neutral-ink: #9c9c9c; --small-n: #969696; --small-n-fill: #7a7a7a;
   --seq-100: #0e3d7e; --seq-150: #0f4a96; --seq-200: #1757ac; --seq-250: #1b64be; --seq-300: #2370cd;
   --seq-350: #257de0; --seq-400: #338ced; --seq-450: #338ced; --seq-500: #519ced; --seq-550: #6aabf1;
   --seq-600: #84b9f3; --seq-650: #9dc8f7; --seq-700: #b6d5f8;
@@ -120,7 +126,7 @@
 /* Pointing at a chart (lib/plotFocus.ts): the rest steps back and a soft band glides along behind the row or column. */
 .plot-host svg > g > * { transition: opacity 140ms ease-out, stroke-opacity 140ms ease-out, fill 140ms ease-out; }
 .plot-host .is-dim { opacity: 0.32; }
-.plot-host svg g[aria-label$='tick label'] > .is-hot { fill: var(--text); }
+.plot-host svg g[aria-label$='tick label'] > .is-hot, .plot-host svg .row-names > .is-hot { fill: var(--text); }
 .plot-host svg g[aria-label='line'] > .is-hot { stroke-opacity: 1; stroke-width: 3px; }
 .plot-host .hover-band {
   fill: var(--text); opacity: 0; pointer-events: none;

@@ -5,7 +5,7 @@ import { DataTable, type Column } from '../components/DataTable.tsx';
 import ui from '../components/ui.module.css';
 import { tableCsv } from '../export/tableCsv.ts';
 import { fmtPct, fmtSecAsMin } from '../lib/format.ts';
-import type { TutorSummary } from '../model/index.ts';
+import { costUsd, type TutorSummary } from '../model/index.ts';
 import { SUMMARY_CSV } from './questionCsv.ts';
 import { confidenceText, costText, failurePct, failureText, fmtSec, ratingText, TUTOR_DEFS } from './tutorText.ts';
 
@@ -23,12 +23,12 @@ const NUMBERS: Column<TutorSummary>[] = [
   { key: 'clear', label: 'Clear', value: (s) => s.clearPct, render: (s) => ratingText(s.clearYes, s.clearNo, s.clearPct), num: true, title: TUTOR_DEFS.clear },
   { key: 'hints', label: 'Hints 1 / 2 / 3', value: (s) => s.hintsByLevel[0] + s.hintsByLevel[1] + s.hintsByLevel[2], render: (s) => s.hintsByLevel.join(' / '), num: true, title: TUTOR_DEFS.hints },
   { key: 'time', label: 'Tutor time', value: (s) => s.tutorTimeMs, render: (s) => fmtSecAsMin(s.tutorTimeMs / 1000), num: true, title: TUTOR_DEFS.time },
-  { key: 'cost', label: 'Cost', value: (s) => (s.cost.known ? s.cost.usd : null), render: (s) => costText(s.cost, s.questions), num: true, title: TUTOR_DEFS.cost },
+  { key: 'cost', label: 'Cost', value: (s) => costUsd(s.cost), render: (s) => costText(s.cost, s.questions), num: true, title: TUTOR_DEFS.cost },
 ];
 
 /** `kinds`: which rating questions the learners in view were asked. The CSV always has both. */
 export function TutorSummaryTable({ by, rows, kinds }: { by: 'module' | 'scene'; rows: TutorSummary[]; kinds: { confidence: boolean; yesNo: boolean } }) {
-  const numbers = NUMBERS.filter((c) => (c.key === 'cost' ? rows.some((s) => s.cost.known) : c.key === 'confidence' ? kinds.confidence : c.key === 'helpful' || c.key === 'clear' ? kinds.yesNo : true));
+  const numbers = NUMBERS.filter((c) => (c.key === 'cost' ? rows.some((s) => costUsd(s.cost) !== undefined) : c.key === 'confidence' ? kinds.confidence : c.key === 'helpful' || c.key === 'clear' ? kinds.yesNo : true));
   const title = by === 'module' ? 'How does the tutor do in each module?' : 'And in each scene?';
   const names: Column<TutorSummary>[] = [
     {

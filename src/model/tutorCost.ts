@@ -7,6 +7,7 @@
 //   none (older build or laptop, no reply), or    not_recorded   no, counted beside the total; never $0
 //     calls but 0 tokens (every call failed)
 //   not whole numbers, or cached > input          bad_counts     no, counted beside the total
+//   none, and the reply was "show me where"       no_ai          $0: the laptop answered without the model
 import prices from '../config/tutorPrices.json';
 import { quantile, localDay } from './aggregate.ts';
 import type { TutorQuestion } from './tutor.ts';
@@ -29,7 +30,7 @@ export function parseUsage(d: Record<string, unknown>): TutorUsage | undefined {
   return { model: typeof d.model === 'string' ? d.model.slice(0, 64) : '', calls: calls ?? 0, tokIn: tokIn ?? 0, tokOut: tokOut ?? 0, tokCached: tokCached ?? 0, ...(bad ? { bad: true as const } : {}) };
 }
 
-export type CostState = 'known' | 'no_price' | 'not_recorded' | 'bad_counts';
+export type CostState = 'known' | 'no_price' | 'not_recorded' | 'bad_counts' | 'no_ai';
 export interface QuestionCost { state: CostState; usd?: number; price?: PriceRow }
 
 /** The model's newest price that was valid at `tMs`; the newest of all when the time is unknown. */
@@ -42,10 +43,10 @@ export function priceFor(model: string, tMs: number | undefined, rows: readonly 
   return best;
 }
 
-export function questionCost(q: Pick<TutorQuestion, 'usage' | 'tMs'>, rows: readonly PriceRow[] = TUTOR_PRICES): QuestionCost {
+export function questionCost(q: Pick<TutorQuestion, 'usage' | 'tMs' | 'answerKind'>, rows: readonly PriceRow[] = TUTOR_PRICES): QuestionCost {
   const u = q.usage;
   if (u?.bad) return { state: 'bad_counts' };
-  if (!u || u.tokIn === 0) return { state: 'not_recorded' };
+  if (!u || u.tokIn === 0) return q.answerKind === 'locate' ? { state: 'no_ai', usd: 0 } : { state: 'not_recorded' };
   const price = priceFor(u.model, q.tMs, rows);
   if (!price) return { state: 'no_price' };
   return { state: 'known', price, usd: ((u.tokIn - u.tokCached) * price.inputPerM + u.tokCached * price.cachedPerM + u.tokOut * price.outputPerM) / 1e6 };
@@ -61,6 +62,8 @@ export interface CostSummary {
   /** Sum over `known` questions only. */
   usd: number;
   known: number; noPrice: number; notRecorded: number; bad: number;
+  /** Answered without the model: $0 for sure, and not part of `known`, so averages are per AI answer. */
+  noAi: number;
   /** Part of `usd` spent on exchanges that ended without an answer (declined, failed, cancelled). */
   noAnswerUsd: number;
   /** Tokens of every question with usable counts, priced or not. */
@@ -68,9 +71,10 @@ export interface CostSummary {
 }
 
 export function costSummary(questions: readonly TutorQuestion[], rows: readonly PriceRow[] = TUTOR_PRICES): CostSummary {
-  const s: CostSummary = { usd: 0, known: 0, noPrice: 0, notRecorded: 0, bad: 0, noAnswerUsd: 0, tokIn: 0, tokOut: 0, tokCached: 0 };
+  const s: CostSummary = { usd: 0, known: 0, noPrice: 0, notRecorded: 0, bad: 0, noAi: 0, noAnswerUsd: 0, tokIn: 0, tokOut: 0, tokCached: 0 };
   for (const q of questions) {
     const c = questionCost(q, rows);
+    if (c.state === 'no_ai') { s.noAi++; continue; }
     if (c.state === 'not_recorded') { s.notRecorded++; continue; }
     if (c.state === 'bad_counts') { s.bad++; continue; }
     s.tokIn += q.usage!.tokIn; s.tokOut += q.usage!.tokOut; s.tokCached += q.usage!.tokCached;
@@ -81,6 +85,11 @@ export function costSummary(questions: readonly TutorQuestion[], rows: readonly 
   }
   return s;
 }
+
+/** Questions whose cost nobody knows. */
+export const costMissing = (c: CostSummary): number => c.noPrice + c.notRecorded + c.bad;
+/** The group's estimate: $0 only when every question in it used no AI, undefined when no cost is known. */
+export const costUsd = (c: CostSummary): number | undefined => (c.known || (c.noAi && !costMissing(c)) ? c.usd : undefined);
 
 /** Cost and counts of one group (a module, a day) for one reason: one row per bar segment. */
 export interface CostRow extends CostSummary { key: string; reason: TutorReason; questions: number }
@@ -101,9 +110,9 @@ export function costRows(questions: readonly TutorQuestion[], keyOf: (q: TutorQu
 export const UNKNOWN_DAY = 'unknown';
 export const dayOf = (q: Pick<TutorQuestion, 'tMs'>): string => (q.tMs === undefined ? UNKNOWN_DAY : localDay(q.tMs));
 
-/** Median cost over the groups (sessions, people) with at least one known cost. */
+/** Median cost over the groups (sessions, people) with an estimate. */
 export function medianCost(groups: Iterable<CostSummary>): { usd?: number; n: number } {
-  const usd = [...groups].filter((c) => c.known > 0).map((c) => c.usd);
+  const usd = [...groups].map(costUsd).filter((v) => v !== undefined);
   const mid = quantile(usd, 0.5);
   return { n: usd.length, ...(mid === undefined ? {} : { usd: mid }) };
 }

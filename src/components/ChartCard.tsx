@@ -16,7 +16,7 @@ import styles from './ui.module.css';
 export interface TableSpec<T> { columns: Column<T>[]; rows: readonly T[]; rowKey: (row: T, i: number) => string; rowClassName?: (row: T) => string | undefined }
 
 /** What a chart's n counts, always printed with it: "n = 192 answers". */
-export type CountUnit = 'session' | 'participant' | 'answer' | 'answer pair' | 'scene visit' | 'module visit' | 'task attempt' | 'value' | 'warning' | 'question with a cost' | 'rating';
+export type CountUnit = 'session' | 'participant' | 'answer' | 'answer pair' | 'scene visit' | 'module visit' | 'task attempt' | 'value' | 'warning' | 'question' | 'question with a cost' | 'rating';
 const countOf = (n: number, unit: CountUnit): string => `n = ${n.toLocaleString()} ${n === 1 ? unit : unit === 'question with a cost' ? 'questions with a cost' : `${unit}s`}`;
 
 export function ChartCard<T>({ id, title, subtitle, n, nUnit, table, legend, controls, children, wide, csv = true }: {
@@ -104,9 +104,14 @@ export function ChartCard<T>({ id, title, subtitle, n, nUnit, table, legend, con
  *  that colour lit in the card's charts. */
 /** `icon`: a Lucide icon when the legend explains HTML marks drawn with that icon; a text glyph (✓ ⏏ ⏱) when it
  *  explains Plot text marks, which keep their glyphs. */
-export function Swatch({ color, label, icon, line }: { color: string; label: string; icon?: string | LucideIcon; line?: boolean }) {
+/** What the grey marks mean, shown only when the chart has some: `counts` are the numbers behind its marks. */
+export function FewSwatch({ counts, smallN, unit }: { counts: readonly number[]; smallN: number; unit: string }) {
+  return counts.some((n) => n > 0 && n < smallN) ? <Swatch color="var(--small-n-fill)" label={`fewer than ${smallN} ${unit}`} /> : null;
+}
+
+export function Swatch({ color, label, icon, line, title }: { color: string; label: string; icon?: string | LucideIcon; line?: boolean; title?: string }) {
   return (
-    <span className={styles.swatchItem} data-swatch={color}>
+    <span className={styles.swatchItem} data-swatch={color} title={title}>
       <span className={line ? styles.swatchLine : styles.swatch} style={{ background: color }} aria-hidden="true" />
       {typeof icon === 'string' ? <span aria-hidden="true">{icon}</span> : icon ? <Icon icon={icon} size={14} /> : null}
       {label}

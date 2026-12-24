@@ -6,9 +6,10 @@ import type { PlotElement } from '../components/PlotFigure.tsx';
 
 export { Plot };
 export { tipKey } from '../lib/tipText.ts';
+export { bandPadding } from '../lib/rowLayout.ts';
 
 export const modColor = (m: ModuleId): string => `var(--mod-${m})`;
-export const SMALL_N = 'var(--small-n)';
+export const SMALL_N = 'var(--small-n-fill)';
 
 /** Plot.plot with the dashboard defaults. */
 export function plot(options: Plot.PlotOptions): PlotElement {
@@ -31,5 +32,3 @@ export const fifty = (dir: 'x' | 'y') =>
 /** Ticks formatted as "50 %". */
 export const pctFormat = (d: number): string => `${d} %`;
 
-/** Band-scale padding giving bars ≤ 24 px for a band of `step` px. */
-export const bandPadding = (step: number): number => Math.max(0.2, 1 - 22 / step);

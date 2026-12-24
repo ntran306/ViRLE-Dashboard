@@ -3,7 +3,7 @@
 import { CsvButton } from '../components/CsvButton.tsx';
 import ui from '../components/ui.module.css';
 import { tableCsv } from '../export/tableCsv.ts';
-import { costRows, medianCost, TUTOR_PRICES, type CostSummary, type TutorQuestion } from '../model/index.ts';
+import { costRows, costUsd, medianCost, TUTOR_PRICES, type CostSummary, type TutorQuestion } from '../model/index.ts';
 import { QUESTION_CSV } from './questionCsv.ts';
 import { Stat } from './Stat.tsx';
 import { fmtUsd, missingCostText, TUTOR_DEFS } from './tutorText.ts';
@@ -17,6 +17,7 @@ export function TutorCosts({ questions, cost, perSession, perPerson, hiddenTests
   const asked = rows.find((r) => r.reason === 'asked'), auto = rows.find((r) => r.reason === 'automatic');
   const session = medianCost(perSession), person = medianCost(perPerson);
   const missing = missingCostText(cost);
+  const any = costUsd(cost) !== undefined;
   const checked = TUTOR_PRICES.map((p) => p.checked).sort().at(-1);
   return (
     <section className={ui.card} aria-labelledby="tutor-cost-title">
@@ -24,12 +25,12 @@ export function TutorCosts({ questions, cost, perSession, perPerson, hiddenTests
         <div>
           <h2 id="tutor-cost-title" className={ui.cardTitle}>What does the tutor cost?</h2>
           <p className={ui.cardSub}>
-            {cost.known ? <>Estimated at list price for {cost.known} of {questions.length} questions{missing ? <>. Left out: {missing}</> : null}</> : 'No costs yet: these questions came without token counts.'}
+            {any ? <>Estimated at list price for {cost.known} of {questions.length} questions{cost.noAi ? <>. {cost.noAi} used no AI ($0)</> : null}{missing ? <>. Left out: {missing}</> : null}</> : 'No costs yet: these questions came without token counts.'}
           </p>
         </div>
         <CsvButton id="tutor-questions" title="AI tutor: every question with its cost" rows={questions.length} csv={() => tableCsv(QUESTION_CSV, questions)} />
       </header>
-      {cost.known ? (
+      {any ? (
         <div className={ui.stats} style={{ margin: '12px 0' }}>
           <Stat label="Total" value={fmtUsd(cost.usd)} title={TUTOR_DEFS.cost} />
           <Stat label="Average question asked" value={each(asked)} title={`${TUTOR_DEFS.asked} ${asked?.known ?? 0} with a cost, ${fmtUsd(asked?.usd ?? 0)} in all.`} />
@@ -40,7 +41,7 @@ export function TutorCosts({ questions, cost, perSession, perPerson, hiddenTests
           <Stat label="Tokens in / out" value={`${cost.tokIn.toLocaleString()} / ${cost.tokOut.toLocaleString()}`} title={`${TUTOR_DEFS.tokens} ${cost.tokCached.toLocaleString()} of the input came from the cache.`} />
         </div>
       ) : null}
-      {cost.known ? (
+      {any ? (
         <p className={ui.note}>
           The bill itself is Google’s and can differ; within its free tier the tutor may cost nothing.{cost.tokCached ? ' Storage of cached text is not included.' : ''}{' '}
           <a className={ui.textLink} href={TUTOR_PRICES[0].source} target="_blank" rel="noreferrer">Prices</a> checked {checked}.

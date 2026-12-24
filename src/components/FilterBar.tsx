@@ -9,15 +9,16 @@ import type { FacetChoice } from '../state/analysis.ts';
 import { facetText, labelFilterOf, useFilters } from '../state/url.ts';
 import { Icon } from './Icon.tsx';
 import { STATUS_ICON } from './stateIcons.ts';
+import { TERMS } from '../lib/terms.ts';
 import { usePopoverClose } from './usePopoverClose.ts';
 import styles from './Layout.module.css';
 
-const STATUSES: { id: SessionStatus; label: string }[] = [
+const STATUSES: { id: SessionStatus; label: string; title?: string }[] = [
   { id: 'completed', label: 'completed' },
   { id: 'quit_early', label: 'quit early' },
   { id: 'in_progress', label: 'in progress' },
-  { id: 'stale', label: 'stale' },
-  { id: 'unknown', label: 'unknown' },
+  { id: 'stale', label: 'stale', title: TERMS.stale.def },
+  { id: 'unknown', label: 'unknown', title: TERMS.noRunRow.def },
 ];
 
 const PRESETS: { id: string; label: string; days: number | null }[] = [
@@ -102,7 +103,7 @@ export function FilterBar({ counts, facets = [], labels }: { counts: FilterCount
           <fieldset className={styles.statusSet}>
             <legend>Status</legend>
             {STATUSES.map((s) => (
-              <label key={s.id} className={styles.check}>
+              <label key={s.id} className={styles.check} title={s.title}>
                 <input type="checkbox" checked={statuses.has(s.id)} onChange={() => toggleStatus(s.id)} />
                 <Icon icon={STATUS_ICON[s.id]} size={14} />{s.label}
               </label>

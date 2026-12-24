@@ -1,7 +1,7 @@
 // Writes fixtures/synthetic-tutor.json: runs with AI tutor events (PLAN §16.1), dated from now so the live run is live
 // and the "last 30 days" default finds them. `npm run dev:tutor` makes it and starts the dev server on it.
 //   --runs <n>   n more made-up runs (loading test)
-// Synthetic only (git-ignored like every fixtures/synthetic-*.json). The seven runs below are written out by hand:
+// Synthetic only (git-ignored like every fixtures/synthetic-*.json). The nine runs below are written out by hand:
 // src/model/tutor.test.ts checks the summaries against values worked out from them on paper.
 import { createHash } from 'node:crypto';
 import { writeFileSync } from 'node:fs';
@@ -14,6 +14,8 @@ import { addRows, iso, makeRng, runIdAt, runRow, sceneRow, type Obj } from './fi
 const MIN = 60_000;
 const DAY = 86_400_000;
 const BUILD = '1.0.0+20261222.abc1234';
+/** Elia introduces herself, "explain it more simply", "show me where", and AI hints only from the 2nd mistake. */
+const BUILD_ELIA = '1.0.0+20261224.def5678';
 
 /** One exchange: what `tutor_question` carries, plus the ratings that follow it. `scene` = the scene row's seq. */
 interface Ask {
@@ -21,6 +23,8 @@ interface Ask {
   heldMs?: number; voiceWaitMs?: number; spokenMs?: number; latencyMs?: number;
   /** Token counts, as builds since 2026-12-22 send them. */
   model?: string; calls?: number; tokIn?: number; tokOut?: number; tokCached?: number;
+  /** As builds with "explain it more simply" and "show me where" send them. */
+  answerKind?: string; shown?: string;
   /** No requestId, as builds before 55417aa. */
   noId?: true;
   /** [item, value, scene row it is logged in (default: the question's)], in order. */
@@ -30,6 +34,9 @@ const LITE = 'gemini-3.5-flash-lite';
 
 interface TutorRunSpec {
   suffix: string; startMs: number; participantId: string; v3: Obj;
+  build?: string;
+  /** The participant was shown how to ask, in the first scene. */
+  intro?: string;
   scenes: [ModuleId, string][];
   asks: Ask[];
   /** [scene seq, level]. */
@@ -111,6 +118,21 @@ function specs(nowMs: number): TutorRunSpec[] {
         { scene: 1, n: 5, mode: 'voice', concept: 'robot_speed', trigger: 'question', status: 'ok', endedBy: 'finished', citations: 1, heldMs: 1000, spokenMs: 3000, latencyMs: 4000, model: LITE, calls: 1, tokIn: 3000, tokOut: 200, tokCached: 3000, ratings: [['confidence', 0]] },
       ],
     },
+    // The build with the introduction: one of every kind of reply, a marker that didn't appear, an AI hint, a timeout.
+    {
+      suffix: 'tu0h', startMs: nowMs - 7 * 3_600_000, participantId: studyId('10654'), v3: typed, build: BUILD_ELIA, intro: 'elia',
+      scenes: [['M4', 'SocialIssues']],
+      asks: [
+        { scene: 1, n: 1, mode: 'voice', concept: 'data_privacy', trigger: 'question', status: 'ok', endedBy: 'finished', citations: 2, answerKind: 'answer', heldMs: 2000, spokenMs: 6000, latencyMs: 2000, model: LITE, calls: 1, tokIn: 4100, tokOut: 310, tokCached: 1000, ratings: [['confidence', 6]] },
+        { scene: 1, n: 2, mode: 'voice', concept: 'data_privacy', trigger: 'question', status: 'ok', endedBy: 'finished', citations: 2, answerKind: 'simpler', heldMs: 1000, spokenMs: 4000, latencyMs: 1000, model: LITE, calls: 1, tokIn: 3000, tokOut: 200, tokCached: 0, ratings: [['confidence', 7]] },
+        { scene: 1, n: 3, mode: 'voice', concept: '', trigger: 'question', status: 'ok', endedBy: 'finished', answerKind: 'locate', shown: 'eeg_headset', heldMs: 1000, spokenMs: 2000, latencyMs: 300 },
+        { scene: 1, n: 4, mode: 'voice', concept: '', trigger: 'question', status: 'ok', endedBy: 'finished', answerKind: 'locate', heldMs: 1000, spokenMs: 2000, latencyMs: 300 },
+        { scene: 1, n: 5, mode: 'help', concept: 'data_privacy', trigger: 'mistake', status: 'ok', endedBy: 'finished', citations: 1, answerKind: 'answer', spokenMs: 3000, latencyMs: 2000, model: LITE, calls: 1, tokIn: 2000, tokOut: 100, tokCached: 0 },
+        { scene: 1, n: 6, mode: 'voice', concept: 'data_privacy', trigger: 'question', status: 'timeout', endedBy: 'timeout', heldMs: 1000, latencyMs: 0 },
+      ],
+    },
+    // Shown how to ask on a card, and never asked.
+    { suffix: 'tu0i', startMs: nowMs - 5 * 3_600_000, participantId: studyId('10765'), v3: typed, build: BUILD_ELIA, intro: 'card', scenes: [['M4', 'SocialIssues']], asks: [], hints: [[1, 1]] },
     // An ordinary run without the tutor.
     { suffix: 'tu0f', startMs: nowMs - 5 * DAY, participantId: studyId('10999'), v3: { ...typed, llmAssistant: false }, scenes: [['M1', 'Masonry']], asks: [] },
   ];
@@ -141,7 +163,7 @@ export function tutorFixture(nowMs: number, bulkRuns = 0): TutorFixture {
   const virle: Obj = {}, virleEvents: Obj = {};
   for (const s of [...specs(nowMs), ...bulk(bulkRuns, nowMs)]) {
     const runId = runIdAt(s.startMs, s.suffix);
-    const each = 10 * MIN;
+    const each = 10 * MIN, build = s.build ?? BUILD;
     const rows = s.scenes.map(([module, scene], i) => {
       const startedMs = s.startMs + i * each;
       const open = s.live && i === s.scenes.length - 1;
@@ -149,7 +171,7 @@ export function tutorFixture(nowMs: number, bulkRuns = 0): TutorFixture {
         runId, participantId: s.participantId, environment: 'device', seq: i + 1, module, scene, entry: i ? 'next_scene' : 'first_scene',
         status: open ? 'in_progress' : 'completed', startedMs, ...(open ? { lastActivityMs: s.live!.nowMs - s.live!.heartbeatAgoMs } : { endedMs: startedMs + each - MIN }),
       });
-      Object.assign(row, { schemaVersion: 3, build: BUILD, headsetId: 'Quest-02' });
+      Object.assign(row, { schemaVersion: 3, build, headsetId: 'Quest-02' });
       return [g, k, row] as [string, string, Obj];
     });
     const last = Number(rows[rows.length - 1][2].lastActivityAtMs);
@@ -158,7 +180,7 @@ export function tutorFixture(nowMs: number, bulkRuns = 0): TutorFixture {
     const ev = (event: string, atMs: number, data: Obj, scene?: number) => {
       const row = scene === undefined ? undefined : rows[scene - 1];
       log[String(++seq).padStart(6, '0')] = {
-        event, seq, runId, participantId: s.participantId, schemaVersion: 3, build: BUILD, headsetId: 'Quest-02', headsetMs: atMs, headsetUtc: iso(atMs), serverMs: atMs + 900,
+        event, seq, runId, participantId: s.participantId, schemaVersion: 3, build, headsetId: 'Quest-02', headsetMs: atMs, headsetUtc: iso(atMs), serverMs: atMs + 900,
         ...(row ? { module: row[2].module, scene: row[2].scene, sceneRow: `${row[0]}/${row[1]}`, sceneAttempt: 1 } : {}), data,
       };
     };
@@ -167,6 +189,7 @@ export function tutorFixture(nowMs: number, bulkRuns = 0): TutorFixture {
     rows.forEach(([, , row], i) => {
       const at = Number(row.startedAtMs);
       ev('scene_enter', at, { entry: String(row.entry), tracked: true }, i + 1);
+      if (s.intro && i === 0) ev('tutor_link', at + 5000, { available: true, intro: s.intro }, 1);
       for (const [scene, level] of s.hints ?? []) if (scene === i + 1) ev('tutor_hint', at + 10_000, { taskId: 'm1_lift_block', concept: 'reba_trunk', level }, scene);
       s.asks.filter((a) => a.scene === i + 1).forEach((a, k) => {
         const { scene, noId, ratings, ...data } = a;
@@ -182,7 +205,7 @@ export function tutorFixture(nowMs: number, bulkRuns = 0): TutorFixture {
       runId, participantId: s.participantId, environment: 'device', status: s.live ? 'in_progress' : 'quit_early', startedMs: s.startMs, lastActivityMs: last,
       ...(s.live ? {} : { endReason: 'app_closed', endedMs: last }),
     }, rows);
-    Object.assign(run, { schemaVersion: 3, build: BUILD, headsetId: 'Quest-02', devBuild: true, eventCount: seq, ...s.v3, ...(s.live ? { lastHeartbeatAtMs: last } : {}) });
+    Object.assign(run, { schemaVersion: 3, build, headsetId: 'Quest-02', devBuild: true, eventCount: seq, ...s.v3, ...(s.live ? { lastHeartbeatAtMs: last } : {}) });
     addRows(virle, runId, run, rows);
     virleEvents[runId] = log;
   }

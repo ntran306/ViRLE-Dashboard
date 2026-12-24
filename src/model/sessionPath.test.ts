@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { rawAnswer, rawVirle, type RowIn, type RunIn } from '../test/fixtures.ts';
 import { defaultConfig as config, parseConfig } from './config.ts';
 import { normalize } from './normalize.ts';
-import { choicesOf, personRuns, sessionPath, type SceneTry, type SessionPath } from './sessionPath.ts';
+import { choicesOf, choicesText, pathOf, personRuns, repeatsOf, sessionPath, type SceneTry, type SessionPath } from './sessionPath.ts';
 
 const MIN = 60_000;
 const T0 = Date.UTC(2026, 11, 21, 10, 0);
@@ -162,6 +162,33 @@ describe('choices', () => {
     const trade = (p: SessionPath) => step(p, 'M4', 'scenario').recordedPick;
     expect(trade(path([row(1, 'M4', 'M4 - PreQuestions', picked), row(2, 'M4', 'SocialIssues')]))).toBeUndefined();
     expect(trade(path([row(1, 'M4', 'M4 - PreQuestions', picked), row(2, 'M4', 'EthicalIssues', { entry: 'debug_jump' })]))).toBe('Social');
+  });
+  it('never reads a pick from the post row, which can be "unknown" or left over from another run', () => {
+    for (const m4Branch of ['unknown', 'social']) {
+      const p = path([row(1, 'M4', 'EthicalIssues', { entry: 'debug_jump' }), row(2, 'M4', 'M4 - PostQuestions', { extra: { results: { m4Branch } } })]);
+      expect(step(p, 'M4', 'scenario').recordedPick, m4Branch).toBeUndefined();
+      expect(choicesOf(p)).toEqual({ m4: 'Ethical' });
+    }
+    const odd = path([row(1, 'M4', 'M4 - PreQuestions', { answers: { m4_branch: rawAnswer('in_module', 'unknown', null) } })]);
+    expect(step(odd, 'M4', 'scenario').recordedPick).toBeUndefined();
+  });
+  it('an M3 task left before both rounds were done stays unfinished, also when the post-test came next', () => {
+    const next = row(2, 'M3', 'M3 - PostQuestion1');
+    expect(choicesOf(path([row(1, 'M3', 'M3 - Masonry', quit('left_scene')), next])).m3).toBe('Masonry (not finished)');
+    expect(choicesOf(path([row(1, 'M3', 'M3 - Masonry'), next])).m3).toBe('Masonry');
+  });
+  it('choices on one line, and repeats per module', () => {
+    const p = path([
+      row(1, 'M1', 'Drywall'), row(2, 'M1', 'Drywall', { sceneAttempt: 2, entry: 'replay' }), row(3, 'M3', 'M3 - Masonry'), row(4, 'M4', 'EthicalIssues'),
+    ]);
+    expect(choicesText(p)).toBe('M1 Drywall · M3 Masonry · M4 Ethical');
+    expect(repeatsOf(p)).toEqual({ M1: { scenes: 1, questions: 0 }, M3: { scenes: 0, questions: 0 }, M4: { scenes: 0, questions: 0 } });
+    expect(choicesText(path([row(1, 'M0', 'Introduction')]))).toBe('');
+  });
+  it('pathOf works a session out once', () => {
+    const s = sessions([{ runId: 'r1', startedAtMs: T0, rows: [row(1, 'M1', 'Drywall')] }])[0];
+    expect(pathOf(s, config)).toBe(pathOf(s, config));
+    expect(pathOf(s, config)).toEqual(sessionPath(s, config));
   });
   it('M3 shows only the task on offer, and any other one that was visited', () => {
     const labels = (rows: RowIn[]) => step(path(rows), 'M3', 'task').options.map((o) => o.label);

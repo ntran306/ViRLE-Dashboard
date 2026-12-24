@@ -2,7 +2,6 @@
 import { X } from 'lucide-react';
 import { useMemo } from 'react';
 import { Link, useSearchParams } from 'react-router';
-import { BRANCH_DEF } from '../charts/module.tsx';
 import { useFlowCounts } from '../charts/useFlowCounts.ts';
 import { DataTable, type Column } from '../components/DataTable.tsx';
 import { DevTrialMark } from '../components/DevTrialMark.tsx';
@@ -18,7 +17,9 @@ import ui from '../components/ui.module.css';
 import { fmtDateTime, fmtSecAsMin } from '../lib/format.ts';
 import { STUDY_MODULES, type Session } from '../model/index.ts';
 import { flowBox } from '../model/flow.ts';
+import { findStep } from '../model/choices.ts';
 import { findPath } from '../model/paths.ts';
+import { choicesText, pathOf } from '../model/sessionPath.ts';
 import { applySubset, describeSubset, isEmptySubset, parseSubset, SUBSET_KEYS } from '../model/subset.ts';
 import { useAnalysis } from '../state/AnalysisContext.ts';
 import { describeFilters, useGo, useLinkTo } from '../state/url.ts';
@@ -27,7 +28,12 @@ import { LabelCell } from '../labels/LabelCell.tsx';
 import { useLabels } from '../labels/LabelsContext.ts';
 import { sessionLabelChips, type LabelChip } from '../model/labels.ts';
 
-const replays = (s: Session): number => s.sceneVisits.filter((v) => v.sceneAttempt > 1).length;
+const replayed = (s: Session) => s.sceneVisits.filter((v) => v.sceneAttempt > 1);
+/** "3 (M1, M3)": repeat visits and the modules they were in. */
+const replaysText = (s: Session): string => {
+  const v = replayed(s);
+  return v.length ? `${v.length} (${[...new Set(v.map((x) => x.module))].sort().join(', ')})` : '0';
+};
 const STATE_RANK = { not_started: 0, left: 1, moved_on: 2, in_progress: 3, completed: 4 } as const;
 
 export function SessionsPage() {
@@ -43,12 +49,15 @@ export function SessionsPage() {
   // `?path=<key>` (V27 click-through): only the runs that made that step.
   const pathParam = params.get('path');
   const step = useMemo(() => (pathParam ? findPath(a.sessions, a.config, pathParam) : undefined), [pathParam, a.sessions, a.config]);
+  // `?step=<key>` (V29 click-through): only the runs that opened that step or option.
+  const stepParam = params.get('step');
+  const chosen = useMemo(() => (stepParam ? findStep(a.sessions, a.config, stepParam) : undefined), [stepParam, a.sessions, a.config]);
   const rows = useMemo(() => {
-    if (pathParam && !step) return [];
+    if ((pathParam && !step) || (stepParam && !chosen)) return [];
     let sub = applySubset(a.sessions, subset);
-    for (const ids of [box?.runIds, step?.runIds]) if (ids) { const keep = new Set(ids); sub = sub.filter((s) => keep.has(s.runId)); }
+    for (const ids of [box?.runIds, step?.runIds, chosen?.runIds]) if (ids) { const keep = new Set(ids); sub = sub.filter((s) => keep.has(s.runId)); }
     return sub;
-  }, [a.sessions, subset, box, step, pathParam]);
+  }, [a.sessions, subset, box, step, pathParam, chosen, stepParam]);
   const dev = useDevTrials();
   const survey = useSurveyColumns();
   // Custom labels (PLAN §14): one column, only while labels can be read.
@@ -71,16 +80,16 @@ export function SessionsPage() {
       key: m, label: m, value: (s) => STATE_RANK[s.modules[m]?.state ?? 'not_started'],
       render: (s) => <ModuleChip module={m} state={s.modules[m]?.state ?? 'not_started'} iconOnly />,
     })),
+    { key: 'choices', label: 'Choices', title: 'What they played where the app lets them choose: the M1 trade, the M3 task and the M4 scenario. M2 has no choice, nor had M4 in the older app version.', value: (s) => choicesText(pathOf(s, a.config)), render: (s) => <span className={ui.nowrap}>{choicesText(pathOf(s, a.config))}</span> },
     { key: 'end', label: 'End reason', title: 'How the session ended: the headset’s end reason, else still running / no end recorded', value: (s) => endReason(s, a.dataset.loadedAtMs).label, render: (s) => <span style={{ whiteSpace: 'nowrap' }}>{endReason(s, a.dataset.loadedAtMs).label}</span> },
-    { key: 'branch', label: 'Branch', title: BRANCH_DEF, value: (s) => s.m4Branch ?? '' },
     { key: 'build', label: 'App build', title: 'The app build the run recorded; runs without one are the first iteration, 1.0', value: (s) => s.build },
     { key: 'visits', label: 'Scene visits', value: (s) => s.sceneVisits.length, num: true },
-    { key: 'replays', label: 'Replays', value: replays, num: true },
+    { key: 'replays', label: 'Replays', title: 'Visits to a scene they had already opened, and the modules those were in', value: (s) => replayed(s).length, render: replaysText, num: true },
     // Env only when the shown rows differ (in the study view every session is a headset session).
     ...(new Set(rows.map((s) => s.environment)).size > 1 ? [{ key: 'env', label: 'Env', value: (s: Session) => s.environment }] : []),
     ...survey.columns,
     // Run id: muted, monospace, last: for looking a session up, not for reading.
-    { key: 'run', label: 'Run id', value: (s) => s.runId, render: (s) => <span className={ui.mono}>{s.runId}{s.orphan ? ' (orphan)' : ''}</span> },
+    { key: 'run', label: 'Run id', value: (s) => s.runId, render: (s) => <span className={ui.mono}>{s.runId}{s.orphan ? ' (no run row)' : ''}</span> },
   ];
   if (a.filters.dev) {
     columns.splice(4, 0, {
@@ -94,6 +103,7 @@ export function SessionsPage() {
     for (const k of SUBSET_KEYS) next.delete(k);
     next.delete('flow');
     next.delete('path');
+    next.delete('step');
     return next;
   }, { replace: true });
 
@@ -105,10 +115,10 @@ export function SessionsPage() {
         {survey.picker}
         <ExportMenu />
       </div>
-      {!isEmptySubset(subset) || box || pathParam ? (
+      {!isEmptySubset(subset) || box || pathParam || stepParam ? (
         <div className={ui.chipRow}>
           <span className={ui.filterChip}>
-            Only sessions: {[box ? `flow chart · ${box.label}` : '', pathParam ? `path · ${step?.label ?? 'no session made this step'}` : '', describeSubset(subset)].filter(Boolean).join(' · ')}
+            Only sessions: {[box ? `flow chart · ${box.label}` : '', pathParam ? `path · ${step?.label ?? 'no session made this step'}` : '', stepParam ? chosen?.label ?? 'no session opened this step' : '', describeSubset(subset)].filter(Boolean).join(' · ')}
             <button type="button" onClick={clearSubset} aria-label="Show all sessions" title="Show all sessions"><Icon icon={X} size={14} /></button>
           </span>
         </div>

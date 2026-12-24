@@ -151,7 +151,7 @@ export function SessionPathChart({ session, config, onPick }: { session: Session
         table={{ columns, rows, rowKey: (r) => r.t.sceneVisitId }}
         legend={<>
           <Swatch color="var(--state-done-fill)" icon={Check} label="finished" />
-          <Swatch color="var(--serious)" icon={LogOut} label="left before finishing" />
+          <Swatch color="var(--state-left-fill)" icon={LogOut} label="left before finishing" />
           <span className={ui.withIcon}><Icon icon={CornerDownRight} size={14} />opened from the Scenes list</span>
           <span>×2 = two tries · #4 = fourth scene visited</span>
           {Object.values(MARK).map((m) => <span key={m.word} className={ui.withIcon}><Icon icon={m.icon} size={14} className={m.cls} />{m.word}</span>)}

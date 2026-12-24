@@ -2,7 +2,7 @@
 import { moduleDef, trackedScenes } from './config.ts';
 import { ANSWER_PICK, pickAnswers, type AnswerPick } from './normalize.ts';
 import { pairQuestions, type QuestionMeta } from './pairs.ts';
-import type { AnswerRec, M4Branch, ModuleId, ModulesConfig, ModuleVisit, Phase, Session } from './types.ts';
+import type { AnswerRec, ModuleId, ModulesConfig, ModuleVisit, Phase, Session } from './types.ts';
 import { MODULE_IDS, STUDY_MODULES } from './types.ts';
 
 // ---- Output shapes ---------------------------------------------------------------------------------------------
@@ -25,7 +25,6 @@ export interface ModuleSummary {
   replaySessionsPct: number | null;
   dropOff: { lastScene: string; n: number }[];             // state 'left' only (not moved_on), grouped by lastScene
   movedOn: number;                                          // module visits in state 'moved_on' (B5)
-  branches: { branch: M4Branch; n: number }[];              // M4 only (B3): sessions per branch picked; else []
   scenes: SceneSummary[]; questions: QuestionSummary[]; tasks: TaskSummary[]; metrics: MetricSummary[];
 }
 export interface SceneSummary {
@@ -437,19 +436,11 @@ export function moduleSummary(sessions: readonly Session[], module: ModuleId, co
     replaySessionsPct: pct(mvs.filter((m) => m.replays > 0).length, mvs.length),
     dropOff,
     movedOn: mvs.filter((m) => m.state === 'moved_on').length,
-    branches: module === 'M4' ? m4Branches(sessions) : [],
     scenes,
     questions: questionSummaries(sessions, module, pick),
     tasks,
     metrics,
   };
-}
-
-/** Sessions per M4 branch (B3), every branch listed (n may be 0), over sessions that reached M4. */
-export function m4Branches(sessions: readonly Session[]): { branch: M4Branch; n: number }[] {
-  const order: M4Branch[] = ['social', 'ethical', 'both', 'none'];
-  const by = countBy(sessions.filter((s) => s.modules.M4 && s.m4Branch), (s) => s.m4Branch ?? 'none');
-  return order.map((branch) => ({ branch, n: by.get(branch) ?? 0 }));
 }
 
 // ---- Everything at once ------------------------------------------------------------------------------------------

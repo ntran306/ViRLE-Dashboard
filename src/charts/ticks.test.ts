@@ -37,6 +37,6 @@ describe('countAxis', () => {
 it('every chart axis labelled as a count uses countAxis', () => {
   const files = ['src/charts', 'src/components', 'src/viewer'].flatMap((d) => readdirSync(join(ROOT, d)).filter((f) => f.endsWith('.tsx')).map((f) => join(ROOT, d, f)));
   const axes = files.flatMap((f) => readFileSync(f, 'utf8').split('\n').filter((l) => /^\s+[xy]: \{.*label: '(sessions|count|warnings)/.test(l)));
-  expect(axes.length).toBe(10);
+  expect(axes.length).toBe(9);
   for (const l of axes) expect(l).toContain('...countAxis(');
 });

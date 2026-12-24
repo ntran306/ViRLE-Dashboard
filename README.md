@@ -119,7 +119,7 @@ the CSV parser):
   active one; **Archive** hides a dataset **in this browser only** (localStorage): the rules have no archive node, so
   archiving is not shared between accounts. Nothing is ever deleted. The active dataset can't be archived.
 - **Correlations**: for each (minutes in module, post %, normalized gain) × module × number score column of the
-  active datasets: n, Pearson r and Spearman ρ (average ranks for ties); "—" when n < 3, greyed "small n" when
+  active datasets: n, Pearson r and Spearman ρ (average ranks for ties); "—" when n < 3, greyed and marked "(few)" when
   n < `smallN`. Participants = the sessions passing the filters, per module the participant's earliest run that
   visited it; gain only for paired participants. `src/model/correlation.ts`.
 - **Unmatched IDs**, per active dataset: survey IDs with no run at all, and participants (current filters) with no
@@ -160,6 +160,13 @@ the live page says "No tutor sessions yet". The definitions are in `src/model/tu
   asked `helpful` and `clear`, yes or no. Neither is converted into the other, and an unrated answer is never a 0.
   For `confidence`, only answers the learner asked for (trigger `question` or `help`) can be "unrated": the headset does not
   ask after hints the tutor gives by itself.
+- **What learners asked for** (`answerKind`: `answer`, `simpler`, `locate`): replies to what the learner started; a reply without the
+  field came from an older build and is an answer. `locate` ("show me where") puts a marker on an object (`shown` = its id, only when
+  it appeared) and uses no AI: $0, state `no_ai`, never "not recorded"; it is not "unrated" and not part of "With sources".
+- **Shown how to ask** (`tutor_link` with `intro: elia | card`, once per participant; not a change of the connection), beside those
+  of them who never asked. No entry reads "not recorded", never "not shown": older builds don't log it and it can be lost offline.
+- **App builds**: when the tutor speaks up by itself changes between builds. With more than one build in view a table keeps them
+  apart; use the App build filter before comparing hints or costs.
 - **Skipped** (`endedBy: skipped`, status ok): the learner stopped the voice part-way. Counted as answered, not abandoned.
 - **Cost** (`src/model/tutorCost.ts`): an estimate at list price from the token counts of each `tutor_question` (`model`, `calls`,
   `tokIn`, `tokOut`, `tokCached`): ((in − cached) × input + cached × cached price + out × output) / 1M. Prices are in
@@ -393,11 +400,13 @@ the dev server (`import.meta.env.DEV`), never by `vite build`. Don't commit, cop
 | `src/model/summary.ts`, `src/data/summary.ts`, `src/data/viewerRole.ts`, `src/viewer/`, `src/components/PublishSummary.tsx` | Viewer accounts (D5): the aggregate summary with small-n suppression, its writer, the own-entry read, the role table (`role.ts`), the viewer app and page, and the Publish button. See [Viewer accounts](#viewer-accounts-d5). |
 | `src/pages/`, `src/components/` | UI: one page per route (`/`, `/sessions`, `/sessions/:runId`, `/modules/:moduleId`, `/questions`, `/live`, `/surveys`) under `Layout` (five tabs, a Filters menu, Show dev trials, live indicator, the Surveys icon, the Settings gear → `/settings` while labels can be read). Each page's title is the question it answers. The Overview's collapsible **Data checks** strip (`DataChecks.tsx`, `?checks=1`) replaces the old Health page; the **Raw data** menu on Sessions and Modules (`ExportMenu.tsx`, `?export=1`, the seven CSV files plus `session_labels.csv` while labels can be read, plus `survey_scores.csv` when a survey dataset is in use) replaces the old Export page. `/health` redirects to `/?checks=1` and `/export` to `/sessions?export=1`, both keeping the filters. |
 | `src/styles/motion.css` | Short CSS-only motion: 150 ms page fade (only when the tab or session changes by a click; another module, other filters or `?checks=1` swap only the content below the switcher, 120 ms; the switchers' active outline slides in 150 ms), 120 ms hover/focus, 180 ms disclosures. All off under `prefers-reduced-motion: reduce`. |
+| `src/charts/rows.ts`, `src/lib/rowLayout.ts` | Horizontal charts with a name per row: names left of the bars, or above them in a card under 480 px, so phones keep bars of at least 180 px. New row charts use `rowAxis` instead of their own left margin (tested). |
+| `src/styles/viz.css` | Colour tokens. A session or module state has one `--state-*-fill` (areas) and one `--state-*-ink` (icons, text, thin lines; at least 4.5:1) per theme; `viz.test.ts` checks contrast, that both dark blocks match, and text of at least 12 px. |
+| `src/lib/terms.ts` | Plain names and hover explanations; `terms.test.ts` keeps jargon ("small n", "p25", "Δ") off the pages. |
 | `src/lib/chartDraw.ts`, `src/components/useDrawIn.ts` | Charts draw themselves (Web Animations API on the SVG Plot renders; transform, opacity and stroke-dashoffset only), once per chart per page visit when ≥ 25 % of it scrolls into view, and again at 0.6 × speed after a change of module or filters; never for live data, resizes, exports or under reduced motion. Pointing at a chart mid-draw finishes it; tips and clicks work throughout. Axes and gridlines fade in over 120 ms, then: bars grow from the baseline in 340 ms, 20 ms apart (≤ 210 ms), stacks as one unit, value labels fade in 100 ms after their bar; lines draw in 500 ms, then end dots pop (150 ms); V4 pre dot → connector (320 ms) → post dot → label; box plots open from the median (300 ms), whiskers extend (200 ms), single visits fade (120 ms); V6 cells fade and scale 0.9 → 1 (140 ms, 25 ms per row + 10 ms per column, all in within 500 ms); V21 visits sweep in left to right within 600 ms. Every chart is done within 800 ms of entering view. Timings: `DRAW` in `src/lib/motionTiming.ts`. |
 | `src/lib/motion.ts`, `src/components/useTableMotion.ts` | Table motion (Web Animations API, transform / opacity / background only): rows fade and rise 4 px in 160 ms (+15 ms per row, first 20 rows) on first render and when a filter or Show dev trials changes the rows; a sort slides rows to their new places in 200 ms (tables of ≤ 100 rows); a clickable row shows its pressed state for 80 ms before it opens; completion bars grow over 300 ms on first show; a cell whose value changes in a live update fades a highlight out over 600 ms (at most once per cell every 2 s); the chart/table toggle fades the new view in over 150 ms; downloads show ✓ for 1.2 s. Sort and open state never rely on the motion: `aria-sort` on the header, native `<details>` (expanded state) on the rows that open. Under reduced motion all of it is instant and the cell highlight stays for 1 s without fading. Timings: `MOTION` in `src/lib/motionTiming.ts`. |
 | `src/charts/` | The v1 charts (Observable Plot; the session timeline and answer grid are plain SVG/HTML). |
 | `src/state/` | URL filters (`url.ts`: every link keeps the query string), cached per-filter analysis, theme. |
-| `src/styles/viz.css` | Chart colour tokens, light and dark. |
 | `scripts/` | Fixture generator; `check-pages-build.ts` (checks `dist/` after `build:pages`). |
 
 ## Downloads
@@ -424,7 +433,8 @@ PNG / SVG caption ends in `Dashboard <version>`.
 **Analysis export (B9).** **Analysis export**, in the Overview's **Export** menu, saves `virle_analysis_<YYYY-MM-DD>_<study|all>.csv`: one
 row per participant × module M0–M4 (every participant gets all five rows), for matching to surveys by participant ID.
 Columns: `participant_id, run_ids, module, completed, active_minutes, pre_first_pct, post_first_pct, m4_branch,
-m4_version, end_reason, build, headset_id, personalization, llm_assistant, dashboard_version, data_snapshot_utc`.
+m4_version, end_reason, build, headset_id, personalization, llm_assistant, dashboard_version, data_snapshot_utc,
+m1_trade, m3_task, m4_scenario, scene_repeats, question_retries`.
 Active minutes = Σ scene-visit durations in the module, **pauses not subtracted**: the headset records pauses per run
 only (`pauseCount`, `pausedTotalSec`, no times), so they can't be put in a module. `build` is the run row's `build`,
 else `1.0`; `headset_id`, `personalization`, `llm_assistant` stay empty until Unity sends them. Built by
@@ -518,7 +528,7 @@ change a status, the study / dev classification or any count: they only find and
 - **Filters menu**: Labels, **Any of** (keep sessions with at least one) and **None of** (drop sessions with any);
   a label is in one list at most. URL: `?labels=<id>,<id>&nolabels=<id>`, kept by every link like the other filters.
   Archived labels are offered only when a session in view has one. Applied last, after the other filters.
-- **Settings** (gear in the top bar, `/settings`): every label with its chip, colour, description, how many sessions
+- **Settings** (gear in the top bar, `/settings`), Labels: every label with its chip, colour, description, how many sessions
   have it, last edit, an **Archived** switch and **Edit**; **New label**. Labels are never deleted.
 - **Exports**: `sessions.csv` gains `labels` (names, `; `-joined); `session_labels.csv` (Raw data menu and Export all)
   lists every assignment record of the sessions in view (`runId, participant, labelId, labelName, on, by, atUtc`; on
@@ -527,7 +537,7 @@ change a status, the study / dev classification or any count: they only find and
 - Limits (client): 50 labels (archived count), 15 per session, names unique ignoring case and spacing, name ≤ 40,
   description and note ≤ 200.
 
-Everything stays hidden (no gear, no column, no Labels filter, no chips) while signed out and while the database refuses
+Everything stays hidden (no Labels section, no column, no Labels filter, no chips) while signed out and while the database refuses
 to read `dashboard/labelDefs` (rules not published yet); `?labels=` is then ignored. Viewers never get labels (the
 rules deny them and the viewer summary never applies a label filter). With fixtures, labels are kept in memory in the
 tab; `npm run dev:labels` starts with 10 demo labels on 60 sessions (one archived).
@@ -662,8 +672,8 @@ layout: Pre, one branch and Post all completed). Runs from before the split went
 short and the post-test in Ethical (the old layout, rule 4). `m4Version` = the run row's `m4Version` if the headset
 sends it, else `new` when any M4 visit is in a question scene (the `legacy.detectAbsent` list), else `old`.
 `m4Branch` = `answers/m4_branch.choice` (social / ethical) if recorded, else the branch scene(s) completed: one →
-`social` / `ethical`, both → `both`, none → `none` (old runs usually show `ethical`). Shown as Branch in the Sessions
-table and the M4 per-session table, as "Which M4 branch did people pick?" on the M4 page, on the session page, and as
+`social` / `ethical`, both → `both`, none → `none` (old runs usually show `ethical`). Shown as Branch in the
+M4 per-session table, on the session page, and as
 `m4Version` / `m4Branch` in `sessions.csv` and the M4 rows of `module_visits.csv`.
 
 **Session status** (first match wins):
@@ -726,6 +736,30 @@ vs post % (V4, V14) use every graded pre/post question.
 | `W_UNPAIRED_QUESTION` | a pre/post question with no partner |
 | `W_STATUS_MISMATCH` | the headset says completed but not every module M0–M4 is, or says quit early but every module is (see [Counting rules](#counting-rules)) |
 | `W_MISSING_ROW` | a `runs/<id>/scenes` entry with no row at its `path`, or a gap in the scene `seq` numbers (untracked scenes never write a row and are skipped); Data checks lists the count per session, `missingRows` in `sessions.csv` |
+
+## Chosen scenes
+
+- **Which scenes did people choose? (V29)**, on the Overview (M1–M4) and on each module page: the module's steps left to
+  right, and at a choice (M1 trade, M3 task, M4 Social / Ethical) every option. The number is the sessions that opened
+  it, the bar their share of the module's sessions, split into finished and not finished. M2 has nothing to choose.
+  The older app version of M4 (Social, then Ethical) has its own row. Click a box → those sessions (`?step=<key>`,
+  e.g. `?step=M4/scenario/SocialIssues`). Counted by `chosenPaths` in `src/model/choices.ts` from the scene rows, so it
+  works for every app version; scenes an older app never recorded read "not recorded".
+- **Choices** in the Sessions table (`M1 Drywall · M4 Social`) and M1 trade / M3 task / M4 scenario / Repeat visits per
+  run on the participant page. "Drywall (not finished)" = opened, never finished.
+
+## Database backup
+
+**Settings → Backup → Download database (JSON)** saves `virle-database_<YYYY-MM-DD>_<HHmm>-UTC.json` on this computer.
+It reads each node once with `get()` and writes nothing: `virle`, `virleEvents`, `virleTutor`, `virleParticipants`,
+`publicConfig/m4Questions` and the dashboard's own records (`BACKUP_NODES` in `src/model/backup.ts`). Every node or no
+file: if one can't be read, nothing is saved. Not included: `dashboardReaders` / `dashboardViewers` /
+`dashboardAdmins`, which no signed-in user may read, and the old `modules` and `p2` nodes from before `virle`. A console export
+(Realtime Database → ⋮ → Export JSON) of the whole database has those too.
+
+The file is shaped like a console export of the whole database. To open one, copy it to `fixtures/local/` and run
+`VITE_FIXTURE=local/<name> npm run dev:export`. It holds participant data: never commit, upload or share it. Importing a
+file in the Firebase console **replaces** everything at the place it is imported to; it is not needed to look at a backup.
 
 ## Path view and subgroup filters (D7)
 

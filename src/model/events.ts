@@ -23,6 +23,8 @@ export interface EventRec {
   /** Headset clock and Firebase server time, epoch ms. */
   headsetMs?: number; serverMs?: number;
   participantId?: string;
+  /** App build that wrote the event. */
+  build?: string;
   data: Obj;
 }
 
@@ -41,6 +43,7 @@ export function parseEvents(raw: unknown): EventRec[] {
       ...(num(v.headsetMs) !== undefined ? { headsetMs: num(v.headsetMs) } : {}),
       ...(num(v.serverMs) !== undefined ? { serverMs: num(v.serverMs) } : {}),
       ...(str(v.participantId) ? { participantId: str(v.participantId) } : {}),
+      ...(str(v.build) ? { build: str(v.build) } : {}),
       data: isObj(v.data) ? v.data : {},
     }];
   }).sort((a, b) => a.seq - b.seq);

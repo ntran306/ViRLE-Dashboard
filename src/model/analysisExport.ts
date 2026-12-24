@@ -24,16 +24,23 @@
 //   llm_assistant
 //   dashboard_version  the build of the dashboard that wrote the file (C5)
 //   data_snapshot_utc  when the data was read (live: the last update), ISO 8601 UTC
+//   m1_trade, m3_task, m4_scenario
+//                      what they played at the module's choice, on that module's row, oldest run first and ";"-joined
+//                      ("Drywall + Laborers" in one run; "Drywall (not finished)"); empty when they didn't get there
+//   scene_repeats      visits to a scene of the module they had already opened in the same run
+//   question_retries   graded questions of the module they answered more than once in one visit
 import { endReason } from './endReason.ts';
 import { toCsv, type CsvRow } from './csv.ts';
 import { localDate } from './exportMeta.ts';
-import type { Session } from './types.ts';
+import { defaultConfig } from './config.ts';
+import { choicesOf, pathOf, repeatsOf } from './sessionPath.ts';
+import type { ModulesConfig, Session } from './types.ts';
 import { STUDY_MODULES } from './types.ts';
 
 export const ANALYSIS_COLUMNS = [
   'participant_id', 'run_ids', 'module', 'completed', 'active_minutes', 'pre_first_pct', 'post_first_pct',
   'm4_branch', 'm4_version', 'end_reason', 'build', 'headset_id', 'personalization', 'llm_assistant',
-  'dashboard_version', 'data_snapshot_utc',
+  'dashboard_version', 'data_snapshot_utc', 'm1_trade', 'm3_task', 'm4_scenario', 'scene_repeats', 'question_retries',
 ] as const;
 
 export type AnalysisColumn = (typeof ANALYSIS_COLUMNS)[number];
@@ -45,6 +52,7 @@ export interface AnalysisExportInput {
   dashboardVersion: string;
   /** When the data was read, epoch ms. */
   snapshotMs: number;
+  config?: ModulesConfig;
 }
 
 /**
@@ -88,6 +96,7 @@ export function groupByParticipant(sessions: readonly Session[]): [string, Sessi
 
 export function analysisRows(input: AnalysisExportInput): AnalysisRow[] {
   const snapshot = new Date(input.snapshotMs).toISOString();
+  const config = input.config ?? defaultConfig;
   const rows: AnalysisRow[] = [];
   for (const [participant, runs] of groupByParticipant(input.sessions)) {
     const latest = runs[runs.length - 1];
@@ -102,7 +111,10 @@ export function analysisRows(input: AnalysisExportInput): AnalysisRow[] {
       dashboard_version: input.dashboardVersion,
       data_snapshot_utc: snapshot,
     };
+    const paths = runs.map((s) => pathOf(s, config));
+    const picks = paths.map(choicesOf), repeats = paths.map(repeatsOf);
     for (const m of STUDY_MODULES) {
+      const total = (key: 'scenes' | 'questions') => (visits.length ? repeats.reduce((n, r) => n + (r[m]?.[key] ?? 0), 0) : null);
       const visits = runs.flatMap((s) => (s.modules[m] ? [s.modules[m]] : []));
       const firstPre = visits.find((v) => v.pre?.pct != null)?.pre?.pct;
       const firstPost = visits.find((v) => v.post?.pct != null)?.post?.pct;
@@ -116,6 +128,11 @@ export function analysisRows(input: AnalysisExportInput): AnalysisRow[] {
         post_first_pct: firstPost != null ? round1(firstPost) : null,
         m4_branch: m4Run?.m4Branch ?? null,
         m4_version: m4Run?.m4Version ?? null,
+        m1_trade: m === 'M1' ? distinct(picks.map((p) => p.m1)) : null,
+        m3_task: m === 'M3' ? distinct(picks.map((p) => p.m3)) : null,
+        m4_scenario: m === 'M4' ? distinct(picks.map((p) => p.m4)) : null,
+        scene_repeats: total('scenes'),
+        question_retries: total('questions'),
       });
     }
   }

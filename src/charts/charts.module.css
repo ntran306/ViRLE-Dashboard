@@ -18,7 +18,7 @@
 .cell { transition: outline-color 120ms ease-out; outline: 2px solid transparent; outline-offset: -2px;
   height: 22px; display: grid; place-items: center; border-radius: 3px; font-size: 13px; line-height: 1; }
 .cellDone { background: var(--state-done-fill); color: #ffffff; }
-.cellProgress { background: var(--neutral-fill); color: var(--text); }
+.cellProgress { background: var(--state-progress-fill); color: var(--state-progress-on); }
 .cellLeft { background: var(--state-left-fill); color: #191919; }
 .cellMoved { background: var(--neutral-fill); color: var(--text-2); box-shadow: inset 0 0 0 1px var(--neutral-ink); }
 .cellEmpty { border: 1px dashed var(--border); }

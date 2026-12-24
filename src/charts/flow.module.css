@@ -1,6 +1,7 @@
 /* V26 flow chart: grey/black only (a paper draft), text in the surface's own ink. */
 .wrap { overflow-x: auto; }
-.svg { display: block; max-width: 100%; height: auto; font-family: inherit; }
+/* Narrower than this the text gets too small to read: the chart scrolls sideways instead. */
+.svg { display: block; max-width: 100%; min-width: 640px; height: auto; font-family: inherit; }
 .rect { fill: var(--surface); stroke: var(--text); stroke-width: 1.25; }
 .sideRect { fill: var(--surface); stroke: var(--text-2); stroke-width: 1; }
 .groupRect { fill: var(--surface-2); stroke: var(--text-2); stroke-width: 1; }

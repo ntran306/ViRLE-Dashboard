@@ -65,7 +65,6 @@ describe('moduleSummary on cases.json', () => {
     const m = moduleSummary(cases, 'M4', config);
     expect(m).toMatchObject({ started: 2, completed: 2, completionPct: 100, replaySessionsPct: 50, pairedN: 2, meanDeltaPct: 50, gainN: 2, gainLeftOut: 0 });
     expect(m.meanGain).toBeCloseTo(0.75);   // c001 g = 1, c003 g = 0.5
-    expect(m.branches).toEqual([{ branch: 'social', n: 0 }, { branch: 'ethical', n: 0 }, { branch: 'both', n: 2 }, { branch: 'none', n: 0 }]);
     const social = m.scenes.find((s) => s.scene === 'SocialIssues');
     expect(social).toMatchObject({ required: false, optional: true, visits: 3, sessions: 2, completedVisits: 3, completedSessions: 2, completionPct: 100, replaySessionsPct: 50 });
     expect(social?.entryCounts).toEqual({ next_scene: 1, menu_play: 1, replay: 1 });
@@ -77,7 +76,6 @@ describe('moduleSummary on cases.json', () => {
     expect(m.prePct?.n).toBe(2);
     expect(m.postPct?.n).toBe(2);
     expect(m.pairedN).toBe(2);
-    expect(moduleSummary(cases, 'M1', config).branches).toEqual([]);
   });
   it('M1: scenes table skips nothing tracked, flags optional trades; metrics numeric vs categorical; tasks', () => {
     const m = moduleSummary(cases, 'M1', config);

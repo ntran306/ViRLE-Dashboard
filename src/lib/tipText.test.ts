@@ -4,12 +4,12 @@ import { parseTip, placeCard, tipKey } from './tipText.ts';
 
 describe('parseTip', () => {
   it('lays out a title, rows with colour keys, a line of text and the click hint', () => {
-    expect(parseTip(`Dec 3, 2026 · 6 sessions\n${tipKey('var(--state-done-fill)')}completed: 1\nquit early: 5\nsmall n\nclick: show this day · shift-click: extend range`)).toEqual({
+    expect(parseTip(`Dec 3, 2026 · 6 sessions\n${tipKey('var(--state-done-fill)')}completed: 1\nquit early: 5\nonly a few, read with care\nclick: show this day · shift-click: extend range`)).toEqual({
       title: 'Dec 3, 2026 · 6 sessions',
       lines: [
         { kind: 'row', label: 'completed', value: '1', color: '--state-done-fill' },
         { kind: 'row', label: 'quit early', value: '5' },
-        { kind: 'text', text: 'small n' },
+        { kind: 'text', text: 'only a few, read with care' },
         { kind: 'hint', text: 'Click: show this day · shift-click: extend range' },
       ],
     });

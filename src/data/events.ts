@@ -9,7 +9,8 @@ export const PARTICIPANTS_PATH = 'virleParticipants';
 /** A run id or a study id as a single path segment (no "/", ".", "#", "$", "[", "]"). */
 const safeKey = (k: string): boolean => /^[^/.#$[\]]{1,128}$/.test(k);
 
-async function readOnce(path: string): Promise<unknown> {
+/** One node, read once. Also what the backup in Settings reads with (src/model/backup.ts names its nodes). */
+export async function readOnce(path: string): Promise<unknown> {
   // import.meta.env inline (not USE_FIXTURES from index.ts): Vite replaces it here, so a firebase build drops this
   // branch and never emits a fixture chunk (check-pages-build.ts).
   if (import.meta.env.VITE_DATA_SOURCE === 'fixture') {

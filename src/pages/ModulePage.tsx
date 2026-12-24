@@ -1,8 +1,9 @@
 // `/modules/:moduleId` (PLAN.md §5, §5a.5): header KPIs, V14 paired pre → post, V15 scene funnel, V16 time per scene,
-// V27 path view, scenes table, questions with choice bars (V9), V18 tasks, V19 metrics, V20 drop-off.
+// V29 chosen scenes, V27 path view, scenes table, questions with choice bars (V9), V18 tasks, V19 metrics, V20 drop-off.
 import { useRef } from 'react';
 import { Link, useParams } from 'react-router';
-import { BranchPicked, DropOff, Metrics, PairedPrePost, SceneFunnel, SceneTimes, Tasks } from '../charts/module.tsx';
+import { ChosenScenes } from '../charts/choices.tsx';
+import { DropOff, Metrics, PairedPrePost, SceneFunnel, SceneTimes, Tasks } from '../charts/module.tsx';
 import { PathSankey } from '../charts/paths.tsx';
 import { ChoiceBreakdown } from '../charts/questions.tsx';
 import { CsvButton } from '../components/CsvButton.tsx';
@@ -18,7 +19,7 @@ import { moduleDef, STUDY_MODULES, type ModuleId, type QuestionSummary, type Sce
 import type { PathScope } from '../model/paths.ts';
 import { questionLabel } from '../model/visuals.ts';
 import { useAnalysis } from '../state/AnalysisContext.ts';
-import { TERMS } from '../lib/terms.ts';
+import { FEW, TERMS } from '../lib/terms.ts';
 import { describeFilters, useLinkTo } from '../state/url.ts';
 import styles from './ModulePage.module.css';
 
@@ -60,7 +61,7 @@ export function ModulePage() {
   const smallN = a.config.smallN;
   const sub = `${module} · ${describeFilters(a.filters)}`;
   const stat = (label: string, value: string, n?: number, def?: string, foot?: string) => (
-    <div className={ui.stat} title={[def, n !== undefined && n < smallN ? `small n (${n})` : null].filter(Boolean).join('\n') || undefined}>
+    <div className={ui.stat} title={[def, n !== undefined && n < smallN ? FEW : null].filter(Boolean).join('\n') || undefined}>
       <div className={ui.statLabel}>{label}{n !== undefined ? ` · n ${n}` : ''}</div>
       <div className={`${ui.statValue} ${n !== undefined && n < smallN ? ui.smallN : ''}`}>{value}</div>
       {foot ? <div className={ui.kpiFoot}>{foot}</div> : null}
@@ -105,12 +106,12 @@ export function ModulePage() {
       </div>
 
       <div className={ui.grid}>
+        {s.started ? <ChosenScenes modules={[module]} subtitle={sub} /> : null}
         {s.pairedN > 0 ? <PairedPrePost sessions={a.sessions} module={module} subtitle={sub} smallN={smallN} /> : null}
         <SceneFunnel sessions={a.sessions} module={module} config={a.config} subtitle={sub} smallN={smallN} />
         {s.started ? <PathSankey scope={module as PathScope} subtitle={sub} /> : null}
         <SceneTimes sessions={a.sessions} module={module} config={a.config} subtitle={sub} smallN={smallN} />
         {s.tasks.length ? <Tasks sessions={a.sessions} module={module} subtitle={sub} smallN={smallN} /> : null}
-        {module === 'M4' && s.started ? <BranchPicked summary={s} subtitle={sub} smallN={smallN} /> : null}
         {s.dropOff.length ? <DropOff summary={s} module={module} subtitle={sub} smallN={smallN} /> : null}
         <Metrics summary={s} sessions={a.sessions} module={module} smallN={smallN} subtitle={sub} />
       </div>
