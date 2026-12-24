@@ -42,7 +42,11 @@ export function BackupSection() {
       <p className={styles.lead}>
         Saves everything the headsets and this dashboard stored as one file on this computer: sessions, scene enter and
         leave events, tutor questions, the participant index, flags, notes, labels and surveys. All of it, whatever the
-        filters say. The lists of who may sign in are not included. Nothing in the database changes.
+        filters say. Nothing in the database changes.
+      </p>
+      <p className={styles.lead}>
+        Not included, because the dashboard may not read them: the lists of who may sign in, and a few rows of the first
+        app version (<code>modules</code>, <code>p2</code>). An export from the Firebase console has those too.
       </p>
       <p className={styles.lead}>
         <strong>The file holds participant data.</strong> Keep it on a study computer; never put it on GitHub or in a shared public folder.

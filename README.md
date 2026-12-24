@@ -434,7 +434,7 @@ PNG / SVG caption ends in `Dashboard <version>`.
 row per participant × module M0–M4 (every participant gets all five rows), for matching to surveys by participant ID.
 Columns: `participant_id, run_ids, module, completed, active_minutes, pre_first_pct, post_first_pct, m4_branch,
 m4_version, end_reason, build, headset_id, personalization, llm_assistant, dashboard_version, data_snapshot_utc,
-m1_trade, m3_task, scene_repeats, question_retries`.
+m1_trade, m3_task, m4_scenario, scene_repeats, question_retries`.
 Active minutes = Σ scene-visit durations in the module, **pauses not subtracted**: the headset records pauses per run
 only (`pauseCount`, `pausedTotalSec`, no times), so they can't be put in a module. `build` is the run row's `build`,
 else `1.0`; `headset_id`, `personalization`, `llm_assistant` stay empty until Unity sends them. Built by
@@ -754,7 +754,7 @@ vs post % (V4, V14) use every graded pre/post question.
 It reads each node once with `get()` and writes nothing: `virle`, `virleEvents`, `virleTutor`, `virleParticipants`,
 `publicConfig/m4Questions` and the dashboard's own records (`BACKUP_NODES` in `src/model/backup.ts`). Every node or no
 file: if one can't be read, nothing is saved. Not included: `dashboardReaders` / `dashboardViewers` /
-`dashboardAdmins`, which no signed-in user may read, and the old `modules` node from before `virle`. A console export
+`dashboardAdmins`, which no signed-in user may read, and the old `modules` and `p2` nodes from before `virle`. A console export
 (Realtime Database → ⋮ → Export JSON) of the whole database has those too.
 
 The file is shaped like a console export of the whole database. To open one, copy it to `fixtures/local/` and run

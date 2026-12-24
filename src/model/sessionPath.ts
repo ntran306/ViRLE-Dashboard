@@ -11,14 +11,10 @@
 // | anything else, and the visit before was this scene | reload     |
 // | anything else                                     | next_step   |
 //
-// The M3 task in the first apps that record it never says it is finished: it ends `quit_early` / `left_scene` even when the person
-// goes on to the post-test. So a record-only scene left like that, whose next visit is a later scene of the same module
-// opened as the next step, has the outcome `went_on` and counts as done.
-//
 // State of a step; first match wins:
 // | Condition                                                                            | state        |
 // |--------------------------------------------------------------------------------------|--------------|
-// | a visit finished or went on (`questions`: every scene of the step did)                | done         |
+// | a visit finished (`questions`: every scene of the step finished)                      | done         |
 // | a visit is still running                                                             | running      |
 // | any visit                                                                            | left         |
 // | record-only scene, run older than schemaVersion 3, and the session got that far:      |              |
@@ -31,14 +27,14 @@ import { STUDY_MODULES } from './types.ts';
 
 export type StepState = 'done' | 'left' | 'running' | 'not_visited' | 'not_recorded';
 export type Opened = 'next_step' | 'reload' | 'replay' | 'module_menu' | 'scenes_list' | 'continued';
-export type Outcome = 'finished' | 'went_on' | 'left_menu' | 'left' | 'session_ended' | 'app_closed' | 'headset_off' | 'crash' | 'running';
+export type Outcome = 'finished' | 'left_menu' | 'left' | 'session_ended' | 'app_closed' | 'headset_off' | 'crash' | 'running';
 
 export const OPENED_LABEL: Record<Opened, string> = {
   next_step: 'next step', reload: 'reloaded', replay: 'Replay button', module_menu: 'module menu', scenes_list: 'Scenes list',
   continued: 'continued from an earlier run',
 };
 export const OUTCOME_LABEL: Record<Outcome, string> = {
-  finished: 'finished', went_on: 'went on to the next step', left_menu: 'left through the menu', left: 'left early', session_ended: 'session ended here',
+  finished: 'finished', left_menu: 'left through the menu', left: 'left early', session_ended: 'session ended here',
   app_closed: 'app closed', headset_off: 'headset taken off', crash: 'stopped, no end recorded', running: 'playing now',
 };
 
@@ -105,18 +101,11 @@ function openedBy(v: SceneVisit, before: SceneVisit | undefined): Opened {
   }
 }
 
-function wentOn(v: SceneVisit, next: SceneVisit | undefined, config: ModulesConfig): boolean {
-  const mod = moduleDef(config, v.module);
-  return v.endReason === 'left_scene' && next?.module === v.module && openedBy(next, v) === 'next_step'
-    && mod?.recordOnly.includes(v.scene) === true && mod.scenes.indexOf(next.scene) > mod.scenes.indexOf(v.scene);
-}
-
-function outcomeOf(v: SceneVisit, next: SceneVisit | undefined, s: Session, config: ModulesConfig): Outcome {
+function outcomeOf(v: SceneVisit, next: SceneVisit | undefined, s: Session): Outcome {
   if (v.rawStatus === 'completed') return 'finished';
   if (v.rawStatus === 'in_progress') {
     return !next && (s.override?.statusOriginal ?? s.status) === 'in_progress' ? 'running' : 'crash';
   }
-  if (wentOn(v, next, config)) return 'went_on';
   if (v.endReason === 'new_participant') return 'session_ended';
   if (v.endReason === 'app_closed') return s.endReason === 'headset_off' || s.endReason === 'crash' ? s.endReason : 'app_closed';
   return next && ['replay', 'menu_play', 'debug_jump'].includes(next.entry) ? 'left_menu' : 'left';
@@ -158,22 +147,25 @@ function marksOf(tries: readonly SceneTry[]): QuestionMark[] {
   return [...out.values()];
 }
 
-const isDone = (t: SceneTry): boolean => t.outcome === 'finished' || t.outcome === 'went_on';
-
 function stateOf(tries: readonly SceneTry[]): StepState {
-  if (tries.some(isDone)) return 'done';
+  if (tries.some((t) => t.outcome === 'finished')) return 'done';
   if (tries.some((t) => t.outcome === 'running')) return 'running';
   return tries.length ? 'left' : 'not_visited';
 }
 
-/** The option the app recorded as picked: the latest visit outside the options themselves that has it. */
-function recordedPick(def: StepDef, visits: readonly SceneVisit[]): string | undefined {
+/**
+ * The option the app recorded as picked: the latest visit to a scene before the choice that has one. The scenes after it
+ * don't count: the M4 post row repeats the last pick of the app, which can be another run's, or "unknown".
+ */
+function recordedPick(def: StepDef, visits: readonly SceneVisit[], scenes: readonly string[]): string | undefined {
+  const first = Math.min(...def.scenes.map((sc) => scenes.indexOf(sc)));
   for (const v of [...visits].reverse()) {
-    if (def.scenes.includes(v.scene)) continue;
+    if (scenes.indexOf(v.scene) >= first) continue;
     const a = def.pickAnswer ? v.answers.find((x) => x.questionId === def.pickAnswer) : undefined;
     const r = def.pickResult ? v.results?.[def.pickResult] : undefined;
     const value = a ? a.tries.at(-1)?.choice || a.finalChoice || a.choice : typeof r === 'string' ? r : '';
-    if (value) return def.optionLabels?.find((l) => l.toLowerCase() === value.toLowerCase()) ?? value;
+    const label = def.optionLabels?.find((l) => l.toLowerCase() === value.toLowerCase());
+    if (label) return label;
   }
   return undefined;
 }
@@ -200,8 +192,8 @@ export function sessionPath(s: Session, config: ModulesConfig): SessionPath {
     const counted = v.tasks.filter((t) => t.errors !== undefined);
     earlier.push({
       tryNo: v.sceneAttempt, seq: v.seq, sceneVisitId: v.sceneVisitId, scene: v.scene,
-      opened: openedBy(v, visits[i - 1]), outcome: outcomeOf(v, visits[i + 1], s, config),
-      repeat: v.sceneAttempt <= 1 ? 'first' : earlier.some(isDone) ? 'played_again' : 'went_back',
+      opened: openedBy(v, visits[i - 1]), outcome: outcomeOf(v, visits[i + 1], s),
+      repeat: v.sceneAttempt <= 1 ? 'first' : earlier.some((t) => t.outcome === 'finished') ? 'played_again' : 'went_back',
       startedMs: v.startedMs,
       durationSec: v.durationSec ?? (v.endedMs !== undefined ? Math.max(0, v.endedMs - v.startedMs) / 1000 : null),
       answers, graded: graded.length, right: graded.filter((a) => a.picks[0].correct === true).length,
@@ -228,7 +220,7 @@ export function sessionPath(s: Session, config: ModulesConfig): SessionPath {
       const state = def.kind === 'questions' && !options.every((o) => o.state === 'done')
         ? (all.some((t) => t.outcome === 'running') ? 'running' : all.length ? 'left' : 'not_visited')
         : stateOf(all);
-      const pick = def.kind === 'choice' ? recordedPick(def, inModule) : undefined;
+      const pick = def.kind === 'choice' ? recordedPick(def, inModule, mod.scenes) : undefined;
       return {
         def, module, state, options, marks: marksOf(all),
         ...(pick && !options.some((o) => o.picked && o.label === pick) ? { recordedPick: pick } : {}),

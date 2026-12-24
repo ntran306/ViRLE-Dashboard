@@ -163,21 +163,19 @@ describe('choices', () => {
     expect(trade(path([row(1, 'M4', 'M4 - PreQuestions', picked), row(2, 'M4', 'SocialIssues')]))).toBeUndefined();
     expect(trade(path([row(1, 'M4', 'M4 - PreQuestions', picked), row(2, 'M4', 'EthicalIssues', { entry: 'debug_jump' })]))).toBe('Social');
   });
-  it('an M3 task left for the post-test counts as done, though the app only says it was left', () => {
-    const left = quit('left_scene');
-    const went = path([row(1, 'M3', 'M3 - Masonry', left), row(2, 'M3', 'M3 - PostQuestion1')]);
-    expect(triesOf(went)[0].outcome).toBe('went_on');
-    expect([step(went, 'M3', 'task').state, choicesOf(went).m3]).toEqual(['done', 'Masonry']);
-    const notDone: RowIn[][] = [
-      [row(1, 'M3', 'M3 - Masonry', left)],
-      [row(1, 'M3', 'M3 - Masonry', left), row(2, 'M3', 'M3 - Activity Selection')],
-      [row(1, 'M3', 'M3 - Masonry', left), row(2, 'M3', 'M3 - PostQuestion1', { entry: 'debug_jump' })],
-      [row(1, 'M3', 'M3 - Masonry', quit('app_closed')), row(2, 'M3', 'M3 - PostQuestion1')],
-      [row(1, 'M3', 'M3 - Masonry', left), row(2, 'M4', 'M4 - PreQuestions')],
-    ];
-    for (const rows of notDone) expect(choicesOf(path(rows)).m3).toBe('Masonry (not finished)');
-    // Only record-only scenes: a trade left for the exoskeleton lab stays "left".
-    expect(choicesOf(path([row(1, 'M1', 'Drywall', left), row(2, 'M1', 'M1 - ExoskeletonLearning')])).m1).toBe('Drywall (not finished)');
+  it('never reads a pick from the post row, which can be "unknown" or left over from another run', () => {
+    for (const m4Branch of ['unknown', 'social']) {
+      const p = path([row(1, 'M4', 'EthicalIssues', { entry: 'debug_jump' }), row(2, 'M4', 'M4 - PostQuestions', { extra: { results: { m4Branch } } })]);
+      expect(step(p, 'M4', 'scenario').recordedPick, m4Branch).toBeUndefined();
+      expect(choicesOf(p)).toEqual({ m4: 'Ethical' });
+    }
+    const odd = path([row(1, 'M4', 'M4 - PreQuestions', { answers: { m4_branch: rawAnswer('in_module', 'unknown', null) } })]);
+    expect(step(odd, 'M4', 'scenario').recordedPick).toBeUndefined();
+  });
+  it('an M3 task left before both rounds were done stays unfinished, also when the post-test came next', () => {
+    const next = row(2, 'M3', 'M3 - PostQuestion1');
+    expect(choicesOf(path([row(1, 'M3', 'M3 - Masonry', quit('left_scene')), next])).m3).toBe('Masonry (not finished)');
+    expect(choicesOf(path([row(1, 'M3', 'M3 - Masonry'), next])).m3).toBe('Masonry');
   });
   it('choices on one line, and repeats per module', () => {
     const p = path([

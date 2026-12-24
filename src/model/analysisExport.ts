@@ -24,7 +24,8 @@
 //   llm_assistant
 //   dashboard_version  the build of the dashboard that wrote the file (C5)
 //   data_snapshot_utc  when the data was read (live: the last update), ISO 8601 UTC
-//   m1_trade, m3_task  what they played at the module's choice, on that module's row, oldest run first and ";"-joined
+//   m1_trade, m3_task, m4_scenario
+//                      what they played at the module's choice, on that module's row, oldest run first and ";"-joined
 //                      ("Drywall + Laborers" in one run; "Drywall (not finished)"); empty when they didn't get there
 //   scene_repeats      visits to a scene of the module they had already opened in the same run
 //   question_retries   graded questions of the module they answered more than once in one visit
@@ -39,7 +40,7 @@ import { STUDY_MODULES } from './types.ts';
 export const ANALYSIS_COLUMNS = [
   'participant_id', 'run_ids', 'module', 'completed', 'active_minutes', 'pre_first_pct', 'post_first_pct',
   'm4_branch', 'm4_version', 'end_reason', 'build', 'headset_id', 'personalization', 'llm_assistant',
-  'dashboard_version', 'data_snapshot_utc', 'm1_trade', 'm3_task', 'scene_repeats', 'question_retries',
+  'dashboard_version', 'data_snapshot_utc', 'm1_trade', 'm3_task', 'm4_scenario', 'scene_repeats', 'question_retries',
 ] as const;
 
 export type AnalysisColumn = (typeof ANALYSIS_COLUMNS)[number];
@@ -129,6 +130,7 @@ export function analysisRows(input: AnalysisExportInput): AnalysisRow[] {
         m4_version: m4Run?.m4Version ?? null,
         m1_trade: m === 'M1' ? distinct(picks.map((p) => p.m1)) : null,
         m3_task: m === 'M3' ? distinct(picks.map((p) => p.m3)) : null,
+        m4_scenario: m === 'M4' ? distinct(picks.map((p) => p.m4)) : null,
         scene_repeats: total('scenes'),
         question_retries: total('questions'),
       });

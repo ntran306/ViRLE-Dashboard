@@ -118,15 +118,30 @@ describe('what they played', () => {
   });
 });
 
+describe('playing on after the last questions', () => {
+  it('both M4 paths of the person are listed, and the first run gives the scores', () => {
+    const m4 = (runId: string, h: number, scene: string, right: boolean, extra: Record<string, unknown>): RunIn => {
+      const start = T0 + h * 60 * MIN;
+      return { runId, participantId: '104521', startedAtMs: start, extra: { schemaVersion: 3, participantIdSource: 'typed', ...extra }, rows: rows([
+        ['M4 - PreQuestions', 'M4', { a: rawAnswer('pre', 'x', right) }], [scene, 'M4'], ['M4 - PostQuestions', 'M4', { b: rawAnswer('post', 'x', right) }],
+      ], start) };
+    };
+    const list = build(m4('r1', 0, 'SocialIssues', true, {}), m4('r2', 1, 'EthicalIssues', false, { resumeOf: 'r1' }));
+    expect(list.map((s) => s.sceneVisits.length)).toEqual([3, 3]);   // no login row to drop: the second run opens in M4
+    const row = analysisRows({ sessions: list, dashboardVersion: VERSION, snapshotMs: SNAP }).find((r) => r.module === 'M4');
+    expect(row).toMatchObject({ run_ids: 'r1;r2', m4_scenario: 'Social;Ethical', pre_first_pct: 100, post_first_pct: 100 });
+  });
+});
+
 describe('analysisCsv', () => {
   it('header is exactly the §4.6 columns; RFC 4180, CRLF, no BOM; Excel-safe IDs', () => {
     const text = analysisCsv({ sessions, dashboardVersion: VERSION, snapshotMs: SNAP });
     const lines = text.split('\r\n');
-    expect(lines[0]).toBe('participant_id,run_ids,module,completed,active_minutes,pre_first_pct,post_first_pct,m4_branch,m4_version,end_reason,build,headset_id,personalization,llm_assistant,dashboard_version,data_snapshot_utc,m1_trade,m3_task,scene_repeats,question_retries');
+    expect(lines[0]).toBe('participant_id,run_ids,module,completed,active_minutes,pre_first_pct,post_first_pct,m4_branch,m4_version,end_reason,build,headset_id,personalization,llm_assistant,dashboard_version,data_snapshot_utc,m1_trade,m3_task,m4_scenario,scene_repeats,question_retries');
     expect(lines).toHaveLength(1 + 15 + 1);
     expect(lines.at(-1)).toBe('');
     expect(text.charCodeAt(0)).not.toBe(0xfeff);
-    expect(lines).toContain('User2,r2,M1,yes,16,50,66.7,,,finished,1.0,,,,0.3.0+abc1234 2026-12-11,2026-12-03T09:30:00.000Z,,,0,0');
+    expect(lines).toContain('User2,r2,M1,yes,16,50,66.7,,,finished,1.0,,,,0.3.0+abc1234 2026-12-11,2026-12-03T09:30:00.000Z,,,,0,0');
     const [s] = build({ runId: 'x', participantId: '=HYPERLINK("x")', startedAtMs: T0, rows: rows([['Introduction', 'M0']], T0) });
     expect(analysisCsv({ sessions: [s], dashboardVersion: VERSION, snapshotMs: SNAP }).split('\r\n')[1]).toMatch(/^"'=HYPERLINK\(""x""\)",/);
   });

@@ -16,7 +16,7 @@ a copy in `docs/data-rules/DATA_RULES_<date>.md`, and is committed as `Data rule
 
 | Version | What changed |
 |---|---|
-| 2026-12-23 | The analysis export has four more columns at the end: `m1_trade`, `m3_task`, `scene_repeats`, `question_retries` (section 12). No existing column or number changed. |
+| 2026-12-23 | The analysis export has five more columns at the end: `m1_trade`, `m3_task`, `m4_scenario`, `scene_repeats`, `question_retries` (section 12). No existing column or number changed. |
 | 2026-12-22 | Answer options: placement answers count by placement, not by code (section 7). The learning gain shows the n it is averaged over (section 7). No score, % correct or gain changed. |
 | 2026-12-20 | schemaVersion 3 (Unity VIRLE_FINAL_DATA_PLAN v3, database rules published 2026-12-20): study filter by `participantIdSource` and the run-row `devTrial` (section 1); `recordOnly` scenes (section 2); the M4 branch is the latest Pre-visit pick (section 3); a resumed run's login row (section 4); `crash` and `endRecordedBy` from the run row (section 8); event-log gaps (section 9); answer tries and task errors (section 7); the participant view (section 16); v3 fields (section 15). |
 | 2026-12-11 | First version: counting rules (B3–B7), study filter and exclusions (C3), missing rows (C2), analysis export (B9), version and freeze (C5), fields of schemaVersion 2, fields planned in Unity. |
@@ -272,7 +272,7 @@ every participant gets all five rows M0–M4, so rows = participants × 5. Parti
 | `headset_id`, `personalization`, `llm_assistant` | section 11, distinct values `;`-joined; booleans as `yes` / `no`; empty when not recorded |
 | `dashboard_version` | the dashboard build that wrote the file |
 | `data_snapshot_utc` | when the data was read (live: its last update), ISO 8601 UTC |
-| `m1_trade`, `m3_task` | M1 / M3 row only: the options the participant finished in a run, in the order opened, joined with ` + `; when none was finished, the ones opened with ` (not finished)`. Distinct values over the runs, oldest first, `;`-joined; empty when no option was opened or recorded. An M3 task left with `left_scene` for a later M3 scene, opened as the next step, counts as finished: the first apps that record the task never mark it finished |
+| `m1_trade`, `m3_task`, `m4_scenario` | M1 / M3 / M4 row only: the options the participant finished in a run, in the order opened, joined with ` + `; when none was finished, the ones opened with ` (not finished)`. Distinct values over the runs, oldest first, `;`-joined; empty when no option was opened or recorded, and for the older M4, which had no choice. Unlike `m4_branch` (the latest run only) `m4_scenario` lists both paths of someone who played on after finishing |
 | `scene_repeats` | visits in the module with `sceneAttempt` above 1, summed over the runs; empty when no visit |
 | `question_retries` | graded questions of the module answered more than once in one visit, summed over the runs; empty when no visit |
 
