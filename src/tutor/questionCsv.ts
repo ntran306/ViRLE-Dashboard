@@ -1,5 +1,5 @@
 import type { CsvColumn } from '../export/tableCsv.ts';
-import { questionCost, reasonOf, type TutorQuestion, type TutorSummary } from '../model/index.ts';
+import { costUsd, questionCost, reasonOf, type TutorQuestion, type TutorSummary } from '../model/index.ts';
 import { failurePct, usdCell } from './tutorText.ts';
 
 /** One row per question, fields as the headset sent them. `request_id` finds the answer in the laptop's own CSV. */
@@ -13,6 +13,8 @@ export const QUESTION_CSV: CsvColumn<TutorQuestion>[] = [
   { key: 'concept', label: 'concept', value: (q) => q.concept },
   { key: 'trigger', label: 'trigger', value: (q) => q.trigger },
   { key: 'reason', label: 'reason', value: (q) => reasonOf(q) },
+  { key: 'answer_kind', label: 'answer_kind', value: (q) => q.answerKind },
+  { key: 'shown', label: 'shown', value: (q) => q.shown },
   { key: 'status', label: 'status', value: (q) => q.status },
   { key: 'endedBy', label: 'endedBy', value: (q) => q.endedBy },
   { key: 'citations', label: 'citations', value: (q) => q.citations, num: true },
@@ -32,6 +34,7 @@ export const QUESTION_CSV: CsvColumn<TutorQuestion>[] = [
   { key: 'cost_usd_est', label: 'cost_usd_est', csv: (q) => usdCell(questionCost(q).usd) },
   { key: 'price_checked', label: 'price_checked', value: (q) => questionCost(q).price?.checked },
   { key: 'request_id', label: 'request_id', value: (q) => q.requestId },
+  { key: 'app_build', label: 'app_build', value: (q) => q.build },
 ];
 
 const num = (label: string, value: (s: TutorSummary) => number | undefined): CsvColumn<TutorSummary> => ({ key: label, label, value, num: true });
@@ -49,5 +52,5 @@ export const SUMMARY_CSV: CsvColumn<TutorSummary>[] = [
   ...[1, 2, 3, 4, 5, 6, 7].map((k) => num(`confidence_${k}`, (s) => s.confidenceCounts[k - 1])),
   num('hints_level_1', (s) => s.hintsByLevel[0]), num('hints_level_2', (s) => s.hintsByLevel[1]), num('hints_level_3', (s) => s.hintsByLevel[2]),
   num('tutor_time_ms', (s) => s.tutorTimeMs),
-  num('questions_with_cost', (s) => s.cost.known), { key: 'cost_usd_est', label: 'cost_usd_est', csv: (s) => (s.cost.known ? usdCell(s.cost.usd) : undefined) },
+  num('questions_with_cost', (s) => s.cost.known), num('questions_without_ai', (s) => s.cost.noAi), { key: 'cost_usd_est', label: 'cost_usd_est', csv: (s) => usdCell(costUsd(s.cost)) },
 ];

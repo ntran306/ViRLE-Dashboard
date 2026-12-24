@@ -16,7 +16,7 @@ import styles from './ui.module.css';
 export interface TableSpec<T> { columns: Column<T>[]; rows: readonly T[]; rowKey: (row: T, i: number) => string; rowClassName?: (row: T) => string | undefined }
 
 /** What a chart's n counts, always printed with it: "n = 192 answers". */
-export type CountUnit = 'session' | 'participant' | 'answer' | 'answer pair' | 'scene visit' | 'module visit' | 'task attempt' | 'value' | 'warning' | 'question with a cost' | 'rating';
+export type CountUnit = 'session' | 'participant' | 'answer' | 'answer pair' | 'scene visit' | 'module visit' | 'task attempt' | 'value' | 'warning' | 'question' | 'question with a cost' | 'rating';
 const countOf = (n: number, unit: CountUnit): string => `n = ${n.toLocaleString()} ${n === 1 ? unit : unit === 'question with a cost' ? 'questions with a cost' : `${unit}s`}`;
 
 export function ChartCard<T>({ id, title, subtitle, n, nUnit, table, legend, controls, children, wide, csv = true }: {

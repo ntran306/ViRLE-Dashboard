@@ -8,20 +8,21 @@ import { DevTrialMark } from '../components/DevTrialMark.tsx';
 import { useDevTrials } from '../components/devTrials.ts';
 import ui from '../components/ui.module.css';
 import { fmtDateTime, fmtPct, fmtSecAsMin } from '../lib/format.ts';
-import { CONFIDENCE_LOW, costSummary, hasTutor, isLowRated, ratingKinds, summarizeTutor, summarizeTutorBy, TUTOR_DAYS, tutorPresence, tutorScope, type Session, type TutorQuestion, type TutorSummary } from '../model/index.ts';
+import { CONFIDENCE_LOW, costSummary, costUsd, hasTutor, introSummary, isLowRated, ratingKinds, summarizeTutor, summarizeTutorBy, TUTOR_DAYS, tutorByBuild, tutorPresence, tutorScope, type Session, type TutorIntro, type TutorQuestion, type TutorSummary } from '../model/index.ts';
 import { STUDY_MODULES } from '../model/types.ts';
 import { useAnalysis } from '../state/AnalysisContext.ts';
 import { describeFilters, useGo, useLinkTo, useParam } from '../state/url.ts';
-import { ConfidenceCounts, CostByDay, CostByModule, CostPerSession } from '../charts/tutor.tsx';
+import { AskedForChart, ConfidenceCounts, CostByDay, CostByModule, CostPerSession } from '../charts/tutor.tsx';
 import { Stat } from '../tutor/Stat.tsx';
 import { TutorCosts } from '../tutor/TutorCosts.tsx';
 import { AnswersCsv } from '../tutor/AnswersCsv.tsx';
 import { QuestionList } from '../tutor/QuestionList.tsx';
 import styles from '../tutor/Tutor.module.css';
+import { TutorBuilds } from '../tutor/TutorBuilds.tsx';
 import { TutorChecks } from '../tutor/TutorChecks.tsx';
 import { TutorSummaryTable } from '../tutor/TutorSummaryTable.tsx';
 import { TutorTabs } from '../tutor/TutorTabs.tsx';
-import { confidenceMedianText, confidenceText, costText, failurePct, failureText, fmtSec, ratingText, statusText, TUTOR_DEFS, usdCell } from '../tutor/tutorText.ts';
+import { confidenceMedianText, confidenceText, costText, failurePct, failureText, fmtSec, INTRO_TEXT, ratingText, statusText, TUTOR_DEFS, usdCell } from '../tutor/tutorText.ts';
 import { useTutorRuns } from '../tutor/useTutorRuns.ts';
 
 export function TutorPage() {
@@ -51,7 +52,7 @@ function NoSessions() {
   );
 }
 
-interface SessionRow { s: Session; summary: TutorSummary }
+interface SessionRow { s: Session; summary: TutorSummary; intro?: TutorIntro }
 
 function Insights({ hiddenDev }: { hiddenDev: number }) {
   const a = useAnalysis();
@@ -72,13 +73,16 @@ function Insights({ hiddenDev }: { hiddenDev: number }) {
 
   const loaded = scope.filter((s) => runs.has(s.runId) || errors.has(s.runId)).length;
   const failed = scope.filter((s) => errors.has(s.runId));
-  const { questions, hints, sessions } = useMemo(() => {
+  const { questions, hints, sessions, builds, intro } = useMemo(() => {
     const mine = scope.flatMap((s) => { const r = runs.get(s.runId); return r ? [{ s, r }] : []; });
     const here = <T extends { module?: string }>(xs: readonly T[]) => (module ? xs.filter((x) => x.module === module) : [...xs]);
     return {
       questions: mine.flatMap(({ r }) => here(r.questions)),
       hints: mine.flatMap(({ r }) => here(r.hints)),
-      sessions: mine.map(({ s, r }): SessionRow => ({ s, summary: summarizeTutor({ key: s.runId }, here(r.questions), here(r.hints)) })),
+      sessions: mine.map(({ s, r }): SessionRow => ({ s, summary: summarizeTutor({ key: s.runId }, here(r.questions), here(r.hints)), intro: r.intro })),
+      builds: tutorByBuild(mine.map(({ s, r }) => ({ build: s.build, startedMs: s.startedMs, questions: here(r.questions), hints: here(r.hints) }))),
+      // Whatever the module: the introduction plays in a scene of its own.
+      intro: introSummary(mine.map(({ s, r }) => ({ participantId: s.participantId, run: r }))),
     };
   }, [scope, runs, module]);
   const all = useMemo(() => summarizeTutor({ key: 'all' }, questions, hints), [questions, hints]);
@@ -91,6 +95,7 @@ function Insights({ hiddenDev }: { hiddenDev: number }) {
     for (const q of questions) { const id = a.byRunId(q.runId)?.participantId ?? q.runId; m.set(id, [...(m.get(id) ?? []), q]); }
     return [...m.values()].map((qs) => costSummary(qs));
   }, [questions, a]);
+  const kindsAsked = useMemo(() => questions.some((q) => q.answerKind), [questions]);
   const low = useMemo(() => questions.filter(isLowRated), [questions]);
   const who = (runId: string) => a.byRunId(runId)?.participantId ?? runId;
   // The picked session stays in the list even when the filters hide it.
@@ -161,6 +166,12 @@ function Insights({ hiddenDev }: { hiddenDev: number }) {
             ) : null}
             <Stat label="Hints 1 / 2 / 3" value={all.hintsByLevel.join(' / ')} title={TUTOR_DEFS.hints} />
             <Stat label="Tutor time" value={fmtSecAsMin(all.tutorTimeMs / 1000)} title={TUTOR_DEFS.time} />
+            {intro.people && !one ? (
+              <>
+                <Stat label="Shown how to ask" value={`${intro.people} ${intro.people === 1 ? 'person' : 'people'}`} title={`${TUTOR_DEFS.shown} By Elia: ${intro.byElia}.`} />
+                <Stat label="… but never asked" value={`${intro.neverAsked} of ${intro.people}`} title={TUTOR_DEFS.neverAsked} />
+              </>
+            ) : null}
           </div>
 
           {/* A new selection starts fresh tables: a cell flash means new data, not another session. */}
@@ -169,14 +180,15 @@ function Insights({ hiddenDev }: { hiddenDev: number }) {
               <>
                 <p className={ui.note}>
                   Session <Link className={`${ui.textLink} ${ui.mono}`} to={to(`/sessions/${one.runId}`)}>{one.runId}</Link> of {one.participantId}
-                  {a.study(one.runId).included ? '' : ' (dev trial)'} only. <button type="button" className={ui.linkButton} onClick={() => setPicked(null)}>All sessions</button>
+                  {a.study(one.runId).included ? '' : ' (dev trial)'} only{sessions[0]?.intro ? <>, shown how to ask {INTRO_TEXT[sessions[0].intro]}</> : null}. <button type="button" className={ui.linkButton} onClick={() => setPicked(null)}>All sessions</button>
                 </p>
                 {runs.has(one.runId) ? <QuestionList key={one.runId} runId={one.runId} questions={questions} /> : null}
               </>
             ) : null}
             <TutorCosts questions={questions} cost={all.cost} perSession={sessions.map((r) => r.summary.cost)} perPerson={perPerson} hiddenTests={picked ? 0 : hiddenDev} />
-            {all.cost.known || all.confidenceRated ? (
+            {all.cost.known || all.confidenceRated || kindsAsked ? (
               <div className={ui.grid}>
+                {kindsAsked ? <AskedForChart questions={questions} /> : null}
                 {all.cost.known && !one ? <CostByDay questions={questions} /> : null}
                 {all.cost.known && !one && !module ? <CostByModule questions={questions} /> : null}
                 {all.cost.known && !one ? <CostPerSession sessions={sessions} module={module} /> : null}
@@ -185,6 +197,7 @@ function Insights({ hiddenDev }: { hiddenDev: number }) {
             ) : null}
             <TutorSummaryTable by="module" rows={byModule} kinds={kinds} />
             <TutorSummaryTable by="scene" rows={byScene} kinds={kinds} />
+            {one ? null : <TutorBuilds rows={builds} />}
             <section className={ui.card} aria-labelledby="tutor-low-title">
               <h2 id="tutor-low-title" className={ui.cardTitle}>{kinds.yesNo ? 'Which answers were rated low?' : 'Which answers did learners doubt?'}</h2>
               <p className={ui.cardSub}>{[kinds.confidence ? `confidence ${CONFIDENCE_LOW} or less out of 7` : null, kinds.yesNo ? '“no” to helpful or clear' : null].filter(Boolean).join(', or ').replace(/^c/, 'C')}.</p>
@@ -229,7 +242,8 @@ function Insights({ hiddenDev }: { hiddenDev: number }) {
                     ...(kinds.confidence ? [{ key: 'confidence', label: 'Confidence', value: (r: SessionRow) => r.summary.confidenceMedian, render: (r: SessionRow) => confidenceText(r.summary), num: true, title: TUTOR_DEFS.confidence }] : []),
                     ...(kinds.yesNo ? [{ key: 'helpful', label: 'Helpful', value: (r: SessionRow) => r.summary.helpfulPct, render: (r: SessionRow) => ratingText(r.summary.helpfulYes, r.summary.helpfulNo, r.summary.helpfulPct), num: true, title: TUTOR_DEFS.helpful }] : []),
                     { key: 'time', label: 'Tutor time', value: (r) => r.summary.tutorTimeMs / 1000, render: (r) => fmtSecAsMin(r.summary.tutorTimeMs / 1000), num: true, title: TUTOR_DEFS.time },
-                    ...(all.cost.known ? [{ key: 'cost', label: 'Cost', value: (r: SessionRow) => (r.summary.cost.known ? r.summary.cost.usd : null), render: (r: SessionRow) => costText(r.summary.cost, r.summary.questions), csv: (r: SessionRow) => (r.summary.cost.known ? usdCell(r.summary.cost.usd) : null), num: true, title: TUTOR_DEFS.cost }] : []),
+                    ...(intro.people ? [{ key: 'intro', label: 'Shown how to ask', value: (r: SessionRow) => (r.intro ? INTRO_TEXT[r.intro] : null), title: TUTOR_DEFS.shown }] : []),
+                    ...(costUsd(all.cost) !== undefined ? [{ key: 'cost', label: 'Cost', value: (r: SessionRow) => costUsd(r.summary.cost), render: (r: SessionRow) => costText(r.summary.cost, r.summary.questions), csv: (r: SessionRow) => usdCell(costUsd(r.summary.cost)), num: true, title: TUTOR_DEFS.cost }] : []),
                   ]}
                 />
               </section>

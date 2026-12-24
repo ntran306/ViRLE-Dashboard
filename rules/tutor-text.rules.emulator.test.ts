@@ -63,6 +63,8 @@ describe('T1. records the headset writes', () => {
     ['cancelled after sending', without(failed({ status: 'other', endedBy: 'cancelled' }), 'errorCode', 'latencyMs')],
     ['timeout', failed({ status: 'timeout', endedBy: 'timeout', errorCode: 'client_timeout' })],
     ['help button', without(full({ mode: 'help', trigger: 'help' }), 'questionText')],
+    ['"show me where": answered on the laptop, so no model and no sources', { ...without(full({ provider: 'local', answerText: "Look for the gold marker. That's the EEG headset.", citations: 0 }), 'model', 'sources', 'followUpText') }],
+    ['"show me where" without text (a study run)', { ...without(noText({ provider: 'local', citations: 0 }), 'model', 'sources') }],
     ['never sent: no request id and no text', without(failed({ status: 'other', endedBy: 'cancelled' }), 'requestId', 'errorCode', 'latencyMs')],
     ['the longest text and 8 sources', full({
       questionText: x(600), answerText: x(1600), followUpText: x(240), citations: 8,
@@ -184,5 +186,20 @@ describe('T6. tutor events of the next builds pass the event rules as they are',
   it('the text record refuses the token counts and "skipped": they go in the event only', async () => {
     for (const key of Object.keys(usage).filter((k) => k !== 'model')) expect([key, await put(full({ [key]: 1 }))]).toEqual([key, false]);
     expect(await put(full({ endedBy: 'skipped' }))).toBe(false);
+  });
+});
+
+describe('T7. the events of "explain it more simply" and "show me where"', () => {
+  const event = (name: string, data: Obj) => send('PUT', `virleEvents/${RUN}/000001`, { event: name, seq: 1, runId: RUN, schemaVersion: 3, headsetMs: 1798000000000, build: '1.0.0+20261224.def5678', data });
+  it('tutor_question with answerKind and shown is accepted', async () => {
+    expect(await event('tutor_question', { n: 1, mode: 'voice', trigger: 'question', status: 'ok', endedBy: 'finished', citations: 0, answerKind: 'locate', shown: 'a'.repeat(40) })).toBe(true);
+  });
+  // Not in the published list of event names: change this to true with the rules that add it.
+  it('tutor_intro is refused by the rules published on 2026-12-22', async () => {
+    expect(await event('tutor_intro', { via: 'elia' })).toBe(false);
+  });
+  it('the record itself refuses the two fields: they belong in the event only', async () => {
+    expect(await put(full({ answerKind: 'simpler' }))).toBe(false);
+    expect(await put(full({ shown: 'eeg_headset' }))).toBe(false);
   });
 });

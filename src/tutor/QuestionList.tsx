@@ -5,11 +5,11 @@ import { Fragment } from 'react';
 import { CsvButton } from '../components/CsvButton.tsx';
 import ui from '../components/ui.module.css';
 import { tableCsv } from '../export/tableCsv.ts';
-import { isRatable, ratingKinds, tutorTimeMs, type TutorQuestion } from '../model/index.ts';
+import { isLocate, isRatable, ratingKinds, reasonOf, tutorTimeMs, type TutorQuestion } from '../model/index.ts';
 import { etClockSec } from '../model/sceneTimeline.ts';
 import type { AnswersSnapshot } from './answersPoller.ts';
 import { QUESTION_CSV } from './questionCsv.ts';
-import { endedText, fmtSec, questionCostText, statusText, TUTOR_DEFS } from './tutorText.ts';
+import { endedText, fmtSec, kindText, questionCostText, statusText, TUTOR_DEFS } from './tutorText.ts';
 import styles from './Tutor.module.css';
 import { useAnswers } from './useAnswers.ts';
 
@@ -32,8 +32,9 @@ function answerLine(q: TutorQuestion, answers: AnswersSnapshot): { text: string;
 export function QuestionList({ runId, questions }: { runId: string; questions: TutorQuestion[] }) {
   const answers = useAnswers(questions.flatMap((q) => (q.requestId ? [q.requestId] : [])));
   const kinds = ratingKinds(questions);
-  const costs = questions.some((q) => q.usage);
-  const columns = 11 + (costs ? 1 : 0) + (kinds.confidence ? 1 : 0) + (kinds.yesNo ? 2 : 0);
+  const costs = questions.some((q) => q.usage || isLocate(q));
+  const answerKinds = questions.some((q) => q.answerKind);
+  const columns = 11 + (answerKinds ? 1 : 0) + (costs ? 1 : 0) + (kinds.confidence ? 1 : 0) + (kinds.yesNo ? 2 : 0);
   return (
     <section className={ui.card} aria-labelledby="tutor-questions-title">
       <header className={ui.cardHead}>
@@ -48,7 +49,7 @@ export function QuestionList({ runId, questions }: { runId: string; questions: T
         <table className={ui.table}>
           <thead>
             <tr>
-              <th className={ui.num}>#</th><th>Ended (ET)</th><th>Scene</th><th>Asked by</th><th>Topic</th><th>Trigger</th><th>Result</th><th>Ended by</th>
+              <th className={ui.num}>#</th><th>Ended (ET)</th><th>Scene</th><th>Asked by</th><th>Topic</th><th>Trigger</th>{answerKinds ? <th title={TUTOR_DEFS.kind}>Asked for</th> : null}<th>Result</th><th>Ended by</th>
               <th className={ui.num}>Sources</th><th className={ui.num} title={TUTOR_DEFS.response}>Response</th><th className={ui.num} title={TUTOR_DEFS.time}>Tutor time</th>
               {kinds.confidence ? <th className={ui.num} title={TUTOR_DEFS.confidence}>Confidence</th> : null}
               {kinds.yesNo ? <><th>Helpful</th><th>Clear</th></> : null}
@@ -64,6 +65,7 @@ export function QuestionList({ runId, questions }: { runId: string; questions: T
                     <td className={ui.num}>{q.n ?? '–'}</td>
                     <td className={ui.nowrap}>{q.tMs === undefined ? '–' : etClockSec(q.tMs)}</td>
                     <td>{q.scene ?? 'unknown'}</td><td>{q.mode}</td><td>{q.concept || '–'}</td><td>{q.trigger || '–'}</td>
+                    {answerKinds ? <td>{reasonOf(q) === 'automatic' ? '–' : kindText(q)}</td> : null}
                     <td>{statusText(q)}</td><td>{endedText(q.endedBy)}</td>
                     <td className={ui.num}>{q.citations}</td><td className={ui.num}>{fmtSec(q.latencyMs || undefined)}</td><td className={ui.num}>{fmtSec(tutorTimeMs(q))}</td>
                     {kinds.confidence ? <td className={ui.num}>{q.confidence ?? (isRatable(q) ? 'unrated' : '–')}</td> : null}

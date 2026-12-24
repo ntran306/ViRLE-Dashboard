@@ -2,7 +2,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { costRows, costSummary, dayOf, medianCost, parseEvents, parseTutor, priceFor, questionCost, reasonOf, summarizeTutor, TUTOR_PRICES, tutorChecks, type PriceRow, type TutorQuestion } from './index.ts';
+import { costRows, costSummary, costUsd, dayOf, medianCost, parseEvents, parseTutor, priceFor, questionCost, reasonOf, summarizeTutor, TUTOR_PRICES, tutorChecks, type PriceRow, type TutorQuestion } from './index.ts';
 
 const LITE = 'gemini-3.5-flash-lite';
 const T = Date.UTC(2026, 11, 23, 15);
@@ -41,6 +41,13 @@ describe('the cost of one question', () => {
     ['input without output', tokens(4100, undefined, 0), 'bad_counts'],
   ])('%s: no amount, never $0', (_n, d, state) => {
     expect(cost(d)).toEqual({ state });
+  });
+
+  it('"show me where" used no AI: $0, not "not recorded"', () => {
+    for (const d of [{}, tokens(0, 0, 0, { model: undefined, calls: 0 })]) expect(cost({ ...d, answerKind: 'locate' })).toEqual({ state: 'no_ai', usd: 0 });
+    expect(cost({ answerKind: 'simpler' })).toEqual({ state: 'not_recorded' });
+    // Should one ever carry tokens, they are paid for like any others.
+    expect(cost({ ...tokens(4100, 310, 1000), answerKind: 'locate' }).usd).toBeCloseTo(0.001735, 9);
   });
 
   it('uses the price that was valid when the question was asked', () => {
@@ -82,6 +89,15 @@ describe('costs of many questions', () => {
     expect(costSummary(qs, PRICES)).toMatchObject({ known: 1, noPrice: 1, bad: 1, notRecorded: 1, tokIn: 8200 });
     expect(costSummary(qs, PRICES).usd).toBeCloseTo(0.001735, 9);
     expect(costSummary([], PRICES)).toMatchObject({ usd: 0, known: 0 });
+  });
+
+  it('questions without AI are counted beside the total and never fill in for a missing cost', () => {
+    const where = ask({ answerKind: 'locate' }), paid = ask(tokens(4100, 310, 1000)), none = ask({});
+    expect(costSummary([where, paid, none], PRICES)).toMatchObject({ known: 1, noAi: 1, notRecorded: 1, tokIn: 4100 });
+    expect(costUsd(costSummary([where, where], PRICES))).toBe(0);
+    expect(costUsd(costSummary([where, none], PRICES))).toBeUndefined();
+    expect(costUsd(costSummary([], PRICES))).toBeUndefined();
+    expect(medianCost([costSummary([where], PRICES), costSummary([paid], PRICES), costSummary([none], PRICES)])).toEqual({ usd: expect.closeTo(0.0008675, 9), n: 2 });
   });
 
   it('the parts add up to the whole, whatever the grouping', () => {

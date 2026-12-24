@@ -160,6 +160,12 @@ the live page says "No tutor sessions yet". The definitions are in `src/model/tu
   asked `helpful` and `clear`, yes or no. Neither is converted into the other, and an unrated answer is never a 0.
   For `confidence`, only answers the learner asked for (trigger `question` or `help`) can be "unrated": the headset does not
   ask after hints the tutor gives by itself.
+- **What learners asked for** (`answerKind`: `answer`, `simpler`, `locate`): replies to what the learner started; a reply without the
+  field came from an older build and is an answer. `locate` ("show me where") puts a marker on an object (`shown` = its id, only when
+  it appeared) and uses no AI: $0, state `no_ai`, never "not recorded"; it is not "unrated" and not part of "With sources".
+- **Shown how to ask** (`tutor_intro {via: elia | card}`), counted per participant, beside those of them who never asked.
+- **App builds**: when the tutor speaks up by itself changes between builds. With more than one build in view a table keeps them
+  apart; use the App build filter before comparing hints or costs.
 - **Skipped** (`endedBy: skipped`, status ok): the learner stopped the voice part-way. Counted as answered, not abandoned.
 - **Cost** (`src/model/tutorCost.ts`): an estimate at list price from the token counts of each `tutor_question` (`model`, `calls`,
   `tokIn`, `tokOut`, `tokCached`): ((in − cached) × input + cached × cached price + out × output) / 1M. Prices are in

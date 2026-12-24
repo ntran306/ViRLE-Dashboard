@@ -2,10 +2,12 @@
 // The headsets never upload question or answer text, so nothing here can hold any.
 //
 //   tutor_question  one per exchange, written at its end   {n, heldMs, voiceWaitMs, spokenMs, endedBy, mode, concept,
-//                                                           trigger, status, citations, latencyMs?, requestId?}
+//                                                           trigger, status, citations, latencyMs?, requestId?,
+//                                                           answerKind?, shown?}
 //   tutor_rating    {n, item confidence, value 1-7}; older builds: {n, item helpful|clear, value yes|no}
 //                   (kept as they are, never converted)      tutor_hint {taskId, concept, level 1-3}
 //   tutor_link      {available}, on change only
+//   tutor_intro     {via elia|card}, once: the participant was shown how to ask
 import { localDay, quantile } from './aggregate.ts';
 import type { EventRec } from './events.ts';
 import type { Session } from './types.ts';
@@ -19,6 +21,11 @@ const ENDINGS = ['finished', 'skipped', 'scene_change', 'cancelled', 'timeout', 
 export type TutorMode = (typeof MODES)[number] | 'other';
 export type TutorStatus = (typeof STATUSES)[number] | 'other';
 export type TutorEnding = (typeof ENDINGS)[number] | 'other';
+/** What the learner got: an answer, the last answer in simpler words, or a marker over the real object (no AI used). */
+const ANSWER_KINDS = ['answer', 'simpler', 'locate'] as const;
+export type TutorAnswerKind = (typeof ANSWER_KINDS)[number] | 'other';
+/** Shown how to ask: Elia said it, or only a card did. */
+export type TutorIntro = 'elia' | 'card' | 'other';
 export type YesNo = 'yes' | 'no';
 export const CONFIDENCE_MAX = 7;
 /** This confidence or less is a low rating. Tunable. */
@@ -37,14 +44,22 @@ export interface TutorQuestion {
   heldMs?: number; voiceWaitMs?: number; spokenMs?: number; latencyMs?: number;
   /** 32 lowercase hex: the link to the answer text on the lab laptop. Anything else is dropped. */
   requestId?: string;
+  /** Absent on older builds (always an answer), and when no reply came back. */
+  answerKind?: TutorAnswerKind;
+  /** Id of the object that got the marker; absent when none appeared. */
+  shown?: string;
+  /** App build that asked. */
+  build?: string;
   helpful?: YesNo; clear?: YesNo;
   /** "How confident are you that this answer is correct?", 1 (not at all) to 7 (completely). Absent = unrated, never 0. */
   confidence?: number;
   /** Tokens used, for the cost estimate; absent on older builds and when no reply came back. */
   usage?: TutorUsage;
 }
+/** "Show me where": a marker and a fixed sentence, so no AI, no sources and no rating. */
+export const isLocate = (q: Pick<TutorQuestion, 'answerKind'>): boolean => q.answerKind === 'locate';
 /** The headset asks for a confidence rating only after an answer the learner asked for. */
-export const isRatable = (q: TutorQuestion): boolean => q.status === 'ok' && reasonOf(q) === 'asked';
+export const isRatable = (q: TutorQuestion): boolean => q.status === 'ok' && reasonOf(q) === 'asked' && !isLocate(q);
 
 export interface TutorHint { runId: string; module?: string; scene?: string; level: 1 | 2 | 3 }
 
@@ -57,6 +72,8 @@ export interface RunTutor {
   unmatchedRatings: number;
   /** tutor_* events of any kind in the run. */
   eventCount: number;
+  /** Absent: not shown how to ask, or an older build. */
+  intro?: TutorIntro;
 }
 
 export interface TutorSummary {
@@ -81,7 +98,7 @@ export interface TutorSummary {
   unknown: number;
   /** Over latencyMs > 0 only. */
   latencyAvgMs?: number; latencyMedianMs?: number; latencyP90Ms?: number;
-  /** Answered with at least one source / answered, 0–100. */
+  /** Answered with at least one source / answered, 0–100. "Show me where" has no sources by design: left out. */
   citedPct?: number;
   helpfulYes: number; helpfulNo: number; helpfulUnrated: number;
   clearYes: number; clearNo: number; clearUnrated: number;
@@ -116,6 +133,7 @@ export function parseTutor(runId: string, events: readonly EventRec[]): RunTutor
   const questions: TutorQuestion[] = [];
   const byN = new Map<number, TutorQuestion>();
   const hints: TutorHint[] = [];
+  let intro: TutorIntro | undefined;
   for (const e of mine) {
     const d = e.data;
     if (e.event === 'tutor_question') {
@@ -124,12 +142,17 @@ export function parseTutor(runId: string, events: readonly EventRec[]): RunTutor
         mode: oneOf(MODES, d.mode), concept: word(d.concept), trigger: word(d.trigger), status: oneOf(STATUSES, d.status), endedBy: oneOf(ENDINGS, d.endedBy),
         citations: int(d.citations) ?? 0, heldMs: ms(d.heldMs), voiceWaitMs: ms(d.voiceWaitMs), spokenMs: ms(d.spokenMs), latencyMs: ms(d.latencyMs),
         requestId: typeof d.requestId === 'string' && /^[0-9a-f]{32}$/.test(d.requestId) ? d.requestId : undefined,
+        answerKind: typeof d.answerKind === 'string' ? oneOf(ANSWER_KINDS, d.answerKind) : undefined,
+        shown: typeof d.shown === 'string' && /^[a-z0-9_]{1,40}$/.test(d.shown) ? d.shown : undefined,
+        build: e.build,
         usage: parseUsage(d),
       });
       questions.push(q);
       if (q.n !== undefined && !byN.has(q.n)) byN.set(q.n, q);
     } else if (e.event === 'tutor_hint' && (d.level === 1 || d.level === 2 || d.level === 3)) {
       hints.push(compact<TutorHint>({ runId, module: e.module, scene: e.scene, level: d.level }));
+    } else if (e.event === 'tutor_intro') {
+      intro ??= oneOf(['elia', 'card'] as const, d.via);
     }
   }
   let unmatchedRatings = 0;
@@ -144,7 +167,7 @@ export function parseTutor(runId: string, events: readonly EventRec[]): RunTutor
     }
     if ((item === 'helpful' || item === 'clear') && (value === 'yes' || value === 'no')) q[item] ??= value;
   }
-  return { runId, questions, hints, unmatchedRatings, eventCount: mine.length };
+  return { runId, questions, hints, unmatchedRatings, eventCount: mine.length, ...(intro ? { intro } : {}) };
 }
 
 const isConfidence = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 1 && v <= CONFIDENCE_MAX;
@@ -182,9 +205,9 @@ export function summarizeTutor(where: Pick<TutorSummary, 'key' | 'module' | 'sce
     abandoned: count(isAbandoned), unknown: count(isUnknown),
     latencyAvgMs: latency.length ? latency.reduce((s, x) => s + x, 0) / latency.length : undefined,
     latencyMedianMs: quantile(latency, 0.5), latencyP90Ms: quantile(latency, 0.9),
-    citedPct: pct(count((q) => q.status === 'ok' && q.citations > 0), answered),
-    helpfulYes, helpfulNo, helpfulUnrated: questions.length - helpfulYes - helpfulNo, helpfulPct: pct(helpfulYes, helpfulYes + helpfulNo),
-    clearYes, clearNo, clearUnrated: questions.length - clearYes - clearNo, clearPct: pct(clearYes, clearYes + clearNo),
+    citedPct: pct(count((q) => q.status === 'ok' && !isLocate(q) && q.citations > 0), count((q) => q.status === 'ok' && !isLocate(q))),
+    helpfulYes, helpfulNo, helpfulUnrated: count((q) => !isLocate(q) && q.helpful === undefined), helpfulPct: pct(helpfulYes, helpfulYes + helpfulNo),
+    clearYes, clearNo, clearUnrated: count((q) => !isLocate(q) && q.clear === undefined), clearPct: pct(clearYes, clearYes + clearNo),
     confidenceCounts: Array.from({ length: CONFIDENCE_MAX }, (_, i) => confidence.filter((c) => c === i + 1).length),
     confidenceRated: confidence.length, confidenceUnrated: count((q) => isRatable(q) && q.confidence === undefined), confidenceMedian: quantile(confidence, 0.5),
     hintsByLevel: [level(1), level(2), level(3)],
@@ -206,6 +229,60 @@ export function summarizeTutorBy(by: 'module' | 'scene', questions: readonly Tut
   for (const h of hints) groupOf(h).hints.push(h);
   return [...groups].map(([key, g]) => summarizeTutor({ key, module: g.module, scene: g.scene }, g.questions, g.hints))
     .sort((a, b) => a.key.localeCompare(b.key, undefined, { numeric: true }));
+}
+
+export interface AskedFor {
+  /** answer, simpler, locate, then "other" if a build sends something new. */
+  rows: { kind: TutorAnswerKind; n: number; /** Of these, how many got a marker. */ shown: number }[];
+  total: number;
+  /** Part of the "answer" row: the build didn't say what kind it was. */
+  noKind: number;
+  /** Not in the rows: nothing came back, so nobody knows what kind it would have been. */
+  noReply: number;
+}
+const hasReply = (q: TutorQuestion): boolean => q.status === 'ok' || q.status === 'insufficient_evidence' || q.status === 'private_input';
+/** A reply without a kind is an answer: older builds knew nothing else. Undefined without a reply. */
+export const answerKindOf = (q: TutorQuestion): TutorAnswerKind | undefined => q.answerKind ?? (hasReply(q) ? 'answer' : undefined);
+
+/** What learners asked for. Hints the tutor gave by itself are not asked for: left out. */
+export function askedFor(questions: readonly TutorQuestion[]): AskedFor {
+  const out: AskedFor = { rows: [...ANSWER_KINDS].map((kind) => ({ kind, n: 0, shown: 0 })), total: 0, noKind: 0, noReply: 0 };
+  for (const q of questions) {
+    if (reasonOf(q) !== 'asked') continue;
+    const kind = answerKindOf(q);
+    if (!kind) { out.noReply++; continue; }
+    let row = out.rows.find((r) => r.kind === kind);
+    if (!row) out.rows.push((row = { kind, n: 0, shown: 0 }));
+    row.n++; out.total++;
+    if (q.shown) row.shown++;
+    if (!q.answerKind) out.noKind++;
+  }
+  return out;
+}
+
+/** Participants shown how to ask, and those of them who then never asked anything (a cancelled try counts as asking). */
+export interface IntroSummary { people: number; byElia: number; neverAsked: number }
+export function introSummary(runs: readonly { participantId: string; run: RunTutor }[]): IntroSummary {
+  const people = new Map<string, { intro?: TutorIntro; asked: boolean }>();
+  for (const { participantId, run } of runs) {
+    const p = people.get(participantId) ?? { asked: false };
+    people.set(participantId, { intro: p.intro ?? run.intro, asked: p.asked || run.questions.some((q) => reasonOf(q) === 'asked') });
+  }
+  const shown = [...people.values()].filter((p) => p.intro);
+  return { people: shown.length, byElia: shown.filter((p) => p.intro === 'elia').length, neverAsked: shown.filter((p) => !p.asked).length };
+}
+
+/** One app build: when the tutor speaks up by itself changes between builds, so their hints and costs are not alike. */
+export interface TutorBuild { build: string; firstMs: number; sessions: number; asked: number; automatic: number; hints: number; cost: CostSummary }
+/** One row per build, the oldest first session on top. */
+export function tutorByBuild(runs: readonly { build: string; startedMs: number; questions: readonly TutorQuestion[]; hints: readonly TutorHint[] }[]): TutorBuild[] {
+  const groups = new Map<string, (typeof runs)[number][]>();
+  for (const r of runs) groups.set(r.build, [...(groups.get(r.build) ?? []), r]);
+  return [...groups].map(([build, rs]): TutorBuild => {
+    const questions = rs.flatMap((r) => r.questions);
+    const count = (reason: string) => questions.filter((q) => reasonOf(q) === reason).length;
+    return { build, firstMs: Math.min(...rs.map((r) => r.startedMs)), sessions: rs.length, asked: count('asked'), automatic: count('automatic'), hints: rs.reduce((n, r) => n + r.hints.length, 0), cost: costSummary(questions) };
+  }).sort((a, b) => a.firstMs - b.firstMs);
 }
 
 /** The tutor's part of one scene visit (session page), beside the visit's own length. */

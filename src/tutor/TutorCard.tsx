@@ -4,9 +4,9 @@ import { Link } from 'react-router';
 import { DataTable } from '../components/DataTable.tsx';
 import ui from '../components/ui.module.css';
 import { fmtPct, fmtSecAsMin } from '../lib/format.ts';
-import { hasTutor, ratingKinds, summarizeTutor, tutorByVisit, type Session, type VisitTutor } from '../model/index.ts';
+import { costUsd, hasTutor, ratingKinds, summarizeTutor, tutorByVisit, type Session, type VisitTutor } from '../model/index.ts';
 import { useLinkTo } from '../state/url.ts';
-import { confidenceText, costText, failurePct, failureText, ratingText, TUTOR_DEFS } from './tutorText.ts';
+import { confidenceText, costText, failurePct, failureText, INTRO_TEXT, ratingText, TUTOR_DEFS } from './tutorText.ts';
 import { useTutorRuns } from './useTutorRuns.ts';
 
 /** Nothing on sessions without the tutor: no read either. */
@@ -31,7 +31,7 @@ function Card({ session }: { session: Session }) {
           <h2 id="tutor-card-title" className={ui.cardTitle}>How much did they use the AI tutor?</h2>
           {all ? (
             <p className={ui.cardSub}>
-              {all.questions} question{all.questions === 1 ? '' : 's'}{kinds.confidence ? <> · confidence: {confidenceText(all)}</> : null}{kinds.yesNo ? <> · helpful: {ratingText(all.helpfulYes, all.helpfulNo, all.helpfulPct)}</> : null} · tutor time {fmtSecAsMin(all.tutorTimeMs / 1000)}{all.cost.known ? <> · <span title={TUTOR_DEFS.cost}>estimated cost {costText(all.cost, all.questions)}</span></> : null}
+              {all.questions} question{all.questions === 1 ? '' : 's'}{kinds.confidence ? <> · confidence: {confidenceText(all)}</> : null}{kinds.yesNo ? <> · helpful: {ratingText(all.helpfulYes, all.helpfulNo, all.helpfulPct)}</> : null} · tutor time {fmtSecAsMin(all.tutorTimeMs / 1000)}{costUsd(all.cost) !== undefined ? <> · <span title={TUTOR_DEFS.cost}>estimated cost {costText(all.cost, all.questions)}</span></> : null}{run?.intro ? <> · shown how to ask {INTRO_TEXT[run.intro]}</> : null}
               {all.questions ? <> · <Link className={ui.textLink} to={to('/tutor', { session: session.runId })}>See every question</Link></> : null}
             </p>
           ) : null}
