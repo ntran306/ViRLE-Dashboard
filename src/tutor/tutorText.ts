@@ -18,7 +18,7 @@ export const TUTOR_DEFS = {
   time: 'Time spent holding the talk button, waiting for the voice and listening to it.',
   cost: 'Estimated at the provider’s list price from the tokens each question used. Questions without token counts are left out, not counted as $0; “show me where” uses no AI, so it is $0.',
   kind: 'What the learner got: an answer, the last answer in simpler words, or a marker over the real object. Questions without a reply are left out.',
-  shown: 'Participants who were told how to ask, by Elia or on a card. Older builds don’t say.',
+  shown: 'Participants who were told how to ask, by Elia or on a card. Logged once per person. Older builds don’t say, and an entry can be lost after a long time offline, so there may be more.',
   neverAsked: 'Shown how to ask, but no question and no press of Help in any module of the sessions in view.',
   asked: 'Started by the learner: a question, or a press of Help.',
   automatic: 'The tutor speaking up by itself after a mistake or a success.',
@@ -50,6 +50,8 @@ export const kindText = (q: TutorQuestion): string => {
   const kind = answerKindOf(q);
   return !kind ? '–' : kind === 'locate' ? `where: ${q.shown ?? 'no marker'}` : kind === 'simpler' ? 'more simply' : kind === 'answer' ? 'answer' : 'something else';
 };
+/** No entry never means they were not shown how to ask. */
+export const introText = (intro: TutorIntro | undefined): string => (intro ? INTRO_TEXT[intro] : 'not recorded');
 export const INTRO_TEXT: Record<TutorIntro, string> = { elia: 'by Elia', card: 'on a card', other: 'another way' };
 export const REASON_TEXT: Record<TutorReason, string> = { asked: 'asked by the learner', automatic: 'automatic hint', unknown: 'unknown' };
 

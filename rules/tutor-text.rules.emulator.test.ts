@@ -194,8 +194,10 @@ describe('T7. the events of "explain it more simply" and "show me where"', () =>
   it('tutor_question with answerKind and shown is accepted', async () => {
     expect(await event('tutor_question', { n: 1, mode: 'voice', trigger: 'question', status: 'ok', endedBy: 'finished', citations: 0, answerKind: 'locate', shown: 'a'.repeat(40) })).toBe(true);
   });
-  // Not in the published list of event names: change this to true with the rules that add it.
-  it('tutor_intro is refused by the rules published on 2026-12-22', async () => {
+  it.each(['elia', 'card'])('the introduction, as tutor_link with intro "%s", is accepted', async (intro) => {
+    expect(await event('tutor_link', { available: true, intro })).toBe(true);
+  });
+  it('a new event name is refused: that is why the introduction is part of tutor_link', async () => {
     expect(await event('tutor_intro', { via: 'elia' })).toBe(false);
   });
   it('the record itself refuses the two fields: they belong in the event only', async () => {

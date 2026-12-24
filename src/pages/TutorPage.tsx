@@ -22,7 +22,7 @@ import { TutorBuilds } from '../tutor/TutorBuilds.tsx';
 import { TutorChecks } from '../tutor/TutorChecks.tsx';
 import { TutorSummaryTable } from '../tutor/TutorSummaryTable.tsx';
 import { TutorTabs } from '../tutor/TutorTabs.tsx';
-import { confidenceMedianText, confidenceText, costText, failurePct, failureText, fmtSec, INTRO_TEXT, ratingText, statusText, TUTOR_DEFS, usdCell } from '../tutor/tutorText.ts';
+import { confidenceMedianText, confidenceText, costText, failurePct, failureText, fmtSec, INTRO_TEXT, introText, ratingText, statusText, TUTOR_DEFS, usdCell } from '../tutor/tutorText.ts';
 import { useTutorRuns } from '../tutor/useTutorRuns.ts';
 
 export function TutorPage() {
@@ -242,7 +242,7 @@ function Insights({ hiddenDev }: { hiddenDev: number }) {
                     ...(kinds.confidence ? [{ key: 'confidence', label: 'Confidence', value: (r: SessionRow) => r.summary.confidenceMedian, render: (r: SessionRow) => confidenceText(r.summary), num: true, title: TUTOR_DEFS.confidence }] : []),
                     ...(kinds.yesNo ? [{ key: 'helpful', label: 'Helpful', value: (r: SessionRow) => r.summary.helpfulPct, render: (r: SessionRow) => ratingText(r.summary.helpfulYes, r.summary.helpfulNo, r.summary.helpfulPct), num: true, title: TUTOR_DEFS.helpful }] : []),
                     { key: 'time', label: 'Tutor time', value: (r) => r.summary.tutorTimeMs / 1000, render: (r) => fmtSecAsMin(r.summary.tutorTimeMs / 1000), num: true, title: TUTOR_DEFS.time },
-                    ...(intro.people ? [{ key: 'intro', label: 'Shown how to ask', value: (r: SessionRow) => (r.intro ? INTRO_TEXT[r.intro] : null), title: TUTOR_DEFS.shown }] : []),
+                    ...(intro.people ? [{ key: 'intro', label: 'Shown how to ask', value: (r: SessionRow) => introText(r.intro), title: TUTOR_DEFS.shown }] : []),
                     ...(costUsd(all.cost) !== undefined ? [{ key: 'cost', label: 'Cost', value: (r: SessionRow) => costUsd(r.summary.cost), render: (r: SessionRow) => costText(r.summary.cost, r.summary.questions), csv: (r: SessionRow) => usdCell(costUsd(r.summary.cost)), num: true, title: TUTOR_DEFS.cost }] : []),
                   ]}
                 />

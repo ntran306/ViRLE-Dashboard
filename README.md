@@ -163,7 +163,8 @@ the live page says "No tutor sessions yet". The definitions are in `src/model/tu
 - **What learners asked for** (`answerKind`: `answer`, `simpler`, `locate`): replies to what the learner started; a reply without the
   field came from an older build and is an answer. `locate` ("show me where") puts a marker on an object (`shown` = its id, only when
   it appeared) and uses no AI: $0, state `no_ai`, never "not recorded"; it is not "unrated" and not part of "With sources".
-- **Shown how to ask** (`tutor_intro {via: elia | card}`), counted per participant, beside those of them who never asked.
+- **Shown how to ask** (`tutor_link` with `intro: elia | card`, once per participant; not a change of the connection), beside those
+  of them who never asked. No entry reads "not recorded", never "not shown": older builds don't log it and it can be lost offline.
 - **App builds**: when the tutor speaks up by itself changes between builds. With more than one build in view a table keeps them
   apart; use the App build filter before comparing hints or costs.
 - **Skipped** (`endedBy: skipped`, status ok): the learner stopped the voice part-way. Counted as answered, not abandoned.

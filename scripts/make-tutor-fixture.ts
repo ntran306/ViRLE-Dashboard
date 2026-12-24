@@ -189,7 +189,7 @@ export function tutorFixture(nowMs: number, bulkRuns = 0): TutorFixture {
     rows.forEach(([, , row], i) => {
       const at = Number(row.startedAtMs);
       ev('scene_enter', at, { entry: String(row.entry), tracked: true }, i + 1);
-      if (s.intro && i === 0) ev('tutor_intro', at + 5000, { via: s.intro }, 1);
+      if (s.intro && i === 0) ev('tutor_link', at + 5000, { available: true, intro: s.intro }, 1);
       for (const [scene, level] of s.hints ?? []) if (scene === i + 1) ev('tutor_hint', at + 10_000, { taskId: 'm1_lift_block', concept: 'reba_trunk', level }, scene);
       s.asks.filter((a) => a.scene === i + 1).forEach((a, k) => {
         const { scene, noId, ratings, ...data } = a;

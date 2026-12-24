@@ -1,6 +1,7 @@
 // The numbers expected here were worked out by hand from the runs written out in scripts/make-tutor-fixture.ts.
 import { describe, expect, it } from 'vitest';
 import { requestIdOf, tutorFixture } from '../../scripts/make-tutor-fixture.ts';
+import { introText } from '../tutor/tutorText.ts';
 import { getAnalysis } from '../state/analysis.ts';
 import { DEFAULT_VIEW } from '../state/url.ts';
 import { askedFor, defaultConfig, hasTutor, introSummary, isLowRated, isRatable, isTutorLive, normalize, parseEvents, parseTutor, ratingKinds, summarizeTutor, summarizeTutorBy, tutorByBuild, tutorByVisit, tutorChecks, tutorPresence, tutorScope, type Session, type TutorQuestion } from './index.ts';
@@ -180,7 +181,12 @@ describe('answers, simpler answers and "show me where"', () => {
     expect(of('tu0a')).toEqual({ people: 0, byElia: 0, neverAsked: 0 });
     // The same person in two sessions: the introduction in one, a question in the other.
     expect(introSummary([{ participantId: 'p', run: read(run('tu0i')) }, { participantId: 'p', run: read(run('tu0a')) }])).toEqual({ people: 1, byElia: 0, neverAsked: 0 });
-    expect(parseTutor('r', parseEvents([null, { event: 'tutor_intro', data: { via: 'poster' } }, { event: 'tutor_intro', data: { via: 'elia' } }])).intro).toBe('other');
+    // The first one stands; a plain tutor_link is only the connection.
+    const link = (...data: object[]) => parseTutor('r', parseEvents([null, ...data.map((d) => ({ event: 'tutor_link', data: { available: true, ...d } }))]));
+    expect(link({}, { intro: 'poster' }, { intro: 'elia' }).intro).toBe('other');
+    expect(link({}, { intro: 'card' }).intro).toBe('card');
+    for (const d of [{}, { intro: 3 }, { intro: null }]) expect(link(d)).not.toHaveProperty('intro');
+    expect(introText(undefined)).toBe('not recorded');
   });
 
   it('keeps app builds apart', () => {

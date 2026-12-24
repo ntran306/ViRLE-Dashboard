@@ -6,8 +6,8 @@
 //                                                           answerKind?, shown?}
 //   tutor_rating    {n, item confidence, value 1-7}; older builds: {n, item helpful|clear, value yes|no}
 //                   (kept as they are, never converted)      tutor_hint {taskId, concept, level 1-3}
-//   tutor_link      {available}, on change only
-//   tutor_intro     {via elia|card}, once: the participant was shown how to ask
+//   tutor_link      {available}, on change only; with `intro` elia|card it is not a change of the connection but says, once
+//                   per participant, that they were shown how to ask
 import { localDay, quantile } from './aggregate.ts';
 import type { EventRec } from './events.ts';
 import type { Session } from './types.ts';
@@ -72,7 +72,7 @@ export interface RunTutor {
   unmatchedRatings: number;
   /** tutor_* events of any kind in the run. */
   eventCount: number;
-  /** Absent: not shown how to ask, or an older build. */
+  /** Absent = not recorded, which is not "not shown": an older build, another session of the person has it, or it was lost offline. */
   intro?: TutorIntro;
 }
 
@@ -151,8 +151,8 @@ export function parseTutor(runId: string, events: readonly EventRec[]): RunTutor
       if (q.n !== undefined && !byN.has(q.n)) byN.set(q.n, q);
     } else if (e.event === 'tutor_hint' && (d.level === 1 || d.level === 2 || d.level === 3)) {
       hints.push(compact<TutorHint>({ runId, module: e.module, scene: e.scene, level: d.level }));
-    } else if (e.event === 'tutor_intro') {
-      intro ??= oneOf(['elia', 'card'] as const, d.via);
+    } else if (e.event === 'tutor_link' && typeof d.intro === 'string') {
+      intro ??= oneOf(['elia', 'card'] as const, d.intro);
     }
   }
   let unmatchedRatings = 0;
