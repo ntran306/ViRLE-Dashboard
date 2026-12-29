@@ -10,7 +10,8 @@ const showReplay = import.meta.env.DEV && import.meta.env.VITE_DATA_SOURCE === '
 const time = (stamp: string) => new Date(stamp).toLocaleTimeString('en-GB', { timeZone: 'UTC' });
 const flagLabels: Record<string, string> = {
   overlaps_logged_pause: 'Pause overlap', overlaps_logged_assessment: 'Assessment overlap',
-  overlaps_task_transition: 'Activity change', incomplete_sensor_window: 'Incomplete samples',
+  overlaps_task_transition: 'Activity change', overlaps_run_transition: 'Run transition',
+  incomplete_sensor_window: 'Incomplete samples',
   overlaps_baseline: 'Baseline overlap', missing_usable_baseline: 'Baseline unavailable',
   incomplete_session_export: 'Incomplete session export',
 };
@@ -39,7 +40,7 @@ export function PhysiologyPage() {
         throw new Error(zip ? 'Choose a session ZIP up to 128 MB or import its compact review JSON.' : 'Choose a review JSON up to 2 MB.');
       }
       const parsed = zip ? parseReviewBundle(new Uint8Array(await file.arrayBuffer())) : parseReview(JSON.parse(await file.text()));
-      if (!run || !matchesRun(parsed, run)) throw new Error('The participant ID and study session ID must match the selected dashboard run.');
+      if (!run || !matchesRun(parsed, run)) throw new Error('The participant ID and study session ID must match the selected dashboard session.');
       if (request === version.current) setReview(parsed);
     } catch (failure) {
       if (request === version.current) setError(failure instanceof SyntaxError ? 'The file contains invalid review JSON.' :
@@ -55,7 +56,11 @@ export function PhysiologyPage() {
     </header>
     <div className={styles.controls}>
       <label>Session<select value={run?.runId ?? ''} onChange={(event) => {
-        version.current++; setRunId(event.target.value); setReview(null); setSelected(''); setError('');
+        const nextRun = sessions.find((entry) => entry.runId === event.target.value);
+        version.current++;
+        setRunId(event.target.value);
+        if (!nextRun || !review || !matchesRun(review, nextRun)) { setReview(null); setSelected(''); }
+        setError('');
       }}>
         <option value="">Select a session</option>
         {sessions.map((session) => <option key={session.runId} value={session.runId}>
@@ -79,7 +84,7 @@ export function PhysiologyPage() {
         ['Baseline', data?.baselineUsable == null ? '—' : data.baselineUsable ? 'Usable' : 'Unavailable', 'Seated reference recording'],
       ].map(([label, value, help]) => <div key={label}><dt>{label}</dt><dd>{value}</dd><small>{help}</small></div>)}
     </dl>
-    {showReplay && run && <ReplayPanel key={run.runId} run={run} />}
+    {showReplay && run && <ReplayPanel key={JSON.stringify([run.participantId, run.runId, run.studySessionId])} run={run} />}
     {!data ? <div className={styles.card}><h2>Review a recording</h2>
       <p>Select a session and import its EmotiBit session ZIP or workload review JSON. Imported files stay in this tab.</p></div> : <>
       {current && <>
@@ -102,9 +107,10 @@ export function PhysiologyPage() {
         </div>
       </>}
       <article className={styles.card}><h2>Check-in history</h2>
+        {run?.studySessionId && <p>Study session {data.studySessionId}. Check-ins may come from more than one run.</p>}
         {!rows.length ? <p>No check-ins in this review.</p> : <div className={styles.table}><table><thead><tr><th>Activity</th><th>Task-end mark (UTC)</th><th>Window review</th></tr></thead>
           <tbody>{rows.map((row) => <tr key={row.workloadCheckInId}>
-            <td>Module {row.moduleId} / {row.stepId}</td><td>{row.referenceAtUtc}</td>
+            <td>Module {row.moduleId} / {row.stepId}{row.runId && <> · Run {row.runId}</>}</td><td>{row.referenceAtUtc}</td>
             <td>{row.flags.length ? row.flags.map((flag) => flagLabels[flag] ?? flag.replaceAll('_', ' ')).join(', ') :
               row.status === 'ready_for_review' ? 'Passed window checks' : row.status === 'unanswered' ? 'No saved rating' :
                 row.status === 'skipped' ? 'Skipped' : 'Needs review'}</td></tr>)}</tbody></table></div>}

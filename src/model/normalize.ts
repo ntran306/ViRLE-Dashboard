@@ -307,7 +307,7 @@ class Warnings {
 }
 
 /** The schemaVersion 3 run-row fields, as they go on the Session (each absent when not recorded). */
-type V3RunFields = Pick<Session, 'schemaVersion' | 'participantIdSource' | 'headsetDevTrial' | 'resumeOf' | 'devBuild' | 'buildCode'
+type V3RunFields = Pick<Session, 'schemaVersion' | 'participantIdSource' | 'headsetDevTrial' | 'resumeOf' | 'studySessionId' | 'devBuild' | 'buildCode'
   | 'deviceModel' | 'endRecordedBy' | 'currentScene' | 'currentModule' | 'eventCount' | 'm4QuestionsVersion'>;
 
 const trimmed = (v: unknown): string | undefined => str(typeof v === 'string' ? v.trim() : undefined);
@@ -328,6 +328,7 @@ function parseV3(v: Obj): V3RunFields {
     participantIdSource: trimmed(v.participantIdSource),
     headsetDevTrial: bool(v.devTrial),
     resumeOf: trimmed(v.resumeOf),
+    studySessionId: trimmed(v.sessionID),
     devBuild: bool(v.devBuild),
     buildCode: int(v.buildCode),
     deviceModel: trimmed(v.deviceModel),

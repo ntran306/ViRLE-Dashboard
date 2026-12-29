@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { strToU8, zipSync } from 'fflate';
+import { rawVirle } from '../test/fixtures.ts';
+import { defaultConfig as config } from '../model/config.ts';
+import { normalize } from '../model/normalize.ts';
 import { matchesRun, parseReview, parseReviewBundle } from './review.ts';
 
 const sample = {
@@ -58,5 +61,22 @@ describe('physiology session bundle', () => {
       'workload_review.json': strToU8(JSON.stringify(report)),
       'emotibit_samples.csv': strToU8(large),
     })).checkIns).toHaveLength(1);
+  });
+});
+
+describe('resumed Unity runs', () => {
+  it('matches two top-level run rows and ignores scene visit identifiers', () => {
+    const native = (runId: string, study?: string, participantId = '999999') => ({
+      runId, participantId, startedAtMs: 1798401600000,
+      extra: study ? { sessionID: study } : {},
+      rows: [{ seq: 1, module: 'M0', scene: 'Introduction', startedAtMs: 1798401600000,
+        extra: { sessionID: 'dev-qa', sessionId: 'dev-qa' } }],
+    });
+    const raw = rawVirle(native('first', 'dev-qa'), native('retry', 'dev-qa'),
+      native('other-person', 'dev-qa', '100001'), native('scene-only'), native('dev-qa', 'different-session'));
+    const runs = normalize(raw, config, 1798401700000).sessions;
+    const review = parseReview(sample);
+    expect(runs.filter(run => matchesRun(review, run)).map(run => run.runId).sort()).toEqual(['first', 'retry']);
+    expect(runs.find(run => run.runId === 'scene-only')?.studySessionId).toBeUndefined();
   });
 });

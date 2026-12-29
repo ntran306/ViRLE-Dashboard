@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { createLabApi } from '../data/labApi.ts';
 import { liveView, type ReplayView } from '../physiology/live.ts';
-import { signals } from '../physiology/review.ts';
+import { signals, type PhysiologyRun } from '../physiology/review.ts';
 import styles from './PhysiologyPage.module.css';
 
 const label: Record<ReplayView['state'], string> = {
@@ -18,12 +18,12 @@ const UPDATE_MS = 2000;
 const format = (value: number | undefined, digits: number, unit = '') =>
   value === undefined ? '—' : value.toFixed(digits) + unit;
 
-export function ReplayPanel({ run }: { run: { participantId: string; runId: string } }) {
+export function ReplayPanel({ run }: { run: PhysiologyRun }) {
   const [key, setKey] = useState('');
   const [connection, setConnection] = useState('');
   const [reading, setReading] = useState<ReplayView | null>(null);
 
-  const { participantId, runId } = run;
+  const { participantId, runId, studySessionId } = run;
   useEffect(() => {
     if (!connection) return;
     const api = createLabApi(connection);
@@ -32,12 +32,12 @@ export function ReplayPanel({ run }: { run: { participantId: string; runId: stri
     async function poll() {
       const result = await api.physiology(controller.signal);
       if (controller.signal.aborted) return;
-      setReading(result.kind === 'ok' ? liveView(result.value, { participantId, runId }, Date.now()) : { state: 'unreachable' });
+      setReading(result.kind === 'ok' ? liveView(result.value, { participantId, runId, studySessionId }, Date.now()) : { state: 'unreachable' });
       timer = setTimeout(() => void poll(), UPDATE_MS);
     }
     void poll();
     return () => { controller.abort(); clearTimeout(timer); };
-  }, [connection, participantId, runId]);
+  }, [connection, participantId, runId, studySessionId]);
 
   return <article className={styles.card}>
     <h2>Local replay</h2>

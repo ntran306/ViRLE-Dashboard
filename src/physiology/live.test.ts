@@ -34,3 +34,10 @@ describe('physiology replay view', () => {
     expect(view({ feedbackEligible: true })).toEqual({ state: 'invalid' });
   });
 });
+
+it('accepts the shared study session across resumes and checks the active run when reported', () => {
+  const resumed = { ...selection, runId: 'resume-02', studySessionId: 'dev-01' };
+  expect(liveView(packet, resumed, now).state).toBe('ready');
+  expect(liveView({ ...packet, runId: 'old-run' }, resumed, now)).toEqual({ state: 'mismatch' });
+  expect(liveView({ ...packet, runId: resumed.runId }, resumed, now).state).toBe('ready');
+});

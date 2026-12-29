@@ -16,6 +16,7 @@ def main():
     parser.add_argument("--backend", type=Path, required=True, help="Research backend Integration directory")
     parser.add_argument("--participant", required=True, help="Fixture participant ID")
     parser.add_argument("--run", required=True, help="Fixture run ID")
+    parser.add_argument("--study-session", help="Top-level study session ID for resumed runs")
     parser.add_argument("--dashboard-port", type=int, default=5173)
     args = parser.parse_args()
     sys.path.insert(0, str(args.backend.resolve()))
@@ -34,7 +35,7 @@ def main():
         nonlocal live, start, ticks, run, state
         run, state = new_run, "ready"
         live = LiveEmotiBit(args.participant)
-        live.research = SimpleNamespace(context={"active": True, "studySessionId": run}, record_sample=lambda _: None)
+        live.research = SimpleNamespace(context={"active": True, "studySessionId": args.study_session or run}, record_sample=lambda _: None)
         start = time.time() - 121
         live.baseline_start = start
         ticks = dict.fromkeys(channels, 0)
@@ -51,7 +52,7 @@ def main():
             live.research.context["active"] = state != "end"
             live.lsl_issue = "no_streams" if state == "disconnect" else None
             packet = live.latest(now)
-            packet.update(source="replay", hasSkinTemperature=packet["status"] != "disconnected"
+            packet.update(source="replay", runId=run, hasSkinTemperature=packet["status"] != "disconnected"
                           and packet.get("skinTemperature") is not None)
             return packet
 

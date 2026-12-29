@@ -1,4 +1,4 @@
-import { signals } from './review.ts';
+import { matchesRun, signals, type PhysiologyRun } from './review.ts';
 
 const MAX_AGE_MS = 15_000;
 const CLOCK_MARGIN_MS = 2_000;
@@ -21,10 +21,11 @@ const timestamp = (value: unknown): number =>
 const fresh = (sample: number, now: number) => Number.isFinite(sample) && now - sample <= MAX_AGE_MS
   && now - sample >= -CLOCK_MARGIN_MS;
 
-export function liveView(packet: Record<string, unknown>, run: { participantId: string; runId: string }, now: number): ReplayView {
+export function liveView(packet: Record<string, unknown>, run: PhysiologyRun, now: number): ReplayView {
   if (packet.schemaVersion !== 3 || packet.mode !== 'live_emotibit' || packet.source !== 'replay'
       || packet.physiologyEnabled !== false || packet.feedbackEligible !== false) return { state: 'invalid' };
-  if (packet.studyActive !== true || packet.participantId !== run.participantId || packet.studySessionId !== run.runId) {
+  if (packet.studyActive !== true || !matchesRun({ participantId: packet.participantId,
+    studySessionId: packet.studySessionId }, run) || (typeof packet.runId === 'string' && packet.runId && packet.runId !== run.runId)) {
     return { state: 'mismatch' };
   }
   if (!fresh(timestamp(packet.servedAtUtc), now)) return { state: 'stale' };

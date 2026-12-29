@@ -11,7 +11,7 @@ export const maxReviewBytes = 2 * 1024 * 1024;
 export const maxBundleBytes = 128 * 1024 * 1024;
 
 type ReviewRow = {
-  workloadCheckInId: string; moduleId: string; stepId: string; referenceAtUtc: string;
+  workloadCheckInId: string; runId?: string; moduleId: string; stepId: string; referenceAtUtc: string;
   status: 'review' | 'ready_for_review' | 'unanswered' | 'skipped';
   sensorWindowStartUtc?: string; sensorWindowEndUtc?: string; flags: string[];
   coverage: Partial<Record<(typeof signals)[number][0], number>>;
@@ -41,6 +41,7 @@ export function parseReview(input: unknown): Review {
     const flags = Array.isArray(row.flags) ? row.flags.filter((flag): flag is string => typeof flag === 'string') : [];
     const result: ReviewRow = { workloadCheckInId: row.workloadCheckInId, moduleId: row.moduleId, stepId: row.stepId,
       referenceAtUtc: row.referenceAtUtc, status, flags, coverage: {} };
+    if (typeof row.runId === 'string' && row.runId) result.runId = row.runId;
     if (status === 'unanswered' || status === 'skipped') return result;
     if (!stamp(row.sensorWindowStartUtc) || !stamp(row.sensorWindowEndUtc)
         || Date.parse(row.sensorWindowEndUtc) !== Date.parse(row.referenceAtUtc)
@@ -67,8 +68,14 @@ export function parseReview(input: unknown): Review {
   return { participantId: input.participantId, studySessionId: input.studySessionId, baselineUsable: input.baselineUsable, checkIns };
 }
 
-export function matchesRun(review: Review, run: { participantId: string; runId: string }): boolean {
-  return review.participantId === run.participantId && review.studySessionId === run.runId;
+export interface PhysiologyRun {
+  participantId: string;
+  runId: string;
+  studySessionId?: string;
+}
+
+export function matchesRun(record: { participantId: unknown; studySessionId: unknown }, run: PhysiologyRun): boolean {
+  return record.participantId === run.participantId && record.studySessionId === (run.studySessionId ?? run.runId);
 }
 
 /** The compact report takes its run identity from the bundle's manifest. */
@@ -88,7 +95,7 @@ export function parseReviewBundle(bytes: Uint8Array): Review {
   const report: unknown = JSON.parse(strFromU8(files['workload_review.json']));
   if (!object(manifest) || manifest.schemaVersion !== 1 || manifest.complete !== true || manifest.truncatedTail === true
       || !object(manifest.context) || typeof manifest.context.participantId !== 'string'
-      || typeof manifest.context.studySessionId !== 'string') throw new Error('Choose a completed EmotiBit session ZIP with run IDs.');
+      || typeof manifest.context.studySessionId !== 'string') throw new Error('Choose a completed EmotiBit session ZIP with session IDs.');
   const { participantId, studySessionId } = manifest.context;
   if (!object(report) || (report.status !== 'reviewed' && report.status !== 'no_check_ins')) {
     throw new Error('The workload review is unavailable. Check the recording export on the EmotiBit dashboard.');
