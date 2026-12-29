@@ -3,6 +3,9 @@ import { useRef, useState } from 'react';
 import { useAnalysis } from '../state/AnalysisContext.ts';
 import { matchesRun, maxBundleBytes, maxReviewBytes, parseReview, parseReviewBundle, ratings, signals, type Review } from '../physiology/review.ts';
 import styles from './PhysiologyPage.module.css';
+import { ReplayPanel } from './PhysiologyReplay.tsx';
+
+const showReplay = import.meta.env.DEV && import.meta.env.VITE_DATA_SOURCE === 'fixture';
 
 const time = (stamp: string) => new Date(stamp).toLocaleTimeString('en-GB', { timeZone: 'UTC' });
 const flagLabels: Record<string, string> = {
@@ -76,6 +79,7 @@ export function PhysiologyPage() {
         ['Baseline', data?.baselineUsable == null ? '—' : data.baselineUsable ? 'Usable' : 'Unavailable', 'Seated reference recording'],
       ].map(([label, value, help]) => <div key={label}><dt>{label}</dt><dd>{value}</dd><small>{help}</small></div>)}
     </dl>
+    {showReplay && run && <ReplayPanel key={run.runId} run={run} />}
     {!data ? <div className={styles.card}><h2>Review a recording</h2>
       <p>Select a session and import its EmotiBit session ZIP or workload review JSON. Imported files stay in this tab.</p></div> : <>
       {current && <>

@@ -184,3 +184,35 @@
     grid-template-columns:1fr
   }
 }
+.replayForm {
+  display:flex;
+  align-items:end;
+  gap:12px;
+  flex-wrap:wrap;
+}
+.replayForm label {
+  display:grid;
+  gap:5px;
+  font-weight:650;
+}
+.replayForm input {
+  border:1px solid #83938a;
+  border-radius:8px;
+  padding:8px 10px;
+  color:#20352f;
+  background:#fff;
+}
+.replayForm button:disabled {
+  cursor:default;
+  opacity:.55;
+}
+.replayValues {
+  display:flex;
+  flex-wrap:wrap;
+  gap:14px 30px;
+}
+.replayValues dd {
+  margin:0;
+  font-size:1.3rem;
+  font-weight:650;
+}
