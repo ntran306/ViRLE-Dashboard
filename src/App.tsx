@@ -20,6 +20,7 @@ import { SurveysProvider } from './surveys/SurveysProvider.tsx';
 // Pages with their own file, loaded on first visit and, below, in the background once the dashboard is up: a tab left
 // open over a deploy then already has them (the old files are gone from the site by then).
 const PAGES = {
+  physiology: () => import('./pages/PhysiologyPage.tsx').then((m) => ({ Component: m.PhysiologyPage })),
   tutor: () => import('./pages/TutorPage.tsx').then((m) => ({ Component: m.TutorPage })),
   pair: () => import('./pages/PairPage.tsx').then((m) => ({ Component: m.PairPage })),
   surveys: () => import('./pages/SurveysPage.tsx').then((m) => ({ Component: m.SurveysPage })),
@@ -47,6 +48,7 @@ const router = createBrowserRouter(
         { path: '/modules/:moduleId', element: <ModulePage /> },
         { path: '/questions', element: <QuestionsPage /> },
         { path: '/live', element: <LivePage /> },
+        { path: '/physiology', lazy: PAGES.physiology },
         // AI tutor (PLAN §16): Insights and Pair headsets, one tab. The lab laptop's launcher opens /tutor/pair.
         { path: '/tutor', lazy: PAGES.tutor },
         { path: '/tutor/pair', lazy: PAGES.pair },

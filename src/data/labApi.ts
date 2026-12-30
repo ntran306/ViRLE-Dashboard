@@ -95,7 +95,7 @@ export function parseAnswers(raw: unknown): Map<string, string> | null {
   }));
 }
 
-export function createLabApi(key: string, { base = LAB_API, fetchFn = fetch }: { base?: string; fetchFn?: typeof fetch } = {}): LabApi {
+export function createLabApi(key: string, { base = LAB_API, fetchFn = fetch }: { base?: string; fetchFn?: typeof fetch } = {}): LabApi & { physiology(signal?: AbortSignal): Promise<LabResult<Record<string, unknown>>> } {
   if (!/^[0-9a-f]{32}$/.test(key)) throw new Error('labApi needs the laptop key');
 
   async function call<T>(method: 'GET' | 'POST', path: string, parse: (body: unknown) => T | null, timeoutMs: number, signal?: AbortSignal, read: (res: Response) => Promise<unknown> = (res) => res.json()): Promise<LabResult<T>> {
@@ -126,6 +126,7 @@ export function createLabApi(key: string, { base = LAB_API, fetchFn = fetch }: {
 
   return {
     status: (signal, timeoutMs = STATUS_TIMEOUT_MS) => call('GET', 'status', parseStatus, timeoutMs, signal),
+    physiology: (signal) => call('GET', 'physiology/status', dict, STATUS_TIMEOUT_MS, signal),
     openWindow: (signal) => call('POST', 'pair-window', (b) => {
       const o = dict(b);
       const code = codeOf(o?.code);

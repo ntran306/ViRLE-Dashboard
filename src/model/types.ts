@@ -73,6 +73,8 @@ export interface ModuleVisit {
 export interface OverrideMark { by: string; atMs: number; note?: string }
 export interface Session {
   runId: string; participantId: string; environment: Env;
+  /** Study session shared by retries, from the top-level Unity run row. */
+  studySessionId?: string;
   /** The status in effect: status override → all of M0–M4 complete → activity (B4, normalize.ts sessionStatus). */
   status: SessionStatus; endReason?: string; orphan: boolean;   // orphan = no runs/<runId> row
   /** The headset's own run `status` ("recorded"); absent for an orphan. */

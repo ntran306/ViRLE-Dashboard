@@ -1,7 +1,7 @@
 // App frame: top bar (brand, tabs, live indicator, theme, account), the global filter row (§4.3), then the page.
 // Pages render only once data is ready; they read it through useAnalysis(). Pair headsets needs no data and never waits.
 import {
-  CircleQuestionMark, ClipboardList, Layers, LayoutDashboard, Monitor, Moon, Radio, RectangleGoggles, Settings, Sparkles, Sun, type LucideIcon,
+  Activity, CircleQuestionMark, ClipboardList, Layers, LayoutDashboard, Monitor, Moon, Radio, RectangleGoggles, Settings, Sparkles, Sun, type LucideIcon,
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Link, Outlet, useLocation, useNavigationType } from 'react-router';
@@ -32,6 +32,7 @@ const TABS: { to: string; label: string; icon: LucideIcon; match: (p: string) =>
   { to: '/modules/M0', label: 'Modules', icon: Layers, match: (p) => p.startsWith('/modules') },
   { to: '/questions', label: 'Questions', icon: CircleQuestionMark, match: (p) => p.startsWith('/questions') },
   { to: '/live', label: 'Live', icon: Radio, match: (p) => p.startsWith('/live') },
+  { to: '/physiology', label: 'Physiology', icon: Activity, match: (p) => p === '/physiology' },
   { to: '/tutor', label: 'Tutor', icon: Sparkles, match: (p) => p.startsWith('/tutor') },
 ];
 /** Pages that show no study data: no filter row, and they don't wait for the data to load. */
