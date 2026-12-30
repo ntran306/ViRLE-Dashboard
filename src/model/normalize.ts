@@ -328,7 +328,7 @@ function parseV3(v: Obj): V3RunFields {
     participantIdSource: trimmed(v.participantIdSource),
     headsetDevTrial: bool(v.devTrial),
     resumeOf: trimmed(v.resumeOf),
-    studySessionId: trimmed(v.sessionID),
+    studySessionId: trimmed(v.sessionId),
     devBuild: bool(v.devBuild),
     buildCode: int(v.buildCode),
     deviceModel: trimmed(v.deviceModel),

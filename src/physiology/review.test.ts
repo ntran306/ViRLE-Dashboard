@@ -66,17 +66,25 @@ describe('physiology session bundle', () => {
 
 describe('resumed Unity runs', () => {
   it('matches two top-level run rows and ignores scene visit identifiers', () => {
-    const native = (runId: string, study?: string, participantId = '999999') => ({
-      runId, participantId, startedAtMs: 1798401600000,
-      extra: study ? { sessionID: study } : {},
+    const firstRunId = '20261229T150000Z_a1b2';
+    const resumedRunId = '20261229T153500Z_c3d4';
+    const native = (runId: string, extra: Record<string, string> = {}, participantId = '999999') => ({
+      runId, participantId, startedAtMs: 1798401600000, extra,
       rows: [{ seq: 1, module: 'M0', scene: 'Introduction', startedAtMs: 1798401600000,
-        extra: { sessionID: 'dev-qa', sessionId: 'dev-qa' } }],
+        extra: { sessionId: firstRunId } }],
     });
-    const raw = rawVirle(native('first', 'dev-qa'), native('retry', 'dev-qa'),
-      native('other-person', 'dev-qa', '100001'), native('scene-only'), native('dev-qa', 'different-session'));
+    const raw = rawVirle(
+      native(firstRunId, { sessionId: firstRunId, status: 'quit_early' }),
+      native(resumedRunId, { sessionId: firstRunId, resumeOf: firstRunId, status: 'in_progress' }),
+      native('other-person', { sessionId: firstRunId }, '100001'),
+      native('scene-only'),
+      native('legacy'),
+    );
     const runs = normalize(raw, config, 1798401700000).sessions;
-    const review = parseReview(sample);
-    expect(runs.filter(run => matchesRun(review, run)).map(run => run.runId).sort()).toEqual(['first', 'retry']);
+    const review = parseReview({ ...sample, studySessionId: firstRunId });
+    expect(runs.filter(run => matchesRun(review, run)).map(run => run.runId).sort()).toEqual([firstRunId, resumedRunId]);
     expect(runs.find(run => run.runId === 'scene-only')?.studySessionId).toBeUndefined();
+    const legacy = runs.find(run => run.runId === 'legacy')!;
+    expect(matchesRun(parseReview({ ...sample, studySessionId: 'legacy' }), legacy)).toBe(true);
   });
 });
